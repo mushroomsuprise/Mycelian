@@ -280,11 +280,11 @@ test("then-play chain: timing mirrors timing.py and the Animations section edits
     setValue(s.win, rows()[1].querySelector("select"), "glow");
     setValue(s.win, rows()[1].querySelector("input"), "99999");
     assert.deepEqual(plain(el.animations.anim_chain[1]), { effect: "glow", ms: 60000 });
-    rows()[0].querySelector("button").click();
+    rows()[0].querySelector(".ss-anim-chain-del").click();
     assert.deepEqual(plain(el.animations.anim_chain), [{ effect: "glow", ms: 60000 }]);
     // Focus goes to the × of the row that took its place (VI3), then to + Add effect.
-    assert.equal(s.doc.activeElement, rows()[0].querySelector("button"));
-    rows()[0].querySelector("button").click();
+    assert.equal(s.doc.activeElement, rows()[0].querySelector(".ss-anim-chain-del"));
+    rows()[0].querySelector(".ss-anim-chain-del").click();
     assert.equal(s.doc.activeElement.textContent, "+ Add effect");
     buttonByText(collapse(motion(s), "Animations"), "+ Add effect").click();
     el.animations.anim_chain[0].effect = "glow";
@@ -402,6 +402,7 @@ test("widget previews paint sample content on the canvas", async () => {
     const E = s.E;
     assert.equal(E.previewFillTokens("{username} gave {amount} {unknown}", { amount: 9 }), "viewer_one gave 9 unknown");
     const list = await s.add("list", 0, 0, { newest: "bottom", max_items: 2, row_gap: "", row_background: "red", row_padding: 3, row_radius: 4, row_template: "{username}: {value}" });
+    assert.equal(list.data_feed[0].value.text, "{username}: {value}", "its rule says the same");
     const rows = node(s, list).querySelectorAll("div").filter((d) => !d.className);
     assert.deepEqual(rows.slice(0, 2).map((r) => r.textContent), ["viewer_two: 250", "viewer_one: 100"]);
     assert.deepEqual([rows[0].style.marginBottom, rows[0].style.background, rows[0].style.padding, rows[0].style.borderRadius], ["4px", "red", "3px", "4px"]);
@@ -891,7 +892,7 @@ test("flow cards: summary, toggle, duplicate, delete and the section count", asy
     const menuItems = () => s.$$(".ss-menu .ss-menu__item");
     const pickItem = (label) => menuItems().find((b) => b.querySelector(".ss-menu__label").textContent === label).click();
     card.querySelectorAll(".ss-feed__icon").find((b) => b.getAttribute("data-feed-btn") === "more").click();
-    assert.deepEqual(menuItems().map((b) => b.querySelector(".ss-menu__label").textContent), ["Edit", "Test", "Duplicate", "Delete"]);
+    assert.deepEqual(menuItems().map((b) => b.querySelector(".ss-menu__label").textContent), ["Edit", "Test", "Duplicate", "Copy rule", "Delete"]);
     assert.ok(menuItems().every((b) => b.querySelector(".ss-ic, svg")));
     pickItem("Duplicate");
     assert.equal(shape.data_feed.length, 2);
@@ -1566,6 +1567,15 @@ test("wheel sections: segments add/edit/remove and result label settings", async
     assert.equal(rows()[1].querySelector(".ss-wheel-slice__remove").getAttribute("aria-label"), "Remove slice 2");
     setValue(s.win, segs().querySelector("input"), "Prize", ["change"]);
     assert.equal(w.wheel_segments[0].label, "Prize");
+    const chance = () => rows()[1].querySelector(".ss-wheel-slice__chance");
+    assert.deepEqual([chance().value, chance().getAttribute("aria-label")], ["1", "Slice 2 chance"]);
+    setValue(s.win, chance(), "4", ["change"]);
+    assert.equal(w.wheel_segments[1].chance, 4);
+    assert.match(chance().title, /about 50%/);
+    setValue(s.win, chance(), "0", ["change"]);
+    assert.deepEqual([w.wheel_segments[1].chance, chance().value], [0.1, "0.1"]);
+    setValue(s.win, chance(), "1", ["change"]);
+    assert.ok(!("chance" in w.wheel_segments[1]), "an even wheel is saved as before");
     rows()[1].querySelector(".ss-wheel-slice__remove").click();
     assert.equal(w.wheel_segments.length, 4);
     assert.ok(s.doc.activeElement === rows()[1].querySelector(".ss-wheel-slice__remove"), "focus moves to the next slice's Remove");
@@ -2068,4 +2078,28 @@ test("Live data cards say where an older amount setup gets its amount (BH10)", a
     assert.match(value, /the live value of Gift sub quantity/);
     assert.ok(!/The event's own value/.test(value));
     assert.match(feedCard(s).querySelector('.ss-flow__step[data-step="action"]').textContent, /Gift sub quantity/);
+});
+
+test("source controls: up and down change the order in the tab, one undo step, focus stays on the arrow", async () => {
+    const s = await blank();
+    s.E.state.model.dynamic_controls = { elements: ["a", "b", "c"].map((id) => ({ type: "button", id, label: id.toUpperCase(), action: "x" })) };
+    s.E.renderSourceControlsPanel();
+    const ids = () => s.E.state.model.dynamic_controls.elements.map((c) => c.id).join("");
+    const arrow = (row, dir) => s.$$("#ss-sourcecontrols-host .ss-binding-row")[row].querySelector("[data-ss-fkey='" + dir + "']");
+    assert.equal(arrow(0, "up").disabled, true);
+    assert.equal(arrow(2, "down").disabled, true);
+    assert.equal(arrow(1, "up").getAttribute("aria-label"), "Move B up");
+    const steps = s.E.state.history.length;
+    arrow(0, "down").click();
+    assert.equal(ids(), "bac");
+    assert.equal(s.doc.activeElement, arrow(1, "down"));
+    arrow(1, "down").click();
+    assert.equal(ids(), "bca");
+    assert.equal(s.doc.activeElement, arrow(2, "up"), "at the end: the other arrow");
+    assert.equal(s.E.state.history.length, steps + 2);
+    s.E.undo();
+    assert.equal(ids(), "bac");
+    s.E.state.model.dynamic_controls.elements.length = 1;
+    s.E.renderSourceControlsPanel();
+    assert.equal(arrow(0, "up"), null, "nothing to order");
 });

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""The last step of a Spore Studio guide: getting the overlay (or scene) into OBS.
+"""Getting an overlay (or scene) into OBS: a guide's last step and the "Add to OBS" dialog.
 
 ``status`` says whether OBS is reachable and already shows the page; ``add`` puts it in an
-OBS scene. Both block, so the web engine runs them off its hub. Without OBS WebSocket the
+OBS scene; ``move`` gives browser sources the new address of a page that was renamed. All
+block, so the web engine runs them off its hub. Without OBS WebSocket the
 guide shows the address to paste instead, and ``open`` still turns true by itself once an
 OBS browser source loads the page.
 """
@@ -12,6 +13,7 @@ OBS browser source loads the page.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
@@ -35,11 +37,13 @@ def _target(engine: Any, name: Any) -> Tuple[str, str, Tuple[int, int]]:
     wanted = str(name or "").strip()
     routes = {str(route).lower(): str(route) for route in engine.overlay_source_routes()}
     route = routes.get(wanted.lower())
-    if not wanted or route is None:
-        raise ObsLinkError("Save it first. Mycelian has no overlay with this name yet.")
     from .containers import container_route_exists, load_container
     from .template_parser_back import design_size
 
+    if wanted and route is None and container_route_exists(wanted):
+        raise ObsLinkError("This scene is off, so OBS would show nothing. Turn on “Scene is on”, save, then add it.")
+    if not wanted or route is None:
+        raise ObsLinkError("Save it first. Mycelian has no overlay with this name yet.")
     if container_route_exists(route):
         model = load_container(route) or {}
         size = (int(model.get("width") or 0), int(model.get("height") or 0))
@@ -106,10 +110,35 @@ def add(engine: Any, name: Any, scene: Any) -> Dict[str, Any]:
             "message": str(message or ("Added to OBS." if ok else "OBS didn't add the source."))}
 
 
+def move(engine: Any, old: Any, name: Any, apply: bool = False) -> Dict[str, Any]:
+    """OBS sources that still open the page's old address ``old``; ``apply`` changes them.
+
+    ``{connected, sources: [source names]}``. An address that still shows something else
+    (a new page took the old name) is left alone.
+    """
+    route, _source, _size = _target(engine, name)
+    old_route = str(old or "").strip()
+    if not re.fullmatch(r"[\w -]{1,150}", old_route):  # a template's name can have spaces
+        raise ObsLinkError("That isn't an address of an overlay.")
+    in_use = {str(r).lower() for r in engine.overlay_source_routes()} - {route.lower()}
+    if old_route.lower() in in_use:
+        raise ObsLinkError(f"/{old_route} is in use by another overlay, so OBS keeps opening it.")
+    obs = _obs()
+    if not obs.is_connected():
+        return {"connected": False, "sources": []}
+    ok, result = obs.repoint_browser_sources_blocking(
+        port=engine.port, old_route=old_route, new_route=route, apply=bool(apply))
+    if not ok:
+        raise ObsLinkError("OBS didn't change the address. Change it in the browser source's settings in OBS.")
+    return {"connected": True, "sources": list(result)}
+
+
 def handle(engine: Any, method: str, payload: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
     """The ``/api/spore-studio/obs-link`` route: ``(body, HTTP status)``."""
     data = payload if isinstance(payload, dict) else {}
     try:
+        if method == "POST" and data.get("op") == "move":
+            return move(engine, data.get("from"), data.get("name"), apply=data.get("apply") is True), 200
         if method == "POST":
             return add(engine, data.get("name"), data.get("scene")), 200
         return status(engine, data.get("name"), scan=str(data.get("scan") or "1") != "0"), 200

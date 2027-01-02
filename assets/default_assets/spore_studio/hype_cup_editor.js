@@ -121,7 +121,7 @@
         row("hc_break_by", "What breaks it", "select", "",
             { options: opts([["amount", "A big alert (a set amount per event)"], ["impact", "A hard hit (weight × speed)"], ["weight", "A heavy marble (its weight)"],
                 ["hp", "Hit points: every marble does damage"]]), redraw: true, when: { hc_break: ON } }),
-        row("hc_break_strength", "Weight × speed that breaks it", "number", "Lower breaks sooner. 22 takes a heavy marble into a half full cup.", { min: 0.1, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["impact"] } }),
+        row("hc_break_strength", "Weight × speed that breaks it", "number", "Lower breaks sooner. 22 takes a heavy marble that falls fast.", { min: 0.1, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["impact"] } }),
         row("hc_break_weight", "Weight that breaks it", "number", "A marble at least this heavy breaks the cup when it lands", { min: 0.05, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["weight"] } }),
         row("hc_crack_strength", "Weight × speed that cracks it", "number", "A lighter hit than that cracks the glass. 0: no cracks.", { min: 0, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["impact"] } }),
         row("hc_crack_weight", "Weight that cracks it", "number", "A lighter marble than that cracks the glass. 0: no cracks.", { min: 0, max: 500, step: "any", when: { hc_break: ON, hc_break_by: ["weight"] } }),
@@ -192,10 +192,10 @@
     ]);
     group(SETTINGS, "Sound", [
         row("hc_drop_sound", "Landing sound", "checkbox", "A clink when a marble lands", { redraw: true }),
-        row("hc_drop_file", "Landing sound file", "text", "A file like /assets/sounds/clink.mp3, or a link. Empty uses the built-in clink.", { when: { hc_drop_sound: ON } }),
+        row("hc_drop_file", "Landing sound file", "hc_sound", "A sound from your assets, another file like /assets/sounds/clink.mp3, or a link", { when: { hc_drop_sound: ON } }),
         row("hc_drop_volume", "Landing volume (%)", "number", "", { min: 0, max: 100, when: { hc_drop_sound: ON } }),
         row("hc_break_sound", "Breaking sound", "checkbox", "Glass breaking when the cup bursts", { redraw: true }),
-        row("hc_break_file", "Breaking sound file", "text", "A file like /assets/sounds/crash.mp3, or a link. Empty uses the built-in sound.", { when: { hc_break_sound: ON } }),
+        row("hc_break_file", "Breaking sound file", "hc_sound", "A sound from your assets, another file like /assets/sounds/crash.mp3, or a link", { when: { hc_break_sound: ON } }),
         row("hc_break_volume", "Breaking volume (%)", "number", "", { min: 0, max: 100, when: { hc_break_sound: ON } })
     ]);
     group(SETTINGS, "Saving", [
@@ -311,6 +311,68 @@
         wrap.appendChild(own);
         return wrap;
     }
+
+    /* The template's sounds, or any file or link, with a button to hear it. "" is the built-in one.
+       builtIn: {name, play(volume)}; volume(): 0 to 100. */
+    var heard = null;   // what Play started, so pressing it again doesn't pile up
+    function soundControl(current, onChange, deps, builtIn, volume) {
+        var wrap = node("div", "ss-hc-picture"), line = node("div", "ss-hc-sound"), sel = node("select"), own = node("input");
+        var play = node("button", "ss-btn ss-btn--ghost", "Play"), note = node("p", "ss-hc-note");
+        var cur = String(current || ""), known = cur === "";
+        function plain(url) { try { return decodeURIComponent(url); } catch (e) { return url; } }
+        function add(parent, value, label) {
+            var o = node("option", "", label);
+            o.value = value;
+            if (plain(value) === plain(cur)) { o.selected = true; known = true; }
+            parent.appendChild(o);
+        }
+        function say(text) { note.textContent = text; note.hidden = !text; }
+        add(sel, "", "(" + builtIn.name + ")");
+        var files = deps && deps.sounds ? deps.sounds() : [];
+        if (files.length) {
+            var mine = node("optgroup");
+            mine.label = "Your assets";
+            files.forEach(function (f) { add(mine, f.url, f.rel_path || f.name); });
+            sel.appendChild(mine);
+        }
+        add(sel, "__link__", "Another file or link…");
+        own.type = "text";
+        own.placeholder = "/assets/… or https://…";
+        own.setAttribute("aria-label", "File or link");
+        own.value = known ? "" : cur;
+        own.hidden = known;
+        if (!known) { sel.value = "__link__"; }
+        sel.addEventListener("change", function () {
+            own.hidden = sel.value !== "__link__";
+            say("");
+            if (sel.value === "__link__") { own.focus(); } else { onChange(sel.value); }
+        });
+        own.addEventListener("change", function () { say(""); onChange(own.value.trim()); });
+        play.type = "button";
+        play.title = "Hear this sound at its volume";
+        play.setAttribute("aria-label", "Play this sound");
+        play.addEventListener("click", function () {
+            var url = sel.value === "__link__" ? own.value.trim() : sel.value, loud = Math.max(0, Math.min(100, Number(volume()) || 0));
+            if (heard && heard.pause) { heard.pause(); }
+            heard = null;
+            say(loud ? "" : "The volume is 0.");
+            if (!url) { builtIn.play(loud); return; }
+            var mineNow = heard = HC.INNER.playFile(url, loud, function () {
+                if (heard === mineNow) { say("This sound can't be played. Check the file or the link."); }
+            });
+        });
+        note.setAttribute("role", "status");
+        say("");
+        line.appendChild(sel);
+        line.appendChild(play);
+        wrap.appendChild(line);
+        wrap.appendChild(own);
+        wrap.appendChild(note);
+        return wrap;
+    }
+
+    var CLINK = { name: "built-in clink", play: function (v) { HC.INNER.clink(v, 0); } };
+    var CRASH = { name: "built-in glass", play: function (v) { HC.INNER.crash(v); } };
 
     /* A table setting: one row of boxes per line of its text. */
     function tableControl(entry, current, onChange, deps) {
@@ -627,7 +689,7 @@
     }
 
     /* The inputs for a condition's or an effect's settings; changes go into row[spec.k]. */
-    function argCells(M, specs, row, save, redraw) {
+    function argCells(M, specs, row, save, redraw, deps) {
         var out = [];
         (specs || []).forEach(function (spec) {
             if (spec.show && Object.keys(spec.show).some(function (k) { return spec.show[k].indexOf(String(row[k])) < 0; })) { return; }
@@ -650,6 +712,8 @@
                     });
                     input.appendChild(chip);
                 });
+            } else if (spec.t === "sound") {
+                input = soundControl(row[spec.k], function (v) { row[spec.k] = v; save(); }, deps, CLINK, function () { return row.v; });
             } else {
                 input = node("input");
                 input.type = spec.t === "number" ? "number" : (spec.t === "color" ? "color" : "text");
@@ -661,7 +725,7 @@
                 input.value = row[spec.k] === undefined ? "" : String(row[spec.k]);
                 input.addEventListener("change", function () { row[spec.k] = spec.t === "number" ? Number(input.value) : input.value; save(); });
             }
-            out.push(cell(spec.label, input, spec.t === "kinds" || spec.t === "text" ? "wide" : ""));
+            out.push(cell(spec.label, input, spec.t === "kinds" || spec.t === "text" || spec.t === "sound" ? "wide" : ""));
         });
         return out;
     }
@@ -671,6 +735,10 @@
         if (!M) { wrap.appendChild(node("p", "ss-hc-note", "Modifiers did not load. Reload the editor.")); return wrap; }
         var list = M.parse(current), open = [];   // open: the unfolded modifiers
         function save() { onChange(M.serialize(list)); }
+        /* A name no other modifier has (rewards find them by it). */
+        function freeName(name, but) {
+            return M.freeName(name.slice(0, 60), list.filter(function (m) { return m !== but; }).map(function (m) { return m.name; }));
+        }
         function shownRewards() { return rewardView && deps && rewardView.props === deps.props ? rewardView : null; }
         /* Modifiers added, moved or taken away: the Rewards list offers them by name. */
         function relist() {
@@ -721,7 +789,10 @@
             name.type = "text";
             name.value = mod.name;
             name.setAttribute("aria-label", "Name");
-            name.addEventListener("change", function () { rename(mod, mi, name.value.trim().slice(0, 60).trim() || "Modifier " + (mi + 1)); });
+            name.addEventListener("change", function () {
+                rename(mod, mi, freeName(name.value.trim().slice(0, 60).trim() || "Modifier " + (mi + 1), mod));
+                name.value = mod.name;
+            });
             var more = smallButton(unfolded ? "▾" : "▸", unfolded ? "Fold" : "Unfold", function () {
                 if (unfolded) { open.splice(open.indexOf(mod), 1); } else { open.push(mod); }
                 draw();
@@ -733,7 +804,7 @@
             head.appendChild(smallButton("↓", "Move down", function () { if (mi < list.length - 1) { list.splice(mi + 1, 0, list.splice(mi, 1)[0]); relist(); } }));
             head.appendChild(smallButton("⧉", "Duplicate", function () {
                 var copy = JSON.parse(JSON.stringify(mod));
-                copy.name = mod.name + " (copy)";
+                copy.name = freeName(mod.name + " (copy)");
                 list.splice(mi + 1, 0, copy);
                 open.push(copy);
                 relist();
@@ -752,7 +823,7 @@
             mod.when.forEach(function (w, wi) {
                 var spec = M.CONDITIONS[w.if];
                 var pick = cell("If", select(condPairs, w.if, function (v) { mod.when[wi] = M.blank("if", v); save(); draw(); }), "wide");
-                when.appendChild(line([pick].concat(argCells(M, spec.args, w, save, draw)), function () { mod.when.splice(wi, 1); save(); draw(); }, "Remove this condition"));
+                when.appendChild(line([pick].concat(argCells(M, spec.args, w, save, draw, deps)), function () { mod.when.splice(wi, 1); save(); draw(); }, "Remove this condition"));
             });
             when.appendChild(smallButton("+ Condition", "", function () { mod.when.push(M.blank("if", "kind")); save(); draw(); }));
             c.appendChild(when);
@@ -782,7 +853,7 @@
                     draw();
                 }), "wide"));
                 if (spec.hint) { parts.push(node("p", "ss-hc-note ss-hc-table__cell--wide", spec.hint)); }
-                then.appendChild(line(parts.concat(argCells(M, spec.args, t, save, draw)), function () { mod.then.splice(ti, 1); save(); draw(); }, "Remove this effect"));
+                then.appendChild(line(parts.concat(argCells(M, spec.args, t, save, draw, deps)), function () { mod.then.splice(ti, 1); save(); draw(); }, "Remove this effect"));
             });
             then.appendChild(smallButton("+ Effect", "", function () { mod.then.push(M.blank("do", "glow")); save(); draw(); }));
             c.appendChild(then);
@@ -806,14 +877,16 @@
             list.forEach(function (mod, mi) { wrap.appendChild(card(mod, mi)); });
             var foot = node("div", "ss-hc-mods__foot");
             foot.appendChild(smallButton("+ New modifier", "", function () {
-                list.push({ name: "Modifier " + (list.length + 1), on: true, match: "all", when: [M.blank("if", "kind")], then: [M.blank("do", "glow")] });
+                list.push({ name: freeName("Modifier " + (list.length + 1)), on: true, match: "all", when: [M.blank("if", "kind")], then: [M.blank("do", "glow")] });
                 open.push(list[list.length - 1]);
                 relist();
             }));
             var recipes = [["", "Add a recipe…"]].concat(M.RECIPES.map(function (r, i) { return [String(i), r.name]; }));
             foot.appendChild(select(recipes, "", function (v) {
                 if (v === "") { return; }
-                list.push(JSON.parse(JSON.stringify(M.RECIPES[Number(v)])));
+                var made = JSON.parse(JSON.stringify(M.RECIPES[Number(v)]));
+                made.name = freeName(made.name);
+                list.push(made);
                 open.push(list[list.length - 1]);
                 relist();
             }));
@@ -842,10 +915,15 @@
         return wrap;
     }
 
-    /* deps: {images() -> [{url, name, rel_path}], imagePicker(value, onChange), props} */
+    /* deps: {images() and sounds() -> [{url, name, rel_path}], imagePicker(value, onChange), props} */
     var CONTROLS = {
         hc_picture: function (entry, current, onChange, deps) { return pictureControl(current, onChange, deps); },
         hc_asset: function (entry, current, onChange, deps) { return deps.imagePicker(current || "", onChange); },
+        hc_sound: function (entry, current, onChange, deps) {
+            var key = entry.key.replace("_file", "_volume");
+            return soundControl(current, onChange, deps, entry.key === "hc_break_file" ? CRASH : CLINK,
+                function () { var v = (deps.props || {})[key]; return v === undefined ? HC.DEFAULTS[key] : v; });
+        },
         hc_table: tableControl,
         hc_rewards: rewardControl,
         hc_mods: modsControl,

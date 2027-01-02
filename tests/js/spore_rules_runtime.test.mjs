@@ -257,7 +257,8 @@ test("counter_adjust's live value carries which value: Database path and key, Tw
         { target: "counter_adjust", options: { counter_id: "c" }, amount: "source", source: "twitch", twitch_binding: "req1", twitch_path: "data.0.n", fallback: 1 },
         { target: "counter_adjust", options: { counter_id: "c" }, amount: "source", source: "alert.amount", alert_type_filter: "bit", tier_filter: "any", fallback: 0 },
     ] }]);
-    s.I.__eval("sporeCounterAdjust = function (c, op, spec, p) { window.__adj.push([spec, spec.source === 'alert.amount' ? sporeRandomDelta(spec) : null]); };");
+    s.I.__eval("sporeCounterAdjust = function (c, op, spec, p) { window.__adj.push([spec, spec.source === 'alert.amount' ? sporeRandomDelta(spec) : null]); }; " +
+        "sporeLoadDoc = function (path, cb) { cb(); };");
     s.win.__adj = seen;
     s.socket._recv("go", { alert_type: "follow", amount: 3 });
     s.socket._recv("go", { alert_type: "bit", amount: 3 });
@@ -362,4 +363,169 @@ test("a live value read from another counter follows that counter", () => {
     s.I.sporeCounterAdjust("c", "increment", { kind: "fixed", value: 10 }, {});
     assert.equal(s.win.__sporeCounters.c, start + 11, "the counter's own rule ran once, without looping");
     assert.equal(s.doc.getElementById("t").textContent, "count is " + (start + 11));
+});
+
+/* ------------------------------------------------------------------ live values: which event they read */
+
+const value = (elementId, source, extra = {}, target = "set_text") => ({ elementId, source: Object.assign({ kind: "value", value: source, refresh_ms: 0, refresh_on: [] }, extra), actions: [{ target }] });
+const BOTH = ["instant_alert", "next_alert"];
+
+test("a live value read from an alert keeps the alert on screen while chat and the next alert arrive", () => {
+    const s = rig('<span id="a"></span><span id="w"></span><span id="c"></span>', [
+        value("a", { source: "alert.username" }, { refresh_ms: 1000, refresh_on: BOTH }),
+        { elementId: "w", source: { kind: "event", events: ["new-message"] }, actions: [{ target: "set_text" }] },
+        value("c", { source: "chat.username" }, { refresh_ms: 1000 }),
+    ]);
+    const play = (name) => s.win.sporeFeedAlert("next_alert", { alert_type: "follow", username: name });
+    for (const name of ["A", "B", "C"]) { s.socket._recv("instant_alert", { type: "follow", username: name }); s.socket._recv("next_alert", { alert_type: "follow", username: name }); }
+    s.clock.tick(1000);
+    assert.equal(s.$("a").textContent, "", "nothing has played yet");
+    play("A");
+    assert.equal(s.$("a").textContent, "A");
+    s.socket._recv("new-message", { username: "Chatty", message: "hi" });
+    s.clock.tick(17000);
+    assert.equal(s.$("a").textContent, "A", "not the last chatter");
+    assert.equal(s.$("c").textContent, "Chatty");
+    play("B");
+    assert.equal(s.$("a").textContent, "B");
+    s.clock.tick(1000);
+    assert.equal(s.$("c").textContent, "Chatty", "not the last alert");
+});
+
+test("a live value that only listens to the other alert event reads that one", () => {
+    const s = rig('<span id="a"></span><span id="b"></span>', [
+        value("a", { source: "alert.username" }, { refresh_ms: 1000, refresh_on: ["instant_alert"] }),
+        value("b", { source: "alert.username" }, { refresh_ms: 1000 }),
+    ]);
+    s.win.sporeFeedAlert("next_alert", { alert_type: "follow", username: "Playing" });
+    s.socket._recv("instant_alert", { type: "follow", username: "Arrived" });
+    s.clock.tick(2000);
+    assert.deepEqual([s.$("a").textContent, s.$("b").textContent], ["Arrived", "Playing"]);
+});
+
+test("alerts paused stays paused whatever else happens", () => {
+    const s = rig('<span id="p"></span><span id="w"></span>', [
+        value("p", { source: "alerts.paused" }, { refresh_ms: 1000 }),
+        { elementId: "w", source: { kind: "event", events: ["new-message"] }, actions: [{ target: "set_text" }] },
+    ]);
+    s.socket._recv("alerts_paused", { paused: true });
+    s.socket._recv("new-message", { username: "Chatty" });
+    s.clock.tick(3000);
+    assert.equal(s.$("p").textContent, "true");
+});
+
+test("an action's live value is the alert the rule runs on, also after a wait", () => {
+    const s = rig('<span id="n"></span>', [{ elementId: "n", source: { kind: "event", events: BOTH }, actions: [
+        { target: "counter_adjust", options: { counter_id: "n" }, amount: "source", source: "alert.amt_cheered", fallback: 0, delay_ms: 500 }] }]);
+    s.win.__sporeCounterMeta.n = { elementId: "n", initial_value: 0 };
+    s.win.sporeFeedAlert("next_alert", { alert_type: "bit", amt_cheered: 100 });
+    s.win.sporeFeedAlert("next_alert", { alert_type: "bit", amt_cheered: 5 });
+    s.socket._recv("new-message", { username: "x" });
+    s.clock.tick(500);
+    assert.equal(s.win.__sporeCounters.n, 105);
+});
+
+test("data displays show the alert on screen too, and one counting action doesn't see a replay", () => {
+    const s = rig('<span id="d"></span><span id="n"></span>', [value("n", { source: "alert.amt_cheered" }, { refresh_on: BOTH }, "counter_increment")]);
+    s.win.__sporeCounterMeta.n = { elementId: "n", initial_value: 0 };
+    s.win.__sporeDataDisplays.push({ elementId: "d", source: { source: "alert.username" }, refresh_on: BOTH });
+    s.win.sporeDataDisplayEvent("next_alert", { alert_type: "bit", username: "Waiting" });
+    assert.equal(s.$("d").textContent, "");
+    s.win.sporeFeedAlert("next_alert", { alert_type: "bit", username: "Ann", amt_cheered: 100 });
+    s.win.sporeDataDisplayEvent("new-message", { username: "Chatty" });
+    assert.equal(s.$("d").textContent, "Ann");
+    s.win.sporeFeedAlert("next_alert", { alert_type: "bit", username: "Old", amt_cheered: 70, is_replay: true });
+    assert.equal(s.$("d").textContent, "Old");
+    s.clock.tick(5000);
+    assert.equal(s.win.__sporeCounters.n, 100);
+});
+
+/* ------------------------------------------------------------------ live values: adding */
+
+test("a live value that adds counts every alert once: not at the start, equal amounts too", () => {
+    const s = rig('<span id="n"></span>', [value("n", { source: "alert.amt_cheered" }, { refresh_on: BOTH, refresh_ms: 1000 }, "counter_increment")]);
+    s.win.__sporeCounterMeta.n = { elementId: "n", initial_value: 0 };
+    assert.equal(s.win.__sporeCounters.n, undefined, "nothing added by loading");
+    const cheer = (n) => s.win.sporeFeedAlert("next_alert", { alert_type: "bit", amt_cheered: n });
+    for (const n of [100, 100, 50]) { s.socket._recv("instant_alert", { type: "cheer", amt_cheered: n }); cheer(n); s.clock.tick(5000); }
+    assert.equal(s.win.__sporeCounters.n, 250);
+    s.win.sporeFeedAlert("next_alert", { alert_type: "follow", username: "a" });
+    assert.equal(s.win.__sporeCounters.n, 250, "an alert without bits adds nothing");
+});
+
+test("a live value of another counter adds when it changes, not when the saved count loads", () => {
+    const s = rig('<span id="n"></span><span id="src"></span>', [value("n", { source: "counter", source_id: "src" }, {}, "counter_increment")]);
+    s.win.__sporeCounterMeta.n = { elementId: "n", initial_value: 0 };
+    s.win.__sporeCounterMeta.src = { elementId: "src", initial_value: 40 };
+    s.I.sporeCounterHydrate("src");
+    assert.equal(s.win.__sporeCounters.n, undefined);
+    s.I.sporeCounterAdjust("src", "increment", { kind: "fixed", value: 2 }, {});
+    assert.equal(s.win.__sporeCounters.n, 42);
+});
+
+test("a live value with nothing to set doesn't set the counter at the start", () => {
+    const s = rig('<span id="n"></span>', [value("n", { source: "alert.amt_cheered" }, { refresh_on: BOTH }, "counter_set")]);
+    s.win.__sporeCounterMeta.n = { elementId: "n", initial_value: 0 };
+    assert.equal(s.win.__sporeCounters.n, undefined);
+    s.win.sporeFeedAlert("next_alert", { alert_type: "bit", amt_cheered: 30 });
+    assert.equal(s.win.__sporeCounters.n, 30);
+});
+
+/* ------------------------------------------------------------------ the Database and Twitch answers */
+
+const answer = (s, doc) => {
+    const asked = s.socket.emitted.filter((e) => e[0] === "get_data");
+    s.socket._recv("get_data", { request_id: asked[asked.length - 1][1].request_id, data: doc });
+};
+
+test("a value saved in the Database shows, follows changes and works as an amount", () => {
+    const s = rig('<span id="v"></span><span id="n"></span>', [
+        value("v", { source: "runtime", runtime_path: "foo/bar.x", runtime_key: "best.score", fallback: "none" }, { refresh_ms: 1000 }),
+        { elementId: "n", source: { kind: "event", events: ["go"] }, actions: [
+            { target: "counter_adjust", options: { counter_id: "n" }, amount: "source", source: "runtime", runtime_path: "foo/bar.x", runtime_key: "best.score", fallback: 3 }] },
+    ]);
+    s.win.__sporeCounterMeta.n = { elementId: "n", initial_value: 10 };
+    assert.equal(s.$("v").textContent, "none");
+    answer(s, { best: { score: 5 } });
+    assert.equal(s.$("v").textContent, "5");
+    s.clock.tick(1000);
+    answer(s, { best: { score: 6 } });
+    assert.equal(s.$("v").textContent, "6");
+    s.socket._recv("go", {});
+    assert.equal(s.win.__sporeCounters.n, undefined, "reads today's value first");
+    answer(s, { best: { score: 7 } });
+    assert.equal(s.win.__sporeCounters.n, 17);
+    s.socket._recv("go", {});
+    answer(s, {});
+    assert.equal(s.win.__sporeCounters.n, 20, "missing: the fallback");
+    s.socket._recv("go", {});
+    answer(s, { best: { score: "lots" } });
+    assert.equal(s.win.__sporeCounters.n, 23, "not a number: the fallback, never NaN");
+});
+
+test("part of a Twitch answer: Twitch's own path works, and the value shows when the answer comes", () => {
+    const s = rig('<span id="a"></span><span id="b"></span><span id="r"></span>', [
+        value("a", { source: "twitch", twitch_binding: "r1", twitch_path: "data.0.login" }),
+        value("b", { source: "twitch", twitch_binding: "r1", twitch_path: "data.data.0.login" }),
+        { elementId: "r", source: { kind: "twitch_api", requestId: "r1" }, value: { text: "got {success}" }, actions: [{ target: "set_text" }] },
+    ]);
+    s.socket._recv("twitch-api-response", { success: false, error: "Twitch API not initialized", requestId: "r1" });
+    assert.equal(s.$("r").textContent, "", "not an answer yet: it is asked again");
+    s.socket._recv("twitch-api-response", { success: true, data: { data: [{ login: "ann" }] }, requestId: "r1" });
+    assert.deepEqual([s.$("a").textContent, s.$("b").textContent, s.$("r").textContent], ["ann", "ann", "got true"]);
+});
+
+test("transforms follow the alert on screen", () => {
+    const s = setupRuntime({ html: '<div id="sporeRoot"></div><div id="e"></div>' });
+    s.win.__sporeAlertSystem = "queue";
+    s.win.__sporeFeedAlertHook = true;
+    const rule = (source) => ({ property: "translate_x", in_min: 0, in_max: 100, out_min: 0, out_max: 100, source });
+    s.win.__sporeTransforms = { canvas: [rule({ kind: "value", value: { source: "alert.amt_cheered", fallback: 0 }, refresh_on: BOTH })],
+        elements: { e: [rule({ kind: "event", events: BOTH })] } };
+    s.I.sporeInitTransforms();
+    s.socket._recv("instant_alert", { type: "cheer", alert_type: "cheer", amt_cheered: 90 });
+    assert.equal(s.doc.getElementById("e").style.transform || "", "");
+    s.win.sporeFeedAlert("next_alert", { alert_type: "bit", amt_cheered: 40, gift_qty: 0 });
+    assert.equal(s.doc.getElementById("e").style.transform, "translate(40px, 0px)");
+    assert.equal(s.doc.getElementById("sporeRoot").style.transform, "translate(40px, 0px)");
 });

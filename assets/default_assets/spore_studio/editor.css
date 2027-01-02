@@ -22,6 +22,8 @@
        so it reads at 4.5:1 or better on light themes too (plain amber on white is about 2.9:1). */
     --ss-warn-text: color-mix(in srgb, var(--ss-warn) 55%, var(--ss-text));
     --ss-error: var(--color-error, #ef4444);
+    /* Error colour as text, e.g. a Delete button's label. */
+    --ss-error-text: color-mix(in srgb, var(--ss-error) 55%, var(--ss-text));
     --ss-info: var(--color-info, var(--ss-accent));
     --ss-radius: 8px;
     --ss-radius-lg: 12px;
@@ -33,6 +35,11 @@
     /* Accent-coloured words (pressed toggles, "Animate"): mixed toward the text colour so they
        stay readable (4.5:1) on the dark and light backgrounds and on --ss-accent-soft. */
     --ss-accent-text: color-mix(in srgb, var(--ss-accent) 45%, var(--ss-text));
+    /* Text on a filled accent, error or success colour; white or black where the engine can work it out. */
+    --ss-on-accent: #fff;
+    --ss-on-accent-hover: #fff;
+    --ss-on-error: #fff;
+    --ss-on-success: #fff;
     --ss-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
     --ss-checker-a: color-mix(in srgb, var(--ss-text) 5%, transparent);
     --ss-checker-b: transparent;
@@ -41,6 +48,16 @@
     --ss-rail-w: 64px;
     --ss-panel-w: 300px;
     --ss-topbar-h: 56px;
+}
+/* White or black, whichever reads on that colour (≥ 4.5:1). The theme's --color-text-inverse is the
+   page's opposite colour (near-black in dark themes), which doesn't read on a saturated purple. */
+@supports (color: lch(from red l 0 0)) {
+    :root {
+        --ss-on-accent: lch(from var(--ss-accent) calc((49.44 - l) * infinity) 0 0);
+        --ss-on-accent-hover: lch(from var(--ss-accent-hover) calc((49.44 - l) * infinity) 0 0);
+        --ss-on-error: lch(from var(--ss-error) calc((49.44 - l) * infinity) 0 0);
+        --ss-on-success: lch(from var(--ss-success) calc((49.44 - l) * infinity) 0 0);
+    }
 }
 
 /* The hidden attribute always hides, even on elements whose class sets a display. */
@@ -188,7 +205,7 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     border-radius: 5px;
     border: 1px solid var(--ss-border);
     background: var(--ss-soft-2);
-    color: var(--ss-text-muted);
+    color: var(--ss-text-2);
 }
 
 .ss-toolbar__title {
@@ -333,20 +350,16 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     border-color: var(--ss-border-strong);
 }
 .ss-btn:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
-/* Text on the accent: white or black, whichever reads on that accent (≥ 4.5:1). The theme's
-   --color-text-inverse is the page's opposite colour (near-black in dark themes), which
-   doesn't read on a saturated purple. Engines without relative colours keep white. */
 .ss-btn--primary {
     background: var(--ss-accent);
     border-color: var(--ss-accent);
-    color: #fff;
-    color: lch(from var(--ss-accent) calc((49.44 - l) * infinity) 0 0);
+    color: var(--ss-on-accent);
     box-shadow: 0 2px 10px color-mix(in srgb, var(--ss-accent) 35%, transparent);
 }
 .ss-btn--primary:hover {
     background: var(--ss-accent-hover);
     border-color: var(--ss-accent-hover);
-    color: lch(from var(--ss-accent-hover) calc((49.44 - l) * infinity) 0 0);
+    color: var(--ss-on-accent-hover);
 }
 .ss-btn--ghost { background: transparent; border-color: transparent; }
 .ss-btn--ghost:hover { background: var(--ss-soft); border-color: var(--ss-border); }
@@ -355,7 +368,7 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
 .ss-topbar__aux:hover { color: var(--ss-text); }
 .ss-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 .ss-btn--danger {
-    color: var(--ss-error);
+    color: var(--ss-error-text);
     background: transparent;
     border-color: color-mix(in srgb, var(--ss-error) 35%, transparent);
 }
@@ -363,7 +376,7 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     background: color-mix(in srgb, var(--ss-error) 12%, transparent);
     border-color: color-mix(in srgb, var(--ss-error) 50%, transparent);
 }
-.ss-btn--danger-solid { background: var(--ss-error); border-color: var(--ss-error); color: #fff; }
+.ss-btn--danger-solid { background: var(--ss-error); border-color: var(--ss-error); color: var(--ss-on-error); }
 .ss-btn--danger-solid:hover { background: color-mix(in srgb, var(--ss-error) 85%, black); border-color: transparent; }
 .ss-btn--icon { width: 32px; padding: 0; }
 .ss-btn--icon .ss-ic { width: 17px; height: 17px; }
@@ -375,7 +388,8 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
     font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
     padding: 3px 5px;
     border-radius: 5px;
-    background: rgba(255, 255, 255, 0.2);
+    /* An outline: a fill would take contrast from the letters on some accents. */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
 }
 .ss-btn-pair { display: inline-flex; border: 1px solid var(--ss-border); border-radius: 9px; background: var(--ss-soft); }
 .ss-btn-pair .ss-btn { border: 0; border-radius: 0; background: transparent; min-height: 30px; }
@@ -916,6 +930,8 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
 #ss-blocks-list.is-searching {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Rows as tall as their cards: the list scrolls instead of squashing them. */
+    grid-auto-rows: max-content;
     gap: 8px;
     align-content: start;
 }
@@ -950,7 +966,7 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
 .ss-gradient-stop-row--head { margin-bottom: 2px; font-size: 11px; color: var(--ss-text-muted); }
 .ss-gradient-stop-row--head > span:first-child { flex: none; width: var(--ss-stop-swatch-w, 34px); }
 .ss-gradient-stop-row__unit { font-size: 12px; color: var(--ss-text-muted); margin-left: -2px; }
-/* The wheel's slices: name, color, Remove. */
+/* The wheel's slices: name, color, chance, Remove. */
 .ss-wheel-slice { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .ss-wheel-slice > input[type="text"] { flex: 1 1 auto; min-width: 0; }
 .ss-btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
@@ -1096,6 +1112,7 @@ select option:checked { background-color: color-mix(in srgb, var(--ss-accent) 30
 .ss-fd__action-head select,
 select.ss-feed__recipes,
 .ss-gradient-stop-row input[type="number"],
+.ss-wheel-slice > input[type="number"],
 .ss-wheel-slice > input[type="text"] {
     width: 100%;
     min-width: 0;
@@ -1138,6 +1155,7 @@ select.ss-feed__recipes {
 .ss-fd__action-head select:focus,
 select.ss-feed__recipes:focus,
 .ss-gradient-stop-row input[type="number"]:focus,
+.ss-wheel-slice > input[type="number"]:focus,
 .ss-wheel-slice > input[type="text"]:focus {
     border-color: var(--ss-accent-line);
     box-shadow: 0 0 0 3px var(--ss-accent-soft);
@@ -1156,6 +1174,8 @@ select.ss-feed__recipes:focus,
 .ss-field input[aria-invalid="true"] { border-color: var(--ss-error); }
 .ss-callout[hidden] { display: none; }
 .ss-gradient-stop-row input[type="number"] { width: 72px; flex: none; }
+.ss-wheel-slice > input[type="number"] { width: 64px; flex: none; }
+.ss-wheel-slice > .ss-color { flex: none; }
 .ss-fd__sample.is-error { border-color: var(--ss-warn); }
 
 .ss-form-prop {
@@ -1176,6 +1196,26 @@ select.ss-feed__recipes:focus,
     font-weight: 650;
     color: var(--ss-text-2);
 }
+/* Back to the default: only on a field that was changed. */
+.ss-prop-reset {
+    flex: none;
+    order: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin: -2px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ss-text-2);
+    cursor: pointer;
+}
+.ss-prop-reset[hidden] { display: none; }
+.ss-prop-reset svg { width: 12px; height: 12px; }
+.ss-prop-reset:hover { background: var(--ss-accent-soft, rgba(128,128,128,0.18)); color: var(--ss-text); }
 /* "Show in Source Settings": a small sliders chip, lit when on. */
 .ss-form-prop__expose {
     order: 2;
@@ -1459,6 +1499,7 @@ select.ss-feed__recipes:focus,
         linear-gradient(45deg, var(--ss-checker-a) 25%, var(--ss-checker-b) 25%, var(--ss-checker-b) 75%, var(--ss-checker-a) 75%) 8px 8px / 16px 16px;
     outline: calc(1px / var(--ss-zoom)) dashed var(--ss-checker-border);
     outline-offset: 0;
+    color: #000;
     font-family: Arial, sans-serif;
     font-size: 16px;
     font-weight: 400;
@@ -1689,6 +1730,44 @@ select.ss-feed__recipes:focus,
 .ss-element.ss-element--clips > .ss-element__handle--se,
 .ss-element.ss-element--clips > .ss-element__handle--s { bottom: 0; }
 
+/* The round handle that turns the selected block (rotate_tool.js). Not in the block, so blocks that
+   clip their content don't cut it off, and always the same size. */
+.ss-turn-handle {
+    position: absolute;
+    z-index: 24; /* under the floating toolbar */
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--ss-card);
+    border: 1.5px solid var(--ss-accent);
+    color: var(--ss-text);
+    font-size: 12px;
+    cursor: grab;
+    user-select: none;
+    box-shadow: var(--ss-shadow);
+}
+.ss-turn-handle[hidden] { display: none; }
+.ss-turn-handle:hover, .ss-turn-handle.is-turning { background: var(--ss-accent); color: var(--ss-on-accent); }
+.ss-turn-handle.is-turning { pointer-events: none; }
+.ss-turn-handle:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 2px; }
+.ss-turn-handle__deg { display: none; }
+.ss-turn-handle.is-turning .ss-turn-handle__deg, .ss-turn-handle:focus-visible .ss-turn-handle__deg {
+    display: block;
+    position: absolute;
+    left: calc(100% + 6px);
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--ss-card);
+    border: 1px solid var(--ss-border-strong);
+    color: var(--ss-text);
+    white-space: nowrap;
+}
+
 /* Snap guides: pink lines (and the measured gap to a neighbour) drawn over every block. */
 .ss-stage {
     --ss-guide: #ff2d8f;
@@ -1828,7 +1907,23 @@ select.ss-feed__recipes:focus,
 .ss-element[data-spore-type="confetti"] > .ss-element__handle,
 .ss-element[data-spore-type="emote_rain"] > .ss-element__handle { pointer-events: auto; }
 /* The block being dragged draws above the others. */
-.ss-stage .ss-element.ss-element--dragging { z-index: 100000; }
+.ss-stage .ss-element.ss-element--dragging { z-index: 100000 !important; }
+
+/* Containers that arrange their blocks (stack_editor.js): the line shows where a drop goes. */
+.ss-stack-insert {
+    position: absolute;
+    z-index: 100001;
+    pointer-events: none;
+    border-radius: 2px;
+    background: var(--ss-accent);
+}
+.ss-stack-insert--row { width: calc(3px / var(--ss-zoom)); margin-left: calc(-1.5px / var(--ss-zoom)); }
+.ss-stack-insert--column { height: calc(3px / var(--ss-zoom)); margin-top: calc(-1.5px / var(--ss-zoom)); }
+/* Hidden in the editor: takes no room in the row, like a hidden block in the overlay. */
+.ss-stage .ss-element.ss-stack-gone { display: none !important; }
+/* A box that fits its content with nothing in it yet: big enough to drop something in. */
+.ss-stage .ss-element.ss-stack-empty { min-width: 60px; min-height: 40px; }
+.ss-stack-order { display: flex; gap: 6px; }
 
 /* Blocks that start hidden in the overlay: a faint ghost (dashed edge with outlines on).
    Still clickable — in an alert nearly every block starts hidden — but a visible block
@@ -1883,6 +1978,8 @@ select.ss-feed__recipes:focus,
     font-size: 16px;
 }
 .ss-binding-row__remove:hover { background: color-mix(in srgb, var(--ss-error) 12%, transparent); }
+.ss-goal-add { margin: 2px 0 12px; }
+
 .ss-binding-row__hint {
     font-size: 11px;
     color: var(--ss-text-muted);
@@ -2003,9 +2100,8 @@ select.ss-feed__recipes:focus,
    no fill, grey step numbers and dimmer headlines say it's off instead of fading the text. */
 .ss-feed--flow.ss-feed--off { border-style: dashed; background: transparent; }
 .ss-feed--flow.ss-feed--off > .ss-flow { opacity: 1; }
-.ss-feed--flow.ss-feed--off .ss-flow__num { background: #64748b; }
+.ss-feed--flow.ss-feed--off .ss-flow__num { background: #64748b; color: #fff; }
 .ss-feed--flow.ss-feed--off .ss-flow__main { color: var(--ss-text-2); }
-/* The muted token is too faint for 11px lines on a card in the light theme. */
 .ss-feed--flow .ss-flow__sub { color: var(--ss-text-2); }
 .ss-feed__off {
     flex: 0 0 auto;
@@ -2072,7 +2168,7 @@ select.ss-feed__recipes:focus,
     color: var(--ss-text);
     word-break: break-word;
 }
-.ss-field-error { margin: -4px 2px 8px; font-size: 11px; font-weight: 600; color: var(--ss-error); }
+.ss-field-error { margin: -4px 2px 8px; font-size: 11px; font-weight: 600; color: var(--ss-error-text); }
 .ss-field-error[hidden] { display: none; }
 .ss-binding-row [aria-invalid="true"],
 .ss-streamdeck-action [aria-invalid="true"] { border-color: var(--ss-error) !important; }
@@ -2201,6 +2297,7 @@ select.ss-feed__recipes:focus,
 .ss-layer-btn .ss-ic { width: 14px; height: 14px; }
 .ss-layer-btn:hover { background: var(--ss-soft-2); color: var(--ss-text); }
 .ss-layer-btn.is-on { display: inline-flex; color: var(--ss-accent); }
+.ss-layer-btn--outside.is-on { color: var(--ss-warn-text); }
 .ss-outline-row:hover .ss-layer-btn,
 .ss-outline-row:focus-within .ss-layer-btn,
 .ss-outline-row.selected .ss-layer-btn { display: inline-flex; }
@@ -2223,6 +2320,7 @@ select.ss-feed__recipes:focus,
 .ss-layers-bar .ss-layers-bar__group { margin: 0 4px 4px; }
 .ss-layers-bar .ss-layers-bar__group > label { font-size: 12px; }
 .ss-form-row__note { margin: 4px 0 0; font-size: 11px; line-height: 1.4; color: var(--ss-text-muted); }
+.ss-form-row__note + .ss-prop-pairs { margin-top: 10px; }
 .ss-addp-hint.is-legacy { color: var(--ss-text-2); }
 .ss-input--inherited { opacity: 0.7; cursor: default; }
 /* The eye and lock take the type tag's (or group chip's) place while they show. */
@@ -2463,6 +2561,19 @@ select.ss-feed__recipes:focus,
     color: var(--ss-text-muted);
     font-size: 11px;
     padding: 2px 4px;
+}
+/* Preview › Custom… and the rule window › Your own details… (test_alert.js) */
+.ss-preview-dialog__custom { flex: 0 0 auto; max-height: 45%; overflow-y: auto; padding: 8px 10px; background: var(--ss-card); border-bottom: 1px solid var(--ss-border); }
+.ss-preview-dialog__custom[hidden], #ss-fd-own-alert[hidden] { display: none; }
+#ss-fd-own-alert { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ss-border); }
+.ss-testalert__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 6px 10px; }
+.ss-testalert__fields .ss-form-row { margin: 0; min-width: 0; }
+.ss-testalert__fields input, .ss-testalert__fields select { width: 100%; min-width: 0; box-sizing: border-box; }
+.ss-testalert__wide { grid-column: 1 / -1; }
+.ss-testalert__bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ss-testalert__bar .ss-btn.is-on, .ss-preview-dialog__mocktools .ss-btn.is-on, .ss-fd__panel-btns .ss-btn.is-on {
+    background: var(--ss-accent-soft);
+    border-color: var(--ss-accent);
 }
 .ss-preview-dialog__zoom {
     display: flex;
@@ -2797,6 +2908,7 @@ select.ss-feed__recipes:focus,
 .ss-hc-host { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .ss-hc-picture { display: grid; gap: 4px; min-width: 0; }
 .ss-hc-picture > * { width: 100%; min-width: 0; }
+.ss-hc-sound { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .ss-hc-table { display: grid; gap: 6px; min-width: 0; }
 .ss-hc-table__row {
     position: relative;
@@ -2829,7 +2941,7 @@ select.ss-feed__recipes:focus,
 .ss-hc-mods__foot { display: flex; gap: 6px; flex-wrap: wrap; }
 .ss-hc-kinds { display: flex; flex-wrap: wrap; gap: 4px; }
 .ss-hc-kind { padding: 2px 8px; font-size: 11px; border: 1px solid var(--ss-border); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
-.ss-hc-kind[aria-pressed="true"] { background: var(--ss-accent, #7c3aed); border-color: transparent; color: #fff; }
+.ss-hc-kind[aria-pressed="true"] { background: var(--ss-accent, #7c3aed); border-color: transparent; color: var(--ss-on-accent); }
 .ss-hc-cups { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
 .ss-hc-cup {
     display: grid;
@@ -2926,6 +3038,9 @@ select.ss-feed__recipes:focus,
 }
 
 /* Light-theme checkerboard: use darker hints so transparency grid stays visible */
+/* The browser's own calendar and clock buttons follow the theme. */
+input[type="date"], input[type="time"] { color-scheme: dark; }
+html[data-theme-type="light"] input[type="date"], html[data-theme-type="light"] input[type="time"] { color-scheme: light; }
 html[data-theme-type="light"] {
     --ss-checker-a: color-mix(in srgb, var(--ss-text) 8%, transparent);
     --ss-checker-border: color-mix(in srgb, var(--ss-text) 22%, transparent);
@@ -3259,7 +3374,7 @@ html[data-theme-type="light"] .ss-preview-dialog__body {
 .ss-js-find-case { flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
 .ss-js-find-case[aria-pressed="true"] { background: var(--ss-accent-soft); border-color: var(--ss-accent-line); color: var(--ss-text); }
 .ss-js-find-status { flex: none; min-width: 72px; font-size: 11px; color: var(--ss-text-muted); white-space: nowrap; }
-.ss-js-find-status[data-state="none"] { color: var(--ss-error); }
+.ss-js-find-status[data-state="none"] { color: var(--ss-error-text); }
 
 /* Light themes: a light code area, and darker status colours than the pastel dark-theme ones */
 html[data-theme-type="light"] .ss-js-editor { background: #f8f9fb; }
@@ -3454,6 +3569,9 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .spore-pred-timer-track { height: calc(4px * var(--spore-k, 1)); border-radius: calc(2px * var(--spore-k, 1)); background: var(--sp-track); overflow: hidden; }
 .spore-pred-timer-fill { height: 100%; width: 0; border-radius: calc(2px * var(--spore-k, 1)); background: #22c55e; }
 .spore-pred-outcomes { display: flex; flex-direction: column; min-height: 0; }
+.spore-pred-outcome[hidden] { display: none; }
+.spore-pred-outcome.is-turned { animation: sporePredTurn .4s ease both; }
+@keyframes sporePredTurn { from { opacity: 0; transform: translateX(calc(16px * var(--spore-k, 1))); } to { opacity: 1; transform: none; } }
 .spore-pred-outcome { --sp-pc: #387aff; position: relative; min-width: 0; transition: opacity 0.4s ease; }
 .spore-pred-row { display: flex; align-items: baseline; gap: 0.4em; min-width: 0; }
 .spore-pred-name { flex: 0 1 auto; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sp-pc); }
@@ -3480,7 +3598,7 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .spore-accent { color: var(--spore-accent, inherit); background: var(--spore-accent-bg, transparent); padding: 0 0.25em; border-radius: 0.3em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
 /* Colour fields (swatch opens the shared Mycelian colour picker) */
-.ss-color { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ss-color { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .ss-color__swatch {
     position: relative; width: 32px; height: 32px; flex: 0 0 auto; padding: 0; margin: 0;
     border-radius: 6px; border: 1px solid var(--ss-border); overflow: hidden; cursor: pointer; background: none;
@@ -3495,13 +3613,25 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
         linear-gradient(45deg, #cfcfcf 25%, transparent 25%, transparent 75%, #cfcfcf 75%);
     background-size: 10px 10px; background-position: 0 0, 5px 5px;
 }
-.ss-color__text { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ss-color__text { flex: 1 1 0; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ss-form-row .ss-color .ss-color__text[aria-invalid="true"],
+.ss-form-prop .ss-color .ss-color__text[aria-invalid="true"],
+.ss-color .ss-color__text[aria-invalid="true"] { border-color: var(--ss-error); }
+.ss-color__error { flex: 1 0 100%; margin: 0 2px; }
+.ss-prop-pairs:has(.ss-color__error) { align-items: start; }
 
 /* Animations section: "Then play" effect rows */
 .ss-anim-chain { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .ss-anim-chain-head { font-weight: 600; font-size: 12px; }
 .ss-anim-chain-row { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
 .ss-anim-chain-row select { flex: 1; min-width: 0; }
+.ss-anim-chain-row { flex-wrap: wrap; }
+.ss-slide-row { display: flex; gap: 6px; flex: 1 0 100%; min-width: 0; }
+.ss-slide-row select { flex: 1 1 0; min-width: 0; }
+.ss-anim-chain-up .ss-ic { transform: rotate(180deg); }
+.ss-entrance-hint { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; }
+.ss-entrance-hint[hidden] { display: none; }
+.ss-entrance-hint .ss-btn { flex: none; }
 .ss-anim-chain-row input[type="number"] { flex: 0 0 84px; width: 84px; }
 .ss-anim-chain-row select:focus,
 .ss-anim-chain-row input[type="number"]:focus {
@@ -3531,10 +3661,11 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
     color: #fff;
     background: #64748b;
 }
-.ss-flow__num--source { background: #0ea5e9; }
-.ss-flow__num--filter { background: #f59e0b; }
-.ss-flow__num--value { background: #8b5cf6; }
-.ss-flow__num--action { background: #22c55e; }
+/* Dark digits on the bright colours, white on the purple (≥ 4.5:1 each, in every theme). */
+.ss-flow__num--source { background: #0ea5e9; color: #111; }
+.ss-flow__num--filter { background: #f59e0b; color: #111; }
+.ss-flow__num--value { background: #7c3aed; }
+.ss-flow__num--action { background: #22c55e; color: #111; }
 .ss-flow__text { min-width: 0; flex: 1 1 auto; }
 .ss-flow__main { font-size: 12px; font-weight: 600; line-height: 1.35; word-break: break-word; }
 .ss-flow__main.is-code {
@@ -3607,6 +3738,12 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .ss-chip-btn--recipe { background: color-mix(in srgb, #22c55e 12%, transparent); }
 .ss-chip-btn--static, .ss-chip-btn--static:hover { cursor: default; border-color: var(--ss-border); }
 .ss-fd__src { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; }
+/* Extra fields of stream, OBS and timer rules, and what is missing for them (live_rules.js). */
+.ss-live-column { min-width: 0; }
+.ss-live-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 12px; align-items: end; margin-top: 10px; }
+.ss-live-fields > .ss-live-missing, .ss-live-fields > .ss-binding-row__hint { grid-column: 1 / -1; }
+.ss-live-missing { margin: 8px 0 0; }
+.ss-live-missing[hidden] { display: none; }
 .ss-fd__cats { display: flex; flex-direction: column; gap: 4px; }
 .ss-fd__cat {
     text-align: left;
@@ -3882,7 +4019,7 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .ss-sheet__navlabel { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-sheet__count { flex: none; font-size: 11.5px; font-weight: 550; color: var(--ss-text-muted); }
 .ss-sheet__navspacer { flex: 1 1 auto; min-height: 12px; }
-.ss-sheet__delete { color: var(--ss-error); }
+.ss-sheet__delete { color: var(--ss-error-text); }
 .ss-sheet__delete:hover:not(:disabled) { background: color-mix(in srgb, var(--ss-error) 12%, transparent); }
 .ss-sheet__delete:disabled { opacity: 0.45; cursor: not-allowed; }
 .ss-sheet__main { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 4px 10px 18px; box-sizing: border-box; }
@@ -3949,7 +4086,7 @@ body[data-ss-js-popout="1"] .ss-js-dialog__panel { max-width: none; border: 0; b
 .ss-menu__item:hover:not(:disabled), .ss-menu__item:focus { background: var(--ss-soft-2); outline: none; }
 .ss-menu__item:focus-visible { box-shadow: inset 0 0 0 2px var(--ss-accent-line); }
 .ss-menu__item:disabled { opacity: 0.45; cursor: not-allowed; }
-.ss-menu__item.is-danger { color: var(--ss-error); }
+.ss-menu__item.is-danger { color: var(--ss-error-text); }
 .ss-menu__note {
     padding: 6px 10px 8px;
     color: var(--ss-text-muted);

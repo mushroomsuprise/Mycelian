@@ -9,24 +9,52 @@
  * window.SporeStudioEditor (openTemplate, confirmLeave, openCreateDialog, addBlocks,
  * deleteTemplateByName, templates, model, dirty).
  *
- * Order: alphabetical (Spore templates, then legacy ones). The template list API has no
- * modified times, so "newest first" is not possible without a backend change.
+ * Order: A to Z (Spore templates, then legacy ones) or last edited first; the choice is kept and
+ * counts for the scenes too.
  */
 (function () {
     "use strict";
 
-    /* Starters. blocks: what is added once the template exists (design pixels). */
+    /* The rules the Alert starter's blocks come with, as rule recipes ({ label, feed }). */
+    var ALERT_KINDS = ["follow", "sub", "resub", "giftsub", "raid"];
+
+    function onAlert(label, kinds, actions, words) {
+        return { label: label, feed: {
+            source: { kind: "event", events: ["instant_alert", "next_alert"] },
+            filters: { alert_types: kinds },
+            value: { text: words || "" },
+            actions: actions
+        } };
+    }
+
+    function wordsFor(label, kind, words) {
+        return onAlert(label, [kind], [{ target: "set_text" }, showFor5()], words);
+    }
+
+    function showFor5() { return { target: "show_for", options: { seconds: 5 } }; }
+
+    /* Starters. blocks: what is added once the template exists (design pixels), with its rules. */
     var PRESETS = [
         {
             key: "alert", name: "Alert", desc: "Pops up on follows, subs and raids.",
             w: 800, h: 200, alert: "queue", suggest: "my_alert", title: "New alert",
             blocks: [
-                { type: "image", x: 24, y: 24, w: 152, h: 152, category: "Alert" },
+                { type: "image", x: 24, y: 24, w: 152, h: 152, category: "Alert",
+                    rules: [onAlert("Show the picture", ALERT_KINDS, [showFor5()])] },
                 { type: "text", x: 200, y: 40, w: 576, h: 64, category: "Alert",
-                    props: { text: "Thanks for the follow!", font_size: 44, vertical_align: "center" } },
+                    props: { text: "Viewer name", font_size: 44, vertical_align: "center" },
+                    rules: [onAlert("Show the name", ALERT_KINDS, [{ target: "set_text" }, showFor5()], "{username}")] },
                 { type: "text", x: 200, y: 108, w: 576, h: 44, category: "Alert",
-                    props: { text: "Welcome to the stream", font_size: 26, color: "#c4b5fd", vertical_align: "center" } },
-                { type: "audio", x: 656, y: 156, w: 120, h: 32, category: "Alert" }
+                    props: { text: "just followed!", font_size: 26, color: "#c4b5fd", vertical_align: "center" },
+                    rules: [
+                        wordsFor("Words for a follow", "follow", "just followed!"),
+                        wordsFor("Words for a new sub", "sub", "just subscribed!"),
+                        wordsFor("Words for a resub", "resub", "subscribed for {cumulative_months|plural:month,months}!"),
+                        wordsFor("Words for gift subs", "giftsub", "gifted {gift_qty|plural:sub,subs}!"),
+                        wordsFor("Words for a raid", "raid", "is raiding with {raider_count|plural:viewer,viewers}!")
+                    ] },
+                { type: "audio", x: 656, y: 156, w: 120, h: 32, category: "Alert",
+                    rules: [onAlert("Play the sound", ALERT_KINDS, [{ target: "play_media" }])] }
             ]
         },
         {
@@ -61,6 +89,16 @@
             ]
         },
         {
+            key: "vertical", name: "Vertical", desc: "1080×1920, for TikTok, Shorts and Reels.",
+            w: 1080, h: 1920, alert: "instant", suggest: "my_vertical", title: "New vertical overlay",
+            blocks: [
+                { type: "gradient", x: 0, y: 0, w: 1080, h: 1920, category: "Background" },
+                /* Above the buttons and the caption of the apps. */
+                { type: "text", x: 90, y: 560, w: 900, h: 220, category: "Title",
+                    props: { text: "Starting soon", font_size: 120, text_align: "center", vertical_align: "center" } }
+            ]
+        },
+        {
             key: "blank", name: "Blank", desc: "Start from nothing.",
             w: 800, h: 200, alert: "queue", suggest: "", title: "New template", blocks: []
         }
@@ -72,7 +110,8 @@
         { w: 1280, h: 200, name: "Lower third" },
         { w: 440, h: 620, name: "Widget" },
         { w: 1280, h: 720, name: "720p" },
-        { w: 1920, h: 1080, name: "1080p" }
+        { w: 1920, h: 1080, name: "1080p" },
+        { w: 1080, h: 1920, name: "Vertical" }
     ];
     var FETCH_AT_ONCE = 4;
     var TEXT_TYPES = { text: true, marquee: true, counter: true, data_display: true };
@@ -133,7 +172,7 @@
         var E = editor();
         if (E && E.templates) {
             var t = E.templates();
-            return { spore: (t.spore || []).slice(), legacy: (t.legacy || []).slice() };
+            return { spore: (t.spore || []).slice(), legacy: (t.legacy || []).slice(), edited: t.edited || {} };
         }
         /* Older editor: read the switcher's options. */
         var out = { spore: [], legacy: [] };
@@ -147,9 +186,40 @@
 
     function byName(a, b) { return a.toLowerCase().localeCompare(b.toLowerCase()); }
 
-    /* Every template, Spore ones first, each alphabetical. */
+    var SORT_KEY = "mycelian-spore-home-sort";
+
+    /* "name" (A to Z) or "edited" (last edited first). */
+    function sortBy() {
+        var E = editor();
+        return E && E.pref && E.pref(SORT_KEY) === "edited" ? "edited" : "name";
+    }
+
+    function sortChoice() {
+        var select = el("select", "ss-hm__sort ss-hm__sortpick");
+        select.setAttribute("aria-label", "Order of your templates and scenes");
+        [["name", "A to Z"], ["edited", "Last edited"]].forEach(function (o) {
+            var option = el("option", "", o[1]);
+            option.value = o[0];
+            select.appendChild(option);
+        });
+        select.value = sortBy();
+        select.addEventListener("change", function () {
+            var E = editor();
+            if (E && E.pref) { E.pref(SORT_KEY, select.value); }
+            renderGrid(true);
+        });
+        return select;
+    }
+
+    /* Every template: A to Z (Spore ones first) or last edited first. */
     function allTemplates() {
         var t = templateLists();
+        if (sortBy() === "edited") {
+            var when = t.edited || {};
+            return t.spore.map(function (n) { return { name: n, legacy: false }; })
+                .concat(t.legacy.map(function (n) { return { name: n, legacy: true }; }))
+                .sort(function (a, b) { return (Number(when[b.name]) || 0) - (Number(when[a.name]) || 0) || byName(a.name, b.name); });
+        }
         return t.spore.slice().sort(byName).map(function (n) { return { name: n, legacy: false }; })
             .concat(t.legacy.slice().sort(byName).map(function (n) { return { name: n, legacy: true }; }));
     }
@@ -473,14 +543,22 @@
         h2b.appendChild(document.createTextNode("Your templates "));
         h2b.appendChild(el("span", "ss-hm__count", "0"));
         bar.appendChild(h2b);
-        bar.appendChild(el("span", "ss-hm__sort", "A to Z"));
+        bar.appendChild(sortChoice());
         bar.appendChild(el("span", "ss-hm__spacer"));
+        /* Picking the file is the app's job, like the packs window. */
+        if (editor() && editor().inApp && editor().inApp() && editor().importTemplate) {
+            var bring = button("ss-btn ss-btn--sm", icon("upload") + "<span>Import</span>");
+            bring.setAttribute("data-hm", "import");
+            tip(bring, "Add a template or pack from a file (.mycelian or .zip)");
+            bring.addEventListener("click", function () { editor().importTemplate(); });
+            bar.appendChild(bring);
+        }
         var search = el("label", "ss-hm__search");
         search.innerHTML = icon("search");
         var input = el("input");
         input.type = "search";
-        input.placeholder = "Filter templates";
-        input.setAttribute("aria-label", "Filter your templates by name");
+        input.placeholder = "Filter templates and scenes";
+        input.setAttribute("aria-label", "Filter your templates and scenes by name");
         input.setAttribute("data-hm", "filter");
         input.autocomplete = "off";
         input.spellcheck = false;
@@ -513,6 +591,8 @@
         empty.hidden = true;
         listSec.appendChild(empty);
         wrap.appendChild(listSec);
+        if (window.SporeHomeScenes) { wrap.appendChild(window.SporeHomeScenes.section(onGridKey)); }
+        if (window.SporeHomeBin) { wrap.appendChild(window.SporeHomeBin.section()); }
 
         node.appendChild(wrap);
         state.sig = "";
@@ -591,7 +671,7 @@
         var more = button("ss-hm-card__more", icon("dots"), "More actions for " + entry.name);
         more.setAttribute("aria-haspopup", "menu");
         more.setAttribute("aria-expanded", "false");
-        tip(more, "Open, duplicate or delete");
+        tip(more, "Open, duplicate, rename or delete");
         more.addEventListener("click", function () { cardMenu(more, entry); });
         card.appendChild(more);
         updateCardNode(card, entry);
@@ -638,6 +718,7 @@
         if (countNode) { countNode.textContent = String(list.length); }
         if (!force && sig === state.sig) { return; }
         state.sig = sig;
+        if (window.SporeHomeScenes) { window.SporeHomeScenes.filter(state.query, sortBy()); }
         /* A card that had focus (its ⋯ menu, a deleted card) hands it to the card in its place. */
         var active = document.activeElement;
         var focusIndex = -1;
@@ -720,7 +801,9 @@
             home.hideHome();
             return;
         }
-        renderGrid(false);
+        /* The kept choice can arrive after the page was built. */
+        var pick = $(".ss-hm__sortpick", state.root);
+        if (pick && pick.value !== sortBy()) { pick.value = sortBy(); renderGrid(true); } else { renderGrid(false); }
         renderHead();
         if (visible) { syncTopbar(true); }
     }
@@ -818,6 +901,8 @@
             { label: backToIt ? "Back to editing" : "Open", icon: "file", onSelect: function () { openTemplate(entry.name); } },
             { label: "Duplicate…", icon: "copy", disabled: entry.legacy, title: entry.legacy ? legacyWhy : "",
                 onSelect: function () { duplicate(entry.name); } },
+            { label: "Rename…", icon: "type", disabled: entry.legacy, title: entry.legacy ? "Rename it in Source Settings" : "",
+                onSelect: function () { var E = editor(); if (E && E.renameTemplate) { E.renameTemplate(entry.name); } } },
             "-",
             { label: "Delete…", icon: "trash", danger: true, disabled: entry.legacy, title: entry.legacy ? legacyWhy : "",
                 onSelect: function () { remove(entry.name); } }
@@ -879,7 +964,9 @@
         Promise.resolve(E.addBlocks(specs)).then(function (added) {
             if (!added || !added.length) { return; }
             var save = document.getElementById("ss-btn-save");
-            if (save && !save.disabled && E.dirty && E.dirty()) { save.click(); }
+            if (!save || save.disabled || !E.dirty || !E.dirty()) { return; }
+            if (window.SporeObsOffer) { window.SporeObsOffer.wait(); }    /* the app's own save: nothing to show on stream yet */
+            save.click();
         });
     }
 
@@ -898,7 +985,7 @@
         var keys = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: "up", ArrowDown: "down", Home: "home", End: "end" };
         var step = keys[ev.key];
         if (step === undefined || ev.altKey || ev.ctrlKey || ev.metaKey) { return; }
-        var opens = $$(".ss-hm-card__open", state.root);
+        var opens = $$(".ss-hm-card__open", ev.currentTarget);
         var at = opens.indexOf(document.activeElement);
         if (at < 0) { return; }
         var cols = 1;
@@ -931,6 +1018,8 @@
             state.gen += 1;
             state.shownWith = currentName();
             requestInfos();
+            if (window.SporeHomeScenes) { window.SporeHomeScenes.refresh(); }
+            if (window.SporeHomeBin) { window.SporeHomeBin.refresh(); }
             renderHead();
             /* Layout exists now: fit the drawings, then again once fonts settle. */
             fitMinis();
@@ -1030,7 +1119,7 @@
             var p = PRESETS.filter(function (x) { return x.key === key; })[0];
             if (p) { startPreset(p); }
         },
-        _internals: { PRESETS: PRESETS, freeName: freeName, allTemplates: allTemplates, buildMini: buildMini, state: state,
+        _internals: { PRESETS: PRESETS, freeName: freeName, allTemplates: allTemplates, buildMini: buildMini, fitMini: fitMini, state: state,
             starterSpecs: starterSpecs, miniText: miniText, cardSub: cardSub }
     };
 

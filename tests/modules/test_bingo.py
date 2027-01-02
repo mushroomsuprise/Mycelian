@@ -234,3 +234,20 @@ def test_the_ready_made_overlay_holds_one_board_that_needs_no_rule(monkeypatch):
 
     monkeypatch.setattr(save_pipeline, "save_template", fail)
     assert bg.create_overlay() == (False, "Disk full")
+
+
+def test_the_last_board_is_kept_for_overlays_that_load_later(make):
+    """KITCUP-16: an ended round leaves its board behind, over a restart too, until the next one."""
+    game = make(size=3, card=2, squares=nine())
+    game.start()
+    game.tick(2)
+    before = game.state()
+    assert "last_board" not in before
+    game.end()
+    after = game.state()
+    assert (after["state"], after["squares"], after["title"]) == (bg.IDLE, [], "")
+    assert after["last_board"] == {key: before[key] for key in ("title", "size", "squares", "winners")}
+    again = bg.Bingo()
+    assert again.state()["last_board"] == after["last_board"]
+    game.start()
+    assert "last_board" not in game.state()

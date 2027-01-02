@@ -29,6 +29,8 @@
 
 <p>Two blocks start with a live value rule: a <strong>Stat card</strong> (<em>Show the statistic</em>: <em>A total from this stream</em>, Total bits) and a <strong>Data display</strong> (<em>Latest alert's name</em>: <em>Username</em>, read again on every alert).</p>
 
+<p>Sources in <strong>Your channel</strong>, <strong>OBS</strong> and <strong>My variables</strong> update by themselves, so they have no Re-read fields. They are right as soon as the overlay loads.</p>
+
 <h3>The groups in the list</h3>
 
 <div class="hx-table-wrap"><table>
@@ -38,11 +40,15 @@
 <tr><td><strong>Alerts</strong></td><td>Alerts paused</td></tr>
 <tr><td><strong>Chat</strong></td><td>Chat username, Chat message, Chat message length, Chat user ID, Chat badges, Chat color</td></tr>
 <tr><td><strong>Chat added by Connectors</strong></td><td>Message text (added by a connector)</td></tr>
+<tr><td><strong>Latest and top supporters</strong></td><td>Latest follower, subscriber, gifter, cheerer, tipper and raider, and the top cheerer, gifter and tipper, each with a name and an amount. Right as soon as the overlay loads.</td></tr>
 <tr><td><strong>Saved data</strong></td><td>A value saved in the Database</td></tr>
 <tr><td><strong>This stream's totals</strong></td><td>A total from this stream</td></tr>
 <tr><td><strong>Subscriptions</strong></td><td>New sub (+1), Resub (+1), Gift sub (+quantity): counter amounts only</td></tr>
 <tr><td><strong>This template</strong></td><td>Another counter in this template, A Source Settings value</td></tr>
 <tr><td><strong>Twitch API</strong></td><td>Part of a Twitch API answer</td></tr>
+<tr><td><strong>Your channel</strong></td><td>Followers, Subs, Sub points, Viewers right now, You are live, How long you've been live, Stream title, Category, Chat messages this stream</td></tr>
+<tr><td><strong>OBS</strong></td><td>OBS scene, An OBS scene is on screen, OBS is recording, A microphone is muted in OBS</td></tr>
+<tr><td><strong>My variables</strong></td><td>One of my variables</td></tr>
 </tbody>
 </table></div>
 
@@ -53,11 +59,16 @@
 <tbody>
 <tr><td>Values from the alert</td><td><strong>Alert type</strong>, listing only the types that carry that value (<em>Any alert type</em> lets all through; hidden when only one type has it). Sub values also get a <strong>Tier filter</strong>: <strong>Any tier</strong>, <strong>Tier 1</strong>, <strong>Tier 2</strong>, <strong>Tier 3</strong>. For a text value with an alert type picked, the block shows its own text (its Default text) until the first matching alert.</td></tr>
 <tr><td>Subscriptions</td><td><strong>Tier filter</strong></td></tr>
+<tr><td>Your channel</td><td><strong>From</strong>: one platform, or all your accounts together (a title or category comes from the first account that has one)</td></tr>
+<tr><td>An OBS scene is on screen</td><td><strong>OBS scene</strong></td></tr>
+<tr><td>A microphone is muted in OBS</td><td><strong>Audio source</strong></td></tr>
+<tr><td>One of my variables</td><td><strong>Variable</strong>: the name between <code>{global.</code> and <code>}</code></td></tr>
 <tr><td>A total from this stream</td><td><strong>Which total</strong>: Total gift subs, Total bits, Follows, Subs, Raids, Cheers</td></tr>
+<tr><td>Top cheerer, Top gifter, Top tipper</td><td><strong>Period</strong>: This stream, Today, This week, This month, All time</td></tr>
 <tr><td>Another counter in this template</td><td><strong>Counter</strong></td></tr>
 <tr><td>A Source Settings value</td><td><strong>Setting</strong> (a list of this template's settings, such as each block's text), or <strong>Or type its name</strong> for a setting that isn't listed</td></tr>
 <tr><td>A value saved in the Database</td><td><strong>Database path</strong>, <strong>Database key</strong></td></tr>
-<tr><td>Part of a Twitch API answer</td><td><strong>Twitch API rule</strong> (a rule on this template whose Source is a Twitch API request) and <strong>Response path</strong>, a dot path such as <code>data.0.login</code></td></tr>
+<tr><td>Part of a Twitch API answer</td><td><strong>Twitch API rule</strong> (a rule on this template whose Source is a Twitch API request) and <strong>Response path</strong>, a dot path such as <code>data.data.0.login</code></td></tr>
 </tbody>
 </table></div>
 
@@ -71,7 +82,7 @@
 </div>
 <div>
 <p>In a <strong>Change a counter</strong> action, set <strong>Amount</strong> to <strong>A live value</strong> and pick the <strong>Live value</strong>. The list shows numbers only, including the <strong>Subscriptions</strong> sources. <strong>If it's missing</strong> is used when the value has nothing (0 leaves the counter as it is).</p>
-<p>Here only <strong>Another counter in this template</strong> (<strong>Counter to read</strong>) and <strong>A total from this stream</strong> (<strong>Which total</strong>) ask which one. <strong>A Source Settings value</strong>, <strong>A value saved in the Database</strong> and <strong>Part of a Twitch API answer</strong> have no field to say which here, and there is no Alert type or Tier filter: use the rule's Filter step for those checks, or the <strong>Amount</strong> box of a Source Controls button, where all the fields appear.</p>
+<p>Sources that need to know which one (a counter, a total, a variable…) show the same extra fields as in the Source step.</p>
 </div>
 </div>
 
@@ -98,6 +109,8 @@
     <button data-tab="subs">Subscriptions</button>
     <button data-tab="chat">Chat</button>
     <button data-tab="stats">This stream's totals</button>
+    <button data-tab="people">Latest and top</button>
+    <button data-tab="channel">Your channel and OBS</button>
     <button data-tab="other">Template and more</button>
   </div>
 
@@ -106,7 +119,7 @@
     <thead><tr><th>Label</th><th>Type</th><th>Alert types</th></tr></thead>
     <tbody>
     <tr><td>Amount</td><td>number</td><td>donation (the amount of a donation or tip)</td></tr>
-    <tr><td>Quantity</td><td>number</td><td>all (how many, on alerts that have a count)</td></tr>
+    <tr><td>Quantity</td><td>number</td><td>giftsub, bit, raid (how many subs, bits or viewers)</td></tr>
     <tr><td>Gift sub quantity</td><td>number</td><td>giftsub</td></tr>
     <tr><td>Bits cheered</td><td>number</td><td>bit</td></tr>
     <tr><td>Cumulative months</td><td>number</td><td>resub</td></tr>
@@ -119,13 +132,18 @@
     <tr><td>Alert timestamp</td><td>number</td><td>all</td></tr>
     <tr><td>Sub tier</td><td>text</td><td>sub, resub, giftsub</td></tr>
     <tr><td>Username</td><td>text</td><td>all</td></tr>
-    <tr><td>Message</td><td>text</td><td>all</td></tr>
+    <tr><td>Message</td><td>text</td><td>sub, resub, bit, donation, point, streak</td></tr>
     <tr><td>Alert type</td><td>text</td><td>all</td></tr>
     <tr><td>Point reward name</td><td>text</td><td>point</td></tr>
+    <tr><td>Point reward cost</td><td>number</td><td>point</td></tr>
     <tr><td>Gift recipient</td><td>text</td><td>giftsub</td></tr>
+    <tr><td>Months paid for at once</td><td>number</td><td>sub, resub, giftsub</td></tr>
+    <tr><td>Subscribed with Prime</td><td>true/false</td><td>sub</td></tr>
+    <tr><td>Alert platform</td><td>text</td><td>all (twitch, youtube or kick)</td></tr>
     <tr><td>Currency</td><td>text</td><td>donation</td></tr>
     </tbody>
     </table></div>
+    <p>These values come from the last alert. On an overlay that plays alerts one at a time, that is the alert on screen, not one that still waits its turn. Chat messages and other events never change them.</p>
     <p>Alert types in the <strong>Alert type</strong> list: Follow, New sub, Resub, Gift sub, Bits, Donation, Raid, Hype train, Channel points, Streak.</p>
   </div>
 
@@ -173,6 +191,43 @@
     <p>Older templates that stored a total directly (such as <code>stats.total_bits</code>) still work.</p>
   </div>
 
+  <div class="hx-tab-panel" data-panel="people">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Name</th><th>Amount</th></tr></thead>
+    <tbody>
+    <tr><td>Latest follower</td><td></td></tr>
+    <tr><td>Latest subscriber</td><td></td></tr>
+    <tr><td>Latest gifter</td><td>Latest gift subs: how many</td></tr>
+    <tr><td>Latest cheerer</td><td>Latest cheer: how many bits</td></tr>
+    <tr><td>Latest tipper</td><td>Latest tip: how much</td></tr>
+    <tr><td>Latest raider</td><td>Latest raid: how many viewers</td></tr>
+    <tr><td>Top cheerer</td><td>Top cheerer: how many bits</td></tr>
+    <tr><td>Top gifter</td><td>Top gifter: how many subs</td></tr>
+    <tr><td>Top tipper</td><td>Top tipper: how much</td></tr>
+    </tbody>
+    </table></div>
+    <p>They come from your statistics, so they are right as soon as the overlay loads and after every refresh. Each one brings the name and the amount: type <code>{username} · {amount|number}</code> in the Value step to show both. Test alerts don't count. Top values leave out anonymous supporters and viewers you hid in Statistics. While there is nobody yet, the block shows its own text.</p>
+  </div>
+  <div class="hx-tab-panel" data-panel="channel">
+    <div class="hx-table-wrap"><table>
+    <thead><tr><th>Label</th><th>Type</th><th>From</th></tr></thead>
+    <tbody>
+    <tr><td>Followers</td><td>number</td><td>Twitch, YouTube (subscribers). Kick doesn't share it.</td></tr>
+    <tr><td>Subs</td><td>number</td><td>Twitch, Kick</td></tr>
+    <tr><td>Sub points</td><td>number</td><td>Twitch</td></tr>
+    <tr><td>Viewers right now</td><td>number</td><td>Twitch, YouTube, Kick</td></tr>
+    <tr><td>You are live</td><td>true/false</td><td>Twitch, YouTube, Kick</td></tr>
+    <tr><td>How long you've been live</td><td>number (seconds)</td><td>Twitch, YouTube, Kick</td></tr>
+    <tr><td>Stream title, Category</td><td>text</td><td>Twitch, Kick</td></tr>
+    <tr><td>Chat messages this stream</td><td>number</td><td>every chat together</td></tr>
+    <tr><td>OBS scene</td><td>text</td><td>OBS</td></tr>
+    <tr><td>An OBS scene is on screen, OBS is recording, A microphone is muted in OBS</td><td>true/false</td><td>OBS</td></tr>
+    <tr><td>One of my variables</td><td>text or number</td><td>your chatbot commands and connectors</td></tr>
+    </tbody>
+    </table></div>
+    <p>Mycelian asks each platform once for all your overlays, and only while an overlay shows the number, so a total can be a minute or so behind. If a platform doesn't answer, the last number stays on screen. Write a length of time as <code>{value|duration}</code> in the rule's Value step.</p>
+  </div>
+
   <div class="hx-tab-panel" data-panel="other">
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Group</th><th>Label</th><th>Type</th></tr></thead>
@@ -186,7 +241,7 @@
     </table></div>
     <p><strong>A Source Settings value</strong> reads a setting shown in Source Settings (the lit {{icon:tune}} chip). See <a href="help:template_configuration">Configuring Template Settings</a>.</p>
     <p><strong>A value saved in the Database</strong> reads the value at a path and key in Mycelian's <a href="help:database">Database</a>.</p>
-    <p><strong>Part of a Twitch API answer</strong> reads a dot path, such as <code>data.0.display_name</code>, from the last answer to a Twitch API request. Make the request first: a rule whose Source is the <strong>Twitch API</strong> tab. Then pick that rule in <strong>Twitch API rule</strong>. See <a href="help:spore_studio_data_feed">Rules in depth</a>.</p>
+    <p><strong>Part of a Twitch API answer</strong> reads a dot path, such as <code>data.data.0.display_name</code>, from the last answer to a Twitch API request. Make the request first: a rule whose Source is the <strong>Twitch API</strong> tab. Then pick that rule in <strong>Twitch API rule</strong>. See <a href="help:spore_studio_data_feed">Rules in depth</a>.</p>
   </div>
 </div>
 
@@ -218,11 +273,15 @@
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Goal</th><th>Setup</th></tr></thead>
 <tbody>
+<tr><td>Latest follower that survives a refresh</td><td>Data display or Text rule: <strong>A live value</strong> → <strong>Latest follower</strong>. The <strong>Latest follower</strong> recipe does it too, with <strong>Use the last one when the overlay loads</strong>.</td></tr>
+<tr><td>Top cheerer of the week</td><td>Rule: <strong>A live value</strong> → <strong>Top cheerer</strong>, <strong>Period</strong>: This week, Value <strong>Text</strong> <code>{username} · {amount|number} bits</code>.</td></tr>
 <tr><td>Last cheerer's name</td><td>Data display with the <strong>Latest cheer</strong> recipe, or a rule: Source <strong>Events</strong> → <strong>Alerts</strong> → <strong>Bits</strong>, Value <strong>Text</strong> <code>{username}</code>. A Text block has the same recipe.</td></tr>
 <tr><td>Last cheer amount</td><td>Same rule, Value <strong>Number</strong> <code>{amt_cheered}</code>, Format <code>{value} bits</code>.</td></tr>
 <tr><td>Running cheer total</td><td>A Counter, not a display: the <strong>Add up bits</strong> recipe.</td></tr>
 <tr><td>This stream's bits</td><td>A Stat card (it starts that way), or a Data display rule: <strong>A live value</strong> → <strong>A total from this stream</strong> → <strong>Total bits</strong>, re-read on <strong>Alert (instant)</strong>, <strong>Alert (queue)</strong> and <strong>Refresh alerts</strong>.</td></tr>
 <tr><td>This stream's subs</td><td>As above with <strong>Subs</strong>.</td></tr>
+<tr><td>A follower goal</td><td>The recipe <strong>Follower goal from the real total</strong> on a Progress bar (set its maximum to your goal), a Stat card or a Data display.</td></tr>
+<tr><td>A death counter kept by a chat command</td><td>Data display rule: <strong>A live value</strong> → <strong>One of my variables</strong> → the variable's name.</td></tr>
 <tr><td>"Alerts paused" indicator</td><td>Data display rule: <strong>A live value</strong> → <strong>Alerts paused</strong>, re-read on <strong>Pause status update</strong>.</td></tr>
 <tr><td>A Source Settings value</td><td>Data display rule: <strong>A live value</strong> → <strong>A Source Settings value</strong> → your setting.</td></tr>
 </tbody>

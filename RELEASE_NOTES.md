@@ -45,6 +45,95 @@ New Features:
 -Pick what goes in your highlights image (Settings > Statistics > Export highlights): any list, headline number or chart from your statistics. The new Long layout grows to fit everything
 -The stream report also shows top emotes and time per category
 -Sub Bar and Bit Bar: new "Reset the bar" button in Source Controls, and a "Reset the bar" connector action
+-Your chat overlay keeps everything when OBS refreshes it or its scene comes back: messages, alert lines and banners that stay. Deleted messages and banned viewers stay away. It starts empty once Mycelian and OBS have both been closed. Turn it off with Keep Messages After a Refresh in the chat overlay's settings. The new Chat box block in Spore Studio does this too
+-Spore Studio: new Chat box block. Your Twitch, YouTube and Kick chat in your own look, with badges, emotes, replies and name colors that stay readable. Choose how many messages show, how long they stay and where new ones come in. Deleted messages and banned viewers disappear
+-Spore Studio: new Slideshow block for sponsors, socials and tips. Slides with a picture, a text or both take turns, all the time or for a while every few minutes
+-Spore Studio: Emote rain can now drop emotes from Kick, 7TV, BetterTTV and FrankerFaceZ, moving ones too. A new block has it on; in one you already have, turn it on under Content
+-Spore Studio: two new guides, How do I show my chat on screen? and How do I show my sponsors or socials one after another?
+-Spore Studio: unsaved changes are kept while you work. If Mycelian closes or crashes before you save, opening the template or scene offers to restore them
+-Spore Studio: Earlier versions in Template settings keeps the version before each save (the last 10, and one a day for a week). Restore puts one back in the editor
+-Spore Studio: deleted templates and scenes go to a Bin at the bottom of the home screen. Restore brings them back with their settings and media for 30 days
+-Spore Studio: rename a template from the ⋯ menu, its home card or Template settings. Scenes, connectors, alerts and other templates follow, and the address in OBS can be changed for you
+-Spore Studio: before you delete a template, scene or media file, the question says what uses it, and whether it is open in OBS
+-Spore Studio: Add to OBS puts a template in an OBS scene for you, in the ⋯ menu, under Share & export and after the first save
+-Spore Studio: sort your templates and scenes by Last edited, and import overlays from a file, on the home screen
+-Spore Studio: change the order of Source Controls with the ↑ and ↓ buttons in Template settings
+-Spore Studio: picture, video and sound fields let you choose a file, upload one and play it right there, also in rule actions. Sounds and videos in Media have a Play button too
+-Spore Studio: Audio blocks can play when the overlay loads and loop, for background music. Videos have a volume and fades for their own sound, and rules can stop a sound or video
+-Spore Studio: new recipe Play on sub for sounds and videos
+-Spore Studio: Background on the zoom bar and in Preview shows dark, light, your own picture or your current OBS scene behind the overlay, only while you edit
+-Spore Studio: Preview opens with the whole overlay in view, and remembers the zoom you pick
+-Spore Studio: select several blocks at once with Shift+click, Ctrl+A (Cmd+A on a Mac) or by holding Shift and dragging a box on empty canvas, also in Layers. Move, nudge, duplicate, hide, lock, reorder and delete them together, each as one Undo step
+-Spore Studio: Put in a container makes a container around the selected blocks without moving anything
+-Spore Studio: Align buttons put a block at an edge or in the middle of the canvas or its container (Design tab, Position), or line up several blocks with each other. Distribute puts the same space between them
+-Spore Studio: copy, cut and paste blocks with Ctrl+C, X and V (Cmd on a Mac) or the block menu, also into another template. Everything inside comes along, with its pictures, sounds and fonts, and a message names what the other template doesn't have
+-Spore Studio: Copy style and Paste style in the block menu give other blocks the same colors, font and looks
+-Spore Studio: Copy rule in a rule's ⋯ menu and Paste rule on another block, also in another template or on several blocks at once
+-Spore Studio: Vertical (1080×1920) is a canvas size and a starter, for TikTok, Shorts, Reels and vertical streams. Phone areas on the zoom bar shades the parts that phone apps roughly cover, only in the editor
+-Spore Studio: new blocks on a big canvas start at a size you can read on stream, and a clicked block goes to a free place instead of on top of another one
+-Spore Studio: containers can line up their blocks by themselves. Pick Side by side or Top to bottom under Arrange in the container's Content, with gap, padding and alignment, and drag blocks along the line to change the order. The rest closes up when a block is hidden
+-Spore Studio: turn on “Box fits its content” and an alert box grows and shrinks with the viewer's name, from the side or the middle you choose. Set a max width and a very long name goes on to the next line, or everything gets smaller to fit
+-Spore Studio: progress bars can fill from right to left, upwards or downwards, or be a ring with its own thickness (Shape, under Style)
+-Spore Studio: text effects for every block that shows text: Shadow, Outline or Glow with your own color and strength (Design tab, Style)
+-Spore Studio: shadow or glow for boxes, shapes, pictures, videos and more; behind a picture it follows the picture's shape
+-Spore Studio: opacity, padding, rounded corners and borders for text blocks and every other block where they make sense, so a name tag no longer needs a container
+-Spore Studio: turn a block: drag the round handle below it (hold Shift for steps of 15°) or type Rotation (°) under Position
+-Spore Studio: pictures and videos have a Fit (Show all, Fill and crop, Stretch) and a Focus. Older overlays keep their look
+-Spore Studio: long names no longer run out of their block: choose Shrink to fit or Cut off with "…" under "If the text is too long" (Text, Counter and Data display)
+-Spore Studio: numbers can have a fixed number of decimals and a thousands separator (Counter, Stat card, Data display and Progress bar)
+-Spore Studio: text on a Progress bar, like "42 / 75" or "56%"
+-Spore Studio: slides and bounces have a direction and a distance, also from and to outside the canvas: on the Motion tab and in a rule's Show for a few seconds
+-Spore Studio: Enter in a Text block starts a new line in the overlay too
+-Spore Studio: every color picker shows the colors your template already uses; your recent colors stay from one template to the next
+-Spore Studio: a small arrow next to a changed setting puts it back to its default
+-Spore Studio clock: 12 hours with AM and PM, weekday and date, ready-made formats to pick from, and the time in another place that follows summer time there by itself
+-Spore Studio timer: count down to a clock time (the next 19:00, for example) or to a date, and pick what happens at zero: stay, show a text or hide the block
+-Spore Studio timer: "Remember the time" lets a running timer go on at the right time when the overlay loads again
+-Spore Studio lists start with your last alerts when the overlay loads, so the rows don't disappear when OBS refreshes ("Fill when the overlay loads" in the List block; on for new lists)
+-Spore Studio live values "Latest follower", "Latest cheerer", "Top gifter" and more: name and amount of your latest and top supporters of this stream, today, this week, this month or all time, right as soon as the overlay loads
+-Spore Studio rules on alerts can use the last alert when the overlay loads, so a "Latest follower" label keeps its name after a refresh (on for the "Latest" recipes, a switch in the rule's Source step for your own)
+-Spore Studio Now playing block: "Hide when nothing plays" takes it off screen when the music stops or pauses and brings it back with the next song
+-Spore Studio goal bars: a new Progress bar can add its own counter in one click ("Add a counter for this bar"), with the rule that counts subs, follows, bits or tips
+-Spore Studio counters have a recipe "Add up tips"
+-Spore Studio lists say what people did: a new List shows "CoolRaider followed" or "Jo cheered 100 bits", and every rule on alerts can use "What happened" in its text
+-Spore Studio subathon timer: the block says how to start it, and you can run it on the canvas to see it count
+-Spore Studio Leaderboard and Credits can leave out names, such as your own account and bots, and the viewers you hid in Statistics
+-Spore Studio Credits: you can change or clear the line that shows when there are no names
+-Spore Studio wheel: give each slice its own chance. 2 is twice as likely as 1, and the slice is twice as wide
+-Source Settings: Spore Studio blocks use the same names and choices as the editor, such as “Starting time (seconds)” instead of “initial s”. Save an older overlay once in Spore Studio to get them
+-Spore Studio rules can start when your stream starts or ends (Twitch, YouTube and Kick), when OBS switches scene, starts or stops recording or mutes a microphone, and every few minutes, also only while you are live (rule window, Events, Your stream, OBS & timer)
+-New Spore Studio recipes for almost every block: Show only while live, Show in one OBS scene and Show every 15 minutes. They are right straight away, also after the overlay reloads
+-Spore Studio live values for your real followers, subs, viewers, stream title, category, time live and chat messages, and for your own variables. They update by themselves (rule window, A live value)
+-New recipe Follower goal from the real total for the Progress bar, Stat card and Data display in Spore Studio
+-Test alerts in Spore Studio with your own name, amount, tier, months, message and reward, plus Longest name and 5 in a row (Custom… in Preview, and Your own details… in the rule window)
+-Image blocks in Spore Studio can show the viewer's profile picture, the cheermote, the sub badge or the picture of a point reward (recipe Picture of whoever triggered the alert)
+-Mycelian tells you when an overlay can't save because it runs on another computer, instead of silently starting its counter over
+-Spore Studio: double-click a block on the canvas to change its text right away
+-Spore Studio: hold Shift while dragging a block to keep the move straight, and drag the selected block even when another one covers it
+-Spore Studio: a block that lies outside the canvas, where OBS doesn't show it, gets a warning sign in Layers. Click it to bring the block back
+-Spore Studio: fonts you upload in Media now work. They come first in every Font list, show on the canvas and in OBS, and go along when you duplicate or rename a template
+-Spore Studio: Then play effects on the Motion tab can be put in another order with arrows
+-Spore Studio: the Motion tab says when an Entrance never plays because no rule shows the block, with a button to add one
+-Spore Studio: settings that do nothing at the moment or on that kind of block are hidden, and a mistyped color is marked while the last good one stays
+-Spore Studio: in new blocks the border counts inside W and H, so edges line up and a full-size frame isn't cut off. Blocks you already have keep their look
+-Spore Studio Scenes: Add to OBS button that puts a scene in one of your OBS scenes, or shows the address and steps when OBS isn't connected. When you change a scene's web address, Mycelian offers to change it in OBS too
+-Spore Studio Scenes: a list of all boxes in the scene settings (pick, hide, lock, move forward or backward), and your own names for boxes
+-Spore Studio Scenes: duplicate, copy and paste boxes, also into another scene, and right-click a box for a menu
+-Spore Studio Scenes: boxes line up with each other and with the middle of the scene while you drag (hold Alt to move freely), plus Fill scene and Center buttons
+-Spore Studio Scenes: a new resolution can scale all boxes along
+-Your scenes are on Spore Studio's All templates screen, with a small drawing of their boxes: open, duplicate or delete them there
+-New connector action Show or hide a scene's box: show or hide one overlay of a scene while you are live
+-Spore Studio rules: alerts now also tell you if a sub came with Prime, how many months were paid for at once, what a channel point reward costs and which platform it came from. Use them in checks, texts and live values
+-Spore Studio rules: Search events finds alerts too. Type cheer, tip or raid
+-Spore Studio rules: with Split into rows you can use what each entry brings along, such as the votes of a poll option
+-Predictions in Spore Studio: when there are more outcomes than fit, the block turns a page every few seconds, and the result starts with the winner
+-Hype Cup: pick the landing and breaking sounds from your template's sound files and play them right in Spore Studio. The modifier effect Play a sound has the same picker
+-Marble race, Q&A and Song requests: write {command} in the join hint or the empty text, and it always shows the command your chat really uses
+-Spore Studio notices when a template was saved in another window after you opened it. Save asks first: Load theirs, or Save mine anyway
+-Renaming an overlay in Source Settings while it is open in Spore Studio: the editor switches to the new name and keeps your unsaved changes. Deleting it tells you too
+-Exported templates and packs bring along the fonts you added and pictures or sounds they use from other templates. Check that you may share the fonts
+-The Alert starter in Spore Studio works right away: it shows the viewer's name with fitting words for follows, subs, resubs, gift subs and raids. Add your own picture and sound
+-Spore Studio: when an overlay is open more than once (two scenes, a second PC), a prize wheel lands on the same slice everywhere and every result counts once
 
 Bugfixes:
 -Security: a specially made .mycelian template file could run code on your computer when you imported it. That is no longer possible. Update before you import templates from others
@@ -226,3 +315,108 @@ Bugfixes:
 -Fixed pictures from a counter: a range without an image no longer breaks the ones after it, the range limits in Source Settings work, and quick changes no longer leave the wrong picture
 -Fixed "Switch OBS scene at zero" for scene names with & or <, and a list's row spacing of 0 turning into 4
 -Fixed test buttons in the Spore Studio preview that always failed for Spotify, Steam, Games Tracker and Twitch goal rules
+-Fixed the chat overlay keeping its messages when you or a moderator clear the Twitch chat with /clear
+-Spore Studio: a video that plays once when the overlay loads no longer stops as soon as an alert overlay connects to Mycelian
+-Spore Studio: resizing a turned block keeps its opposite side in place
+-Fixed Undo in Spore Studio taking back two changes at once, or doing nothing after you typed a size in the floating toolbar and clicked Duplicate
+-Fixed new blocks in Spore Studio starting hidden or locked when a deleted block had the same name
+-Fixed blocks ending up in the wrong place when you press a key during a drag, or drag a side handle with Shift or Ctrl near the edge of the canvas
+-Fixed Fit in Spore Studio not showing the canvas when a block lies outside it
+-Bring forward and Send backward now also work with Ctrl (Cmd on a Mac) and Page Up or Page Down, for keyboards without bracket keys
+-Fixed the text size box in the Spore Studio toolbar accepting 0 and negative numbers
+-Fixed the Spore Studio canvas keeping the first font you picked for a block
+-Fixed a number field you emptied in Spore Studio turning into 0 on stream. It now uses the block's default, like the canvas
+-Fixed Vertical align Top doing nothing on the Subathon timer, Ad countdown, Train meter and Q&A card blocks
+-Fixed hints and badges that were hard to read in many themes, most of all Monokai and the light ones
+-Fixed block cards without a name when you search in the Add panel of Spore Studio
+-Two Spore Studio fields without a name for screen readers now have one
+-Fixed opening a scene in Spore Studio playing sounds, switching your OBS scene or starting connectors, even after you left Scenes
+-Fixed overlays losing their own volume in a scene: the box's volume now comes on top of it, also for fades, GIFs with sound and sound effects. Mute audio works for Twitch clips, YouTube and the computer voice too
+-Fixed goal bars, the counter, now playing and trophies staying invisible in a scene when their box is set to Fits its content, and giveaways never closing up
+-Fixed a scene losing an overlay you renamed while the scene was open, and a scene changed in another window being replaced without asking
+-Fixed saving a scene cutting off an alert that is playing in it
+-Fixed turning a scene off showing "Not found" on stream, and turning it on again not bringing it back
+-Fixed Fits its content pairing a box with the full-screen background behind it instead of the box next to it
+-Fixed a dragged box in Scenes jumping when a warning shows, and the bar between two boxes showing nothing while you drag it
+-Scenes: Scale from design size starts with the template's real size, and alerts, chat and other older overlays show their size and get a box that fits
+-Scenes: a hidden box no longer keeps its room in a shared space
+-Scenes: arrow keys move a box 1 pixel and Shift goes to the next grid line, as the help says
+-Scenes: sizing warnings now give the real reason and name the box
+-Scenes: clicking Save twice after changing the web address no longer gives an error, and you can change only its capital letters
+-Scenes: keys no longer change the scene while All templates covers it
+-Scenes: small fixes for boxes with the same Z-order, sizes kept from a template you swapped out, and Delete naming the wrong address after an unsaved change
+-Fixed Spore Studio rules that worked in Preview but not on stream: tips, months, raid viewers and sub tiers now have the same names everywhere, whether alerts play one at a time or right away
+-Fixed live values from an alert changing to a chat message's or the next alert's. They now stay with the alert on screen
+-Fixed a live value adding the same alert to a counter again and again
+-Fixed follows, subs and raids adding a wrong number to a counter when a rule has no formula. Bits, gifted subs and tips add their amount, the others count as 1
+-Fixed rules that show a value saved in the Database or a part of a Twitch answer staying empty. Twitch is asked again while Mycelian is still signing in
+-Fixed lists in rules, such as giveaway winners and poll options, showing code instead of names
+-Fixed Ignore repeats in rules letting the same event through again, and is between failing when the bigger number came first
+-The test event in the Rule window now looks like a real one: polls, giveaways and games are a running example, and an alert only has the fields of its own kind
+-Fixed rule checks on a player, item or emote only offering a sample name to pick
+-A rule now warns when the counter, Twitch rule or block it reads was deleted, or when its live value is never read again. New live value rules start with sensible settings
+-The Show on sub, Confetti on sub and Add each sub starter rules now also react to resubs and gifted subs
+-Text and Marquee blocks in Spore Studio: a "<" in the text no longer makes text disappear or breaks the blocks after it. Simple formatting tags like <b>, <i>, <u>, <br> and colored <span> still work, everything else shows as typed, and the canvas now shows the same as the overlay
+-Giveaway wheel: it now lands on the real winner. Winners had already left the list of names, so the wheel could stop on someone else
+-Hype train meter: it comes back when OBS refreshes the overlay during a train, its time bar no longer jumps back to full with every contribution, and the bar is empty instead of full when no train runs
+-Time bars of the Ad countdown, Prediction and chat game blocks show the right time left after a refresh
+-Ad countdown: the bar uses the length of the break that is running, not of the next scheduled one
+-Titles and texts you clear in the Viewer queue, Song requests, Q&A, Live chart, Prediction, Shoutout and Instant replay blocks stay hidden in the overlay
+-Polls with options side by side show all options that fit, not only one at a time
+-Polls set to show only the winner show every option when nobody voted, instead of an empty card
+-Now playing block: no old cover stays next to a song without one, and "Nothing playing" shows once. The Text color setting that did nothing is gone; use Title color and Artist color
+-Heart rate blocks no longer keep showing the last number after your monitor disconnects
+-Song requests, Viewer queue, Trivia and Bits race blocks: lines are no longer squashed or cut off when there is a lot to show. Long trivia questions and many teams get smaller text
+-Bits race block: shows your own team command instead of always "!team"
+-Game panel: a game you hid in the Games Tracker no longer shows as the current game, and a rule on one panel no longer stops the other panels from updating
+-Archipelago feed: after a refresh it only shows the lines its rule lets through
+-Instant replay block: testing it now shows where the replay will play
+-Leaderboard block: a refresh time below 5 seconds now refreshes every 5 seconds instead of never
+-List block: the newest row is fully visible when new rows go to the bottom
+-QR code blocks: links with accents, non-Latin letters or emoji now open the right address
+-Clock set to UTC or UTC+offset is no longer an hour off around the change to or from summer time
+-Subathon timer: adding time at the maximum no longer takes time away, and only the time really added is shown
+-Spore Studio canvas matches the overlay better: a second Cam frame sits in the right place and has round corners with a gradient, counters show every value and keep to their limits, the Marquee gap shows, and cleared colors and backgrounds look like they will on stream
+-Hype Cup: fixed marbles that stopped dropping after one got stuck on the pile or between the cup and the edge of the template
+-Hype Cup: fixed the cup getting stuck for good when it broke or emptied while a Black hole was pulling marbles in
+-Hype Cup: names that pop up stay inside the template, also when the cup stands near an edge
+-Hype Cup: low or flipped gravity no longer makes the cup count as full, and a fill goal near the top is now reached before the cup empties
+-Hype Cup: several rows for the same channel point reward now all run, not just the first
+-Hype Cup: rewards, modifiers and rules that come while the cup is shaking, emptying or breaking wait their turn instead of getting lost
+-Hype Cup modifiers: timed effects and every Nth alert go on where they were after a refresh, and two modifiers can't have the same name anymore
+-Hype Cup: custom cheermotes no longer show as text in a viewer's message, and normal words that look like a cheer stay
+-Hype Cup: a hard hit no longer needs a cup that is nearly half full to break it, unless you set Only when this full
+-Hype Cup modifiers: Crack the glass now really breaks the cup once its durability is used up
+-Fixed Spore Studio bringing an overlay back under its old name, and losing your new work there, when you renamed it in Source Settings while it was open
+-Fixed an overlay changing on stream although saving it in Spore Studio failed half way
+-Fixed two Spore Studio blocks with similar names sharing one Source Settings field, so one showed the other's color
+-Fixed changes to older overlays (such as the alerts, roulette and trophies) in Spore Studio saying Saved without being kept
+-Fixed a new overlay starting with the counts of a deleted one with the same name
+-Fixed Spore Studio accepting overlay names Windows can't use, and very long names giving an unclear error
+-Fixed Stream Deck keys disappearing from an overlay when their event name was empty. Renaming an overlay now reminds you to pick its new name on your Stream Deck
+-Fixed exporting a template failing when one of its files has a date before 1980
+-Fixed code typed in Spore Studio's separate code window getting lost when the connection dropped, and that window staying locked after you chose to stay on the page
+-Spore Studio now counts text you are still typing as unsaved, so leaving or reloading asks first
+-Fixed Spore Studio showing the old picture after you replaced a file with a new one of the same name
+-Fixed the code checker in Spore Studio calling working code an error
+-Undo and Redo in Spore Studio's search no longer change a template you can't see while All templates is open
+-Spore Studio messages now name the right button, and say so when Mycelian can't be reached
+-Spore Studio: testing in Preview no longer changes your live overlays. Adding time to a subathon timer or counting up in another overlay stays inside the previews
+-Spore Studio: saving an overlay now also updates the part that plays its alerts, so older overlays get all of the fixes below (open them and save once)
+-Spore Studio: skipping an alert also stops what it still had planned, such as a later sound or hiding a block during the next alert. Blocks it had hidden come back and counters still count it
+-Spore Studio: a looping video or sound no longer holds up the alert queue, and a background video keeps playing after a skip
+-Spore Studio: a sound that plays again while it fades out is no longer turned down and stopped
+-Spore Studio: Play on follow, cheer and raid now play a Video block's picture, and a video that plays automatically starts when its block is shown instead of showing its last frame
+-Spore Studio: an entrance and an exit that overlap no longer cut each other off, and two quick alerts each get their full animation
+-Spore Studio: Show this block, Toggle visibility and the buttons in Source Controls are no longer undone by an earlier Show for a few seconds
+-Spore Studio: turned, resized and see-through blocks keep their angle, size and opacity while an animation plays
+-Spore Studio: a picture that follows a counter with Crossfade can be shown, hidden and moved by rules again, and is no longer squeezed after the first change
+-Spore Studio: a countdown that is over can be started again, and hours or minutes that the format has no place for are no longer left out (90:00 instead of 30:00)
+-Spore Studio: an emptied Duration in Source Settings no longer stops the whole overlay
+-Spore Studio: counters that go up while the overlay loads no longer lose their saved number, and amounts like tips add up without extra decimals
+-Spore Studio: goals aren't reached again when the overlay reloads, and a counter at its limit no longer plays its animation
+-Spore Studio: Continuous pulse works, and Tick up also counts inside a rule's own text
+-Spore Studio: Jump to a random spot works for blocks in a container and for blocks that start hidden
+-Spore Studio: two rules that set each other off no longer run forever
+-Spore Studio: a scene switch from a countdown that ended while Mycelian was closed is no longer sent when it starts again, and two open copies switch the scene once
+-Spore Studio: the leaderboard keeps its list and the credits try again when they can't be read for a moment

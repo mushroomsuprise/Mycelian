@@ -39,7 +39,7 @@ def test_a_chat_message_keeps_its_name_badges_color_and_months(svc):  # noqa: F8
     msg = ev.payloads["overlay_chat"]["msg"]
     assert (msg["username"], msg["user_id"], msg["message"]) == ("Mossy_Cap", "501", "hello chat")
     assert (msg["badges"], msg["color"], msg["twmsgid"]) == ("subscriber/3", "#31D6C2", "01a2bf3c-0001")
-    assert connectors(svc)[0]["message"] == "hello chat"
+    assert connectors(svc)[0]["message"] == "hello chat" and "emote_parts" not in msg
 
 
 def test_emotes_show_as_their_names(svc):  # noqa: F811
@@ -47,6 +47,9 @@ def test_emotes_show_as_their_names(svc):  # noqa: F811
     (ev,) = svc.events
     assert ev.payloads["overlay_chat"]["msg"]["message"] == "so good KEKW KEKW POLICE"
     assert ev.message == "so good KEKW KEKW POLICE" and connectors(svc)[0]["message"] == ev.message
+    parts = ev.payloads["overlay_chat"]["msg"]["emote_parts"]
+    assert "".join(p["text"] for p in parts) == ev.message
+    assert [p["url"] for p in parts if "url" in p] == [f"https://files.kick.com/emotes/{i}/fullsize" for i in (37226, 37226, 37230)]
     assert ks.readable_text("[emote:x:y] [link] [emote:1:]") == "[emote:x:y] [link] [emote:1:]"
     assert ks.readable_text(None) == ""
 

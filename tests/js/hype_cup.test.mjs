@@ -659,7 +659,7 @@ test("block: marbles grow and shrink with the cup, so a resized cup looks the sa
 
 test("block: name popups take their place, size, colors, animation and direction from the settings", () => {
     const at = (props, w = 480, h = 630) => block(Object.assign({ hc_drop_sound: false, hc_break_sound: false }, props),
-        { layout: () => ({ x: 100, y: 40, w, h, W: 1920, H: 1080 }) });
+        { layout: () => ({ x: 100, y: 200, w, h, W: 1920, H: 2160 }) });
     const host = (b) => b.cup.popups;
     const px = (v) => parseFloat(v);
     const above = at({}), middle = at({ hc_popup_place: "middle" }), below = at({ hc_popup_place: "below" });
@@ -832,14 +832,15 @@ test("reward rows: each line is a reward and what it does; an unknown action sha
     ]);
 });
 
-test("reward matching: by the reward's id first, then by its title when either has no id", () => {
-    const cfg = cfgOf({ hc_rewards: "Smash the cup | r1 | smash\nSmash the cup | r2 | quake\nFloaty |  | float" });
-    const row = (p) => (H.matchReward(H.readEvent(p), cfg) || {}).action;
-    assert.equal(row(POINTS("renamed", { twitch_reward_id: "r2" })), "quake", "the id wins over the title");
-    assert.equal(row(POINTS("smash THE cup ")), "smash", "no id: the title, any case");
-    assert.equal(row(POINTS("Smash the cup", { twitch_reward_id: "other" })), undefined, "another reward with the same title");
-    assert.equal(row(POINTS("floaty", { twitch_reward_id: "r9" })), "float", "a row without an id matches by title");
-    assert.equal(H.matchReward(H.readEvent(TIP(5)), cfg), null, "only channel points");
+test("reward matching: a row's id wins over its title; every row of one reward counts, top to bottom (KITCUP-GAP-2)", () => {
+    const cfg = cfgOf({ hc_rewards: "Smash the cup | r1 | smash\nSmash the cup | r2 | quake\nFloaty |  | float\nSmash the cup | r1 | slowmo" });
+    const rows = (p) => plain(H.matchRewards(H.readEvent(p), cfg)).map((r) => r.action);
+    assert.deepEqual(rows(POINTS("renamed", { twitch_reward_id: "r2" })), ["quake"], "the id wins over the title");
+    assert.deepEqual(rows(POINTS("x", { twitch_reward_id: "r1" })), ["smash", "slowmo"], "two rows, one reward");
+    assert.deepEqual(rows(POINTS("smash THE cup ")), ["smash", "quake", "slowmo"], "no id: the title, any case");
+    assert.deepEqual(rows(POINTS("Smash the cup", { twitch_reward_id: "other" })), [], "another reward with the same title");
+    assert.deepEqual(rows(POINTS("floaty", { twitch_reward_id: "r9" })), ["float"], "a row without an id matches by title");
+    assert.deepEqual(rows(TIP(5)), [], "only channel points");
 });
 
 test("fillIn: {username} and {reward}, and no dangling 'by' without a viewer", () => {
@@ -1053,4 +1054,152 @@ test("small poured marbles (Fill, Drop small marbles) don't wear the cup down", 
     b.tick(12000);
     assert.equal(b.cup.sim.damage, 0);
     assert.equal(b.cup.stats.broken, 0);
+});
+
+/* ------------------------------------------------------------------ bug hunt: KITCUP-1, 3, 18-22 */
+
+test("a cup at the top of a small template: every drop gets through and the cup comes to rest (KITCUP-1)", () => {
+    for (const [w, h, W, HH] of [[480, 630, 480, 630], [480, 630, 1920, 1080], [300, 200, 800, 200]]) {
+        for (const full of ["spill", "empty", "oldest", "stop"]) {
+            const b = block({ hc_full: full, hc_break: false, hc_drop_sound: false }, { layout: () => ({ x: (W - w) / 2, y: 0, w, h, W, H: HH }) });
+            for (let i = 0; i < 90; i++) { b.cup.queueMarble({ size: 60, weight: 2, art: [] }, ""); }
+            b.cup.wake();
+            for (let i = 0; i < 30 && (b.cup.raf || b.cup.sim.queue.length); i++) { b.tick(5000); }
+            const at = `${w}x${h} in ${W}x${HH}, ${full}`;
+            assert.equal(b.cup.sim.queue.length, 0, at + ": drops still waiting");
+            assert.equal(b.cup.raf, 0, at + ": still drawing");
+            b.cup.destroy();
+        }
+    }
+});
+
+test("low gravity and floating marbles don't count as a full cup or a reached goal (KITCUP-3)", () => {
+    const b = block({ hc_goal: true, hc_goal_height: 60, hc_drop_sound: false, hc_spill: 0 });
+    b.cup.fill(12);
+    b.tick(12000);
+    assert.ok(b.cup.sim.fill() < 0.6);
+    b.cup.act("float", { amount: 20 });
+    b.tick(40000);
+    assert.deepEqual([b.cup.stats.filled, b.cup.sim.goalDone], [0, false]);
+    const s = sim("jar", { breakOn: false });
+    s.add({ r: 20, w: 1, g: -0.5 });
+    run(s, 1500);
+    assert.ok(s.marbles.length === 1 && s.marbles[0].y < s.rim + 60, "it floats under the rim");
+    assert.equal(s.fill(), 0);
+    assert.equal(s.count("full"), 0);
+});
+
+test("a cheer keeps the words that only look like cheermotes (KITCUP-18)", () => {
+    const said = (p) => H.readEvent(Object.assign({ type: "cheer", amt_cheered: 100 }, p)).message.replace(/\s+/g, " ").trim();
+    assert.equal(said({ message: "Cheer100 GTA6 on PS5 in 2027 w00t" }), "GTA6 on PS5 in 2027 w00t");
+    assert.equal(said({ message: "Cheer50 nice Cheer50 4k60" }), "nice 4k60");
+    assert.equal(said({ message: "4Head100 lol" }), "lol");
+    assert.equal(said({ message: "mossy50 hi mossy50 PS5" }), "hi PS5", "a channel's own cheermote");
+    assert.equal(said({ message: "mossy60 hi other40" }), "hi", "two of them that make up the cheer");
+    assert.equal(said({ message: "mossy60 PS5" }), "mossy60 PS5", "not sure: nothing is taken away");
+    assert.equal(said({ message: "My50 PS5", fragments: [{ type: "cheermote", text: "My50" }, { type: "text", text: " PS5" }] }), "PS5");
+    assert.equal(said({ message: "GTA6 rocks", platform: "kick", source: "kick", amt_cheered: 6 }), "GTA6 rocks", "Kick has no cheermotes");
+});
+
+test("breaking by impact: Only when this full is the whole rule, without a hidden 45% (KITCUP-19)", () => {
+    const hit = (minFill) => {
+        const s = sim("jar", { breakBy: "impact", breakStrength: 22, minFill });
+        s.add({ r: 46, w: 45 });
+        run(s);
+        return s.count("boom");
+    };
+    assert.equal(hit(0), 1);
+    assert.equal(hit(0.5), 0);
+});
+
+test("damage from a rule or reward breaks the cup when breaking goes by amount or hit points too (KITCUP-20)", () => {
+    for (const by of ["amount", "hp"]) {
+        const b = block({ hc_break_by: by, hc_cracks_to_break: 0, hc_drop_sound: false, hc_break_sound: false });
+        for (let i = 0; i < 10; i++) { b.cup.act("damage", { amount: 10, style: "coin" }); }
+        b.tick(20000);
+        assert.equal(b.cup.stats.broken, 1, by);
+    }
+    for (const by of ["impact", "weight"]) {
+        const b = block({ hc_break_by: by, hc_cracks_to_break: 0, hc_drop_sound: false, hc_break_sound: false });
+        for (let i = 0; i < 20; i++) { b.cup.act("damage", { amount: 10, style: "coin" }); }
+        b.tick(20000);
+        assert.equal(b.cup.stats.broken, 0, by + ": with no number of cracks set, cracks only show");
+    }
+});
+
+test("a goal at 100% is reached by a full cup, also when it empties at once (KITCUP-21)", () => {
+    for (const full of ["spill", "empty"]) {
+        const s = sim("jar", { full, goal: true, goalHeight: 1, breakOn: false, maxMarbles: 400 });
+        for (let i = 0; i < 60; i++) { s.add({ r: 20, w: 2 }); }
+        run(s, 20000, () => { if (s.count("full")) { s.queue = []; } });
+        assert.ok(s.count("full") >= 1, full);
+        assert.ok(s.count("goal") >= 1, full);
+    }
+});
+
+test("actions for a busy cup wait for their turn, in order, and a smash waits with them (KITCUP-22)", () => {
+    const b = block({ hc_drop_sound: false, hc_break_sound: false });
+    for (let i = 0; i < 10; i++) { b.cup.act("smash", { style: "hammer" }); }
+    b.cup.act("damage", { amount: 30 });
+    b.cup.act("damage", { amount: 30 });
+    b.cup.act("repair", { amount: 20 });
+    b.tick(200000);
+    assert.equal(b.cup.stats.broken, 10);
+    assert.ok(Math.abs(b.cup.sim.damage - 0.4) < 1e-9, String(b.cup.sim.damage));
+    assert.equal(b.cup.raf, 0);
+    b.cup.breakNow();
+    b.cup.act("damage", { amount: 50, style: "coin" });
+    b.cup.act("damage", { amount: 50, style: "coin" });
+    b.tick(60000);
+    assert.equal(b.cup.stats.broken, 12, "the coin breaks the old cup, the damage the new one");
+    b.cup.fill(10);
+    b.tick(8000);
+    b.cup.empty();
+    b.cup.empty();
+    b.cup.shake();
+    assert.equal(b.cup.sim.waiting.length, 1, "emptying twice is once");
+    b.tick(20000);
+    assert.equal(b.cup.sim.marbles.length, 0);
+    assert.equal(b.cup.raf, 0);
+});
+
+test("a reward with two rows does both, says its name once and cools down per row (KITCUP-GAP-2)", () => {
+    const sent = [];
+    const b = block({ hc_rewards: "Chaos | r1 | slowmo |  | 2\nChaos | r1 | drop |  | 3 | 60", hc_drop_sound: false }, { emit: (n, d) => sent.push([n, d]) });
+    const use = (id) => b.cup.drop({ type: "points", alert_name: "Chaos", twitch_reward_id: "r1", username: "Ann", alert_id: id });
+    use("a");
+    assert.ok(b.cup.slowUntil > 0);
+    assert.equal(b.cup.sim.queue.length, 3);
+    use("b");
+    assert.equal(b.cup.sim.queue.length, 3, "the second row is cooling down");
+    const used = sent.filter((x) => x[0] === "cup_reward_used").map((x) => x[1].action);
+    assert.deepEqual(used, ["slowmo, drop", "slowmo"]);
+});
+
+test("names stay inside the template: with no room above or below the cup they stand at its edge (KITCUP-2)", () => {
+    const at = (y, H, props, W = 480) => block(Object.assign({ hc_drop_sound: false }, props), { layout: () => ({ x: 0, y, w: 480, h: 630, W, H }) });
+    const top = (b) => parseFloat(b.cup.popups.style.top);
+    const tight = at(0, 630), roomy = at(300, 1080);
+    assert.equal(top(tight), 0);
+    assert.ok(tight.cup.popups.className.includes("spore-hc-at-below"), "stacks down from the top edge");
+    assert.ok(roomy.cup.popups.className.includes("spore-hc-at-above"));
+    assert.equal(top(at(450, 1080, { hc_popup_place: "above" })), top(roomy), "unchanged where there is room");
+    const under = at(0, 630, { hc_popup_place: "below" });
+    assert.equal(top(under), 630);
+    assert.ok(under.cup.popups.className.includes("spore-hc-at-above"), "stacks up from the bottom edge");
+    assert.equal(top(at(0, 630, { hc_popup_place: "middle", hc_popup_y: -2000 })) > 0, true, "moved out by hand: back in");
+    tight.cup.popup("Ann"); tight.cup.popup("Bo");
+    assert.ok(parseFloat(tight.cup.popups.children[0].style.top) > 0, "the earlier name moves down");
+});
+
+test("editor preview: the sample name moves in like the overlay's when the editor says where the cup stands (KITCUP-2)", () => {
+    const { win, H: own } = load();
+    const top = (at) => {
+        const el = win.document.createElement("div");
+        win.document.body.appendChild(el);
+        return parseFloat(own.paintPreview(el, own.config(() => undefined), { w: 480, h: 630, at }).popups.style.top);
+    };
+    assert.ok(top(undefined) < 0);
+    assert.equal(top({ x: 0, y: 0, W: 480, H: 630 }), 0);
+    assert.equal(top({ x: 0, y: 300, W: 1920, H: 1080 }), top(undefined));
 });

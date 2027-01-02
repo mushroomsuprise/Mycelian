@@ -46,6 +46,8 @@ COMBO_WINDOW_S = 60.0
 MIN_COMBO_VIEWERS = 2
 _MAX_TEXT = 40
 _MAX_COMBO_KEYS = 500
+# Viewers remembered per text after their minute is over, while others keep the text going.
+_MAX_BEFORE = 2000
 
 _SPACES = re.compile(r"\s+")
 
@@ -100,7 +102,8 @@ class ChatPulse:
             self._older: Deque[float] = deque()  # before it, inside the normal window
             self._last_check: Optional[float] = None
             self._previous = (0.0, 0.0)  # rate and ratio at the last check
-            # key -> {"text": as first written, "users": {viewer: time of last message}}
+            # key -> {"text": as first written, "users": {viewer: time of last message},
+            #         "before": the same for viewers whose message is over a minute ago}
             self._combos: Dict[str, Dict[str, Any]] = {}
 
     # -- input ----------------------------------------------------------------------------
@@ -109,6 +112,7 @@ class ChatPulse:
         """Count one chat message. *user* identifies the viewer (an id, or a name)."""
         texts = combo_texts(message, emotes)
         events: List[Tuple[str, Dict[str, Any]]] = []
+        unseen: List[Dict[str, Any]] = []
         with self._lock:
             now = self._clock()
             speed = self._speed(now, texts[0] if texts else "")
@@ -118,13 +122,17 @@ class ChatPulse:
             for text in texts:
                 combo = self._combo(now, viewer, text)
                 if combo is not None:
+                    names = _emote_names(emotes)
                     combo["username"] = username
-                    combo["emote"] = text.casefold() in _emote_names(emotes)
+                    combo["emote"] = text.casefold() in names
                     events.append(("chat_combo", combo))
+                    # "KEKW LUL": overlays show the emotes, not their names as one text.
+                    if not combo["emote"] and names.issuperset(text.casefold().split(" ")):
+                        unseen.append(combo)
         for event_type, fields in events:
             fields["platform"] = platform
             self._emit(platform, event_type, fields)
-            if event_type == "chat_combo":
+            if event_type == "chat_combo" and not any(fields is combo for combo in unseen):
                 self._show(fields)
 
     # -- speed ----------------------------------------------------------------------------
@@ -171,11 +179,18 @@ class ChatPulse:
         if entry is None:
             if len(self._combos) >= _MAX_COMBO_KEYS:
                 self._trim_combos(now)
-            entry = self._combos[key] = {"text": text, "users": {}}
+            entry = self._combos[key] = {"text": text, "users": {}, "before": {}}
         users: Dict[str, float] = entry["users"]
+        # A combo on screen can go on for longer: whoever joined in before still counts once.
+        before: Dict[str, float] = entry["before"]
         for name in [n for n, at in users.items() if now - at > COMBO_WINDOW_S]:
-            del users[name]
-        own_before = users.pop(viewer, None)
+            before[name] = users.pop(name)
+        if not users:  # quiet for a minute: what comes now is a new combo
+            before.clear()
+        for name in list(before)[:max(0, len(before) - _MAX_BEFORE)]:
+            del before[name]
+        joined = before.pop(viewer, None)
+        own_before = users.pop(viewer, joined)
         others = sorted(round(now - at, 2) for at in users.values())
         users[viewer] = now
         if len(users) < MIN_COMBO_VIEWERS:

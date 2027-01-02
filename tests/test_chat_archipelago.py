@@ -25,7 +25,7 @@ needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not i
 def _block() -> str:
     src = CHAT_HTML.read_text(encoding="utf-8")
     start = src.index("        var apChat = null;")
-    end = src.index("        socket.on('archipelago_message'")
+    end = src.index("        function applyBannerPosition")
     return src[start:end]
 
 

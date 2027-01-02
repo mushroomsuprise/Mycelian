@@ -148,8 +148,35 @@ test("the page body: its own backdrop is ignored, a hidden or clipped body shows
     const panel = [{ rect: [10, 10, 20, 20], style: RED }];
     assert.deepEqual(measure(M, panel, { bodyStyle: RED }), { w: 20, h: 20, x: 10, y: 10 });
     assert.deepEqual(measure(M, panel, { bodyStyle: { display: "none" } }), { empty: true });
-    assert.deepEqual(measure(M, panel, { bodyStyle: { overflow: "hidden" }, bodyRect: [0, 0, 15, 15] }), { w: 5, h: 5, x: 10, y: 10 });
-    assert.deepEqual(measure(M, panel, { bodyStyle: { overflow: "hidden" }, bodyRect: [500, 500, 15, 15] }), { empty: true });
+    // A body's overflow clips at the window (and a page of absolute boxes has a 0px body)...
+    const clip = { bodyStyle: { overflow: "hidden" } };
+    assert.deepEqual(measure(M, panel, { ...clip, bodyRect: [0, 0, 400, 0] }), { w: 20, h: 20, x: 10, y: 10 });
+    // ...and at the body itself only when html has an overflow too.
+    clip.htmlStyle = { overflow: "hidden" };
+    assert.deepEqual(measure(M, panel, { ...clip, bodyRect: [0, 0, 15, 15] }), { w: 5, h: 5, x: 10, y: 10 });
+    assert.deepEqual(measure(M, panel, { ...clip, bodyRect: [500, 500, 15, 15] }), { empty: true });
+});
+
+test("a confetti block only counts while a burst is running", () => {
+    const { M } = setup();
+    const page = frameDoc([{ id: "confetti", rect: [0, 0, 400, 300], children: [
+        { tag: "canvas", rect: [0, 0, 400, 300], attrs: { class: "spore-confetti-canvas" } },
+    ] }]);
+    assert.deepEqual(plain(M.measureDocument(page, 400, 300)), { empty: true });
+    page.getElementById("confetti")._sporeConfetti = { running: true };
+    assert.deepEqual(plain(M.measureDocument(page, 400, 300)), { w: 400, h: 300, x: 0, y: 0 });
+});
+
+test("a template's own size is forgotten when the box shows another page", () => {
+    const { M } = setup();
+    const sizes = M.createExplicitSizes();
+    const win = {};
+    const frame = { contentWindow: win, contentDocument: { page: 1 }, getAttribute: () => "chat" };
+    sizes.handle({ data: { type: "mycelian-content-size", width: 300, height: 120 }, source: win }, [frame]);
+    assert.equal(sizes.get("chat", frame).h, 120);
+    frame.contentDocument = { page: 2 };
+    assert.equal(sizes.get("chat", frame), null);
+    assert.equal(sizes.get("chat"), null);
 });
 
 test("measureDocument returns null when there is nothing to read yet", () => {

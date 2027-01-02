@@ -20,6 +20,7 @@ from typing import Optional
 
 from .notification_engine import notify
 from .template_bundles import EXTENSION, BundleError, export_bundle
+from .template_extras import sharing_note
 
 logger = logging.getLogger(__name__)
 
@@ -80,9 +81,10 @@ def reveal(path: Path) -> None:
 
 def notify_exported(path: Path, *, source: str) -> None:
     path = Path(path)
+    fonts = sharing_note(str(path))
     notify(
         f"Saved {path.name} in {path.parent}. Send it to anyone with Mycelian; they open it with "
-        "Import in Source Settings.",
+        "Import in Source Settings." + (f" {fonts}" if fonts else ""),
         type="positive",
         source=source,
         title="Template exported",

@@ -227,3 +227,23 @@ test("the problem cap and extra globals from the context", () => {
     assert.equal(L.lint(many, { declared: {} }, GLOBALS).problems.length, 200);
     assert.deepEqual(lintRules(L, "custom();", { declared: {}, globals: ["custom"] }), []);
 });
+
+test("names the code makes global or checks first are known by their bare name", () => {
+    const { L } = load();
+    const ctx = { declared: {}, globals: ["globalThis", "self"] };
+    for (const code of [
+        "window.myHelper = function () { return 1; };\nmyHelper();",
+        "globalThis.boost = () => 2; boost();",
+        "self.helper2 = () => 1; helper2();",
+        "window['odd'] = 1; console.log(odd); odd = 2;",
+        "if (typeof confetti === 'function') { confetti(); }",
+        "if (window.confetti) { confetti(); }",
+        "Object.assign(window, { zz1() {}, 'zz2': 1 }); zz1(); console.log(zz2);",
+        "Object.defineProperty(window, 'late', { get() { return 1; } }); console.log(late);",
+    ]) { assert.deepEqual(lintRules(L, code, ctx), [], code); }
+    assert.deepEqual(plain(L.lint("addEventListener('message', function () {});", ctx).problems), []);
+    // Still caught.
+    assert.deepEqual(lintRules(L, "total = 0;\nconsole.log(total);", ctx), ["warning:implicit-global@1:1"]);
+    assert.deepEqual(lintRules(L, "doesNotExist();\nconst o = { x: 1 }; o.boost = 1; boost();", ctx).map((r) => r.split("@")[0]),
+        ["warning:no-undef", "warning:no-undef"]);
+});

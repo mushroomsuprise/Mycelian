@@ -40,14 +40,14 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
@@ -68,11 +68,14 @@
             "description": "Background Color for 'poll1'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "poll1_font_family",
             "label": "poll1 font family",
             "value": "Roboto-Regular.ttf",
-            "description": "Font Family for 'poll1'."
+            "description": "Font Family for 'poll1'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
             "type": "color",
@@ -82,11 +85,19 @@
             "description": "Track Color for 'poll1'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "poll1_font_weight",
             "label": "poll1 font weight",
             "value": "normal",
-            "description": "Font Weight for 'poll1'."
+            "description": "Font Weight for 'poll1'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
             "type": "number",
@@ -116,6 +127,15 @@
             "description": "Border Width for 'poll1' (pixels)."
         },
         {
+            "type": "number",
+            "id": "poll1_padding",
+            "label": "poll1 padding",
+            "value": 16,
+            "min": 0,
+            "max": 4096,
+            "description": "Padding for 'poll1' (pixels)."
+        },
+        {
             "type": "color",
             "id": "poll1_border_color",
             "label": "poll1 border color",
@@ -125,240 +145,268 @@
         {
             "type": "select",
             "id": "poll1_style",
-            "label": "poll1 style",
+            "label": "poll1: Poll look",
             "value": "bars",
-            "description": "Style for 'poll1'.",
+            "description": "Poll look (poll1).",
             "options": [
                 "bars",
                 "inside",
                 "cards"
-            ]
+            ],
+            "option_labels": {
+                "bars": "Bars",
+                "inside": "Labels inside",
+                "cards": "Cards"
+            }
         },
         {
             "type": "text",
             "id": "poll1_title",
-            "label": "poll1 title",
+            "label": "poll1: Title",
             "value": "Vote now!",
-            "description": "Title for 'poll1'."
+            "description": "Title (poll1)."
         },
         {
             "type": "text",
             "id": "poll1_foot_text",
-            "label": "poll1 foot text",
+            "label": "poll1: Footer note",
             "value": "Type a keyword in chat to vote",
-            "description": "Foot Text for 'poll1'."
+            "description": "Footer note (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_show_keywords",
-            "label": "poll1 show keywords",
+            "label": "poll1: Show keywords",
             "value": true,
-            "description": "Show Keywords for 'poll1'."
+            "description": "Show keywords (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_show_rank",
-            "label": "poll1 show rank",
+            "label": "poll1: Show rank numbers",
             "value": true,
-            "description": "Show Rank for 'poll1'."
+            "description": "Show rank numbers (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_show_total",
-            "label": "poll1 show total",
+            "label": "poll1: Show total votes",
             "value": true,
-            "description": "Show Total for 'poll1'."
+            "description": "Show total votes (poll1)."
         },
         {
             "type": "number",
             "id": "poll1_bar_height",
-            "label": "poll1 bar height",
+            "label": "poll1: Bar height (px)",
             "value": 12.0,
-            "description": "Bar Height for 'poll1'."
+            "description": "Bar height (px) (poll1)."
         },
         {
             "type": "number",
             "id": "poll1_bar_radius",
-            "label": "poll1 bar radius",
+            "label": "poll1: Bar corner radius (px)",
             "value": 12.0,
-            "description": "Bar Radius for 'poll1'."
+            "description": "Bar corner radius (px) (poll1)."
         },
         {
             "type": "color",
             "id": "poll1_bar_color_2",
-            "label": "poll1 bar color 2",
+            "label": "poll1: Bar gradient color",
             "value": "#ec4899",
-            "description": "Bar Color 2 for 'poll1'."
+            "description": "Bar gradient color (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_highlight_leader",
-            "label": "poll1 highlight leader",
+            "label": "poll1: Highlight the leader",
             "value": true,
-            "description": "Highlight Leader for 'poll1'."
+            "description": "Highlight the leader (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_animate_bars",
-            "label": "poll1 animate bars",
+            "label": "poll1: Animate bars",
             "value": true,
-            "description": "Animate Bars for 'poll1'."
+            "description": "Animate bars (poll1)."
         },
         {
             "type": "select",
             "id": "poll1_winner_effect",
-            "label": "poll1 winner effect",
+            "label": "poll1: Winner effect",
             "value": "glow",
-            "description": "Winner Effect for 'poll1'.",
+            "description": "Winner effect (poll1).",
             "options": [
                 "glow",
                 "pulse",
                 "none"
-            ]
+            ],
+            "option_labels": {
+                "glow": "Glow",
+                "pulse": "Pulse",
+                "none": "None"
+            }
         },
         {
             "type": "checkbox",
             "id": "poll1_dim_losers",
-            "label": "poll1 dim losers",
+            "label": "poll1: Dim other options",
             "value": true,
-            "description": "Dim Losers for 'poll1'."
+            "description": "Dim other options (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_panel_shadow",
-            "label": "poll1 panel shadow",
+            "label": "poll1: Panel shadow",
             "value": true,
-            "description": "Panel Shadow for 'poll1'."
+            "description": "Panel shadow (poll1)."
         },
         {
             "type": "select",
             "id": "poll1_layout",
-            "label": "poll1 layout",
+            "label": "poll1: Layout",
             "value": "vertical",
-            "description": "Layout for 'poll1'.",
+            "description": "Layout (poll1).",
             "options": [
                 "vertical",
                 "horizontal"
-            ]
+            ],
+            "option_labels": {
+                "vertical": "In a column",
+                "horizontal": "Side by side"
+            }
         },
         {
             "type": "select",
             "id": "poll1_display_mode",
-            "label": "poll1 display mode",
+            "label": "poll1: Display",
             "value": "bars",
-            "description": "Display Mode for 'poll1'.",
+            "description": "Display (poll1).",
             "options": [
                 "bars",
                 "text"
-            ]
+            ],
+            "option_labels": {
+                "bars": "Bars",
+                "text": "Text only"
+            }
         },
         {
             "type": "number",
             "id": "poll1_max_items",
-            "label": "poll1 max items",
+            "label": "poll1: Items to show",
             "value": 6.0,
-            "description": "Max Items for 'poll1'."
+            "description": "Items to show (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_rotator_enabled",
-            "label": "poll1 rotator enabled",
+            "label": "poll1: Turn pages when not all options fit",
             "value": true,
-            "description": "Rotator Enabled for 'poll1'."
+            "description": "Turn pages when not all options fit (poll1)."
         },
         {
             "type": "number",
             "id": "poll1_rotator_seconds",
-            "label": "poll1 rotator seconds",
+            "label": "poll1: Next page after (seconds)",
             "value": 15.0,
-            "description": "Rotator Seconds for 'poll1'."
+            "description": "Next page after (seconds) (poll1)."
         },
         {
             "type": "select",
             "id": "poll1_rotator_animation",
-            "label": "poll1 rotator animation",
+            "label": "poll1: Page animation",
             "value": "slide horizontal",
-            "description": "Rotator Animation for 'poll1'.",
+            "description": "Page animation (poll1).",
             "options": [
                 "slide horizontal",
                 "slide vertical",
                 "fade",
                 "none"
-            ]
+            ],
+            "option_labels": {
+                "slide horizontal": "Slide sideways",
+                "slide vertical": "Slide up and down",
+                "fade": "Fade",
+                "none": "None"
+            }
         },
         {
             "type": "number",
             "id": "poll1_rotator_animation_ms",
-            "label": "poll1 rotator animation ms",
+            "label": "poll1: Page animation length (ms)",
             "value": 800.0,
-            "description": "Rotator Animation Ms for 'poll1'."
+            "description": "Page animation length (ms) (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_show_timer",
-            "label": "poll1 show timer",
+            "label": "poll1: Show timer",
             "value": true,
-            "description": "Show Timer for 'poll1'."
+            "description": "Show timer (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_show_timer_bar",
-            "label": "poll1 show timer bar",
+            "label": "poll1: Show timer bar",
             "value": true,
-            "description": "Show Timer Bar for 'poll1'."
+            "description": "Show timer bar (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_show_counts",
-            "label": "poll1 show counts",
+            "label": "poll1: Show counts",
             "value": true,
-            "description": "Show Counts for 'poll1'."
+            "description": "Show counts (poll1)."
         },
         {
             "type": "checkbox",
             "id": "poll1_show_percent",
-            "label": "poll1 show percent",
+            "label": "poll1: Show percent",
             "value": true,
-            "description": "Show Percent for 'poll1'."
+            "description": "Show percent (poll1)."
         },
         {
             "type": "select",
             "id": "poll1_winner_mode",
-            "label": "poll1 winner mode",
+            "label": "poll1: After a winner",
             "value": "highlight",
-            "description": "Winner Mode for 'poll1'.",
+            "description": "After a winner (poll1).",
             "options": [
                 "highlight",
                 "winner_only"
-            ]
+            ],
+            "option_labels": {
+                "highlight": "Highlight winners",
+                "winner_only": "Winners only"
+            }
         },
         {
             "type": "number",
             "id": "poll1_autohide_seconds",
-            "label": "poll1 autohide seconds",
+            "label": "poll1: Hide after the winner (seconds)",
             "value": 60.0,
-            "description": "Autohide Seconds for 'poll1'."
+            "description": "Hide after the winner (seconds) (poll1)."
         },
         {
             "type": "number",
             "id": "poll1_row_gap",
-            "label": "poll1 row gap",
+            "label": "poll1: Row spacing (px)",
             "value": 8.0,
-            "description": "Row Gap for 'poll1'."
+            "description": "Row spacing (px) (poll1)."
         },
         {
             "type": "color",
             "id": "poll1_bar_color",
-            "label": "poll1 bar color",
+            "label": "poll1: Bar color",
             "value": "#a855f7",
-            "description": "Bar Color for 'poll1'."
+            "description": "Bar color (poll1)."
         },
         {
             "type": "color",
             "id": "poll1_winner_color",
-            "label": "poll1 winner color",
+            "label": "poll1: Winner color",
             "value": "#facc15",
-            "description": "Winner Color for 'poll1'."
+            "description": "Winner color (poll1)."
         }
     ],
     "streamdeck_options": {
@@ -432,7 +480,7 @@
     "outputs": {
         "poll1_result": {
             "event": "poll_result",
-            "label": "poll1 result",
+            "label": "Result (Poll1)",
             "description": "Winners when the poll ends.",
             "element_id": "poll1",
             "element_type": "poll",
@@ -444,7 +492,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {

@@ -60,7 +60,7 @@ test("the bit bar counts a cheer once, and Kicks like bits", () => {
 });
 
 test("chat takes away what a moderator removed, on that platform only", () => {
-    const page = open("chat");
+    const page = open("chat", { KeepMessages: false });
     const say = (id, userid, platform) => page.socket._recv("new-message", {
         id, userid, username: `${platform}-${userid}`, message: "hello", type: "chat", platform });
     const shown = () => [...page.doc.getElementById("chat").children].map((e) => e.id).join(" ");

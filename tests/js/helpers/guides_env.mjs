@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { bootEditor, blankModel } from "./editor_env.mjs";
 import { settle, plain } from "./env.mjs";
 
-const SCRIPTS = ["guides.js", "guide_engine.js", "container_editor.js"];
+const SCRIPTS = ["guides.js", "guide_engine.js", "container_tools.js", "container_editor.js"];
 const BUILTIN = ["alerts", "chat"];
 
 // A backend that can create templates and scenes, and an OBS that answers like the test says.

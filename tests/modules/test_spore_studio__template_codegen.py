@@ -8,6 +8,7 @@ The JSON config builder, DOM tree and compile_model are in ``..._part2.py``.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -155,6 +156,36 @@ def test_compile_spore_font_css(fonts):
     assert tc._compile_spore_font_css(None) == ("", {})
 
 
+def test_a_font_from_the_overlays_own_folder_loads_from_there(fonts):
+    # PROPS-4: it was looked up in default_assets/fonts, also when a font there has the same name.
+    own = "/assets/my%20bar/Renogare.ttf"
+    off = {"font_family": False}
+    css, lookup = tc._compile_spore_font_css([
+        {"id": "a", "props": {"font_family": own}},
+        {"id": "b", "props": {"font_family": own}, "source_settings_expose": off},
+        {"id": "c", "props": {"font_family": "Renogare.ttf"}, "source_settings_expose": off},
+    ])
+    out = _jinja(css)
+    assert f'@font-face {{ font-family: "spore-el-a"; src: url("{own}"); }}' in out
+    assert '#a { font-family: "spore-el-a"; }' in out
+    assert out.count(f'url("{own}")') == 2 and out.count('url("/assets/default_assets/fonts/Renogare.ttf")') == 1
+    assert lookup[own] != lookup["Renogare.ttf"]
+    # Source Settings can go from one kind to the other.
+    assert 'url("/assets/default_assets/fonts/Body.otf")' in _jinja(css, a_font_family="Body.otf")
+    assert 'url("/assets/x/y.woff2")' in _jinja(css, a_font_family="/assets/x/y.woff2")
+    bad = _jinja(css, a_font_family='/assets/x"); } body { color: red } /*.ttf')
+    assert 'url("/assets/x);  body  color: red  /*.ttf")'.replace(";", "") in bad
+
+
+def test_wheel_result_font_from_the_overlays_own_folder(fonts):
+    own = "/assets/bar/Hand.otf"
+    lines = []
+    tc._emit_result_font_face(lines, {}, {"id": "w"}, {"result_font_family": own})
+    tc._emit_result_font_face(lines, {}, {"id": "v", "source_settings_expose": {"result_font_family": False}},
+                              {"result_font_family": own})
+    assert f'url("{own}")' in _jinja(lines[0]) and f'url("{own}")' in lines[1]
+
+
 def test_shared_font_file_follows_each_element(fonts):
     # PA2: two elements on the same font file keep separate families and fields.
     model = {"template_name": "t", "alert_system": "instant", "elements": [
@@ -257,7 +288,7 @@ def test_css_kv_full(fonts):
     assert not any(k in ("text", "src", "speed", "empty", "none") for k, _ in out)
 
 
-@pytest.mark.parametrize("va,expected", [("bottom", "flex-end"), ("top", None)])
+@pytest.mark.parametrize("va,expected", [("bottom", "flex-end"), ("top", None), ("start", "flex-start"), ("center", "center")])
 def test_css_kv_vertical_align(va, expected):
     out = tc._css_kv({"vertical_align": va})
     if expected:
@@ -328,6 +359,21 @@ def test_resolve_child_position():
     assert tc._resolve_child_position(legacy_child, parent) == (7, 8)
 
 
+def test_new_blocks_count_their_border_inside_w_and_h():
+    # CANVAS-5: only blocks with the mark; older ones keep their look.
+    box = {"type": "container", "size": {"w": 200, "h": 100}, "props": {"border_width": 10}}
+    child = {"size": {"w": 50, "h": 20}, "placement": {"anchor_h": "right", "anchor_v": "center"}}
+    assert "box-sizing" not in tc._element_style(box)
+    assert tc._resolve_child_position(child, box) == (150, 40)
+    marked = {**box, "border_inside": True}
+    assert "box-sizing: border-box" in tc._element_style(marked)
+    assert tc._resolve_child_position(child, marked) == (130, 30)
+    for props in ({"border_width": 10, "border_style": "none"}, {"border_width": "x"}, {"border_width": -3}, {}):
+        assert tc._resolve_child_position(child, {**marked, "props": props}) == (150, 40)
+    # Only a real true counts, so a hand-edited value can't change an old block.
+    assert "box-sizing" not in tc._element_style({**box, "border_inside": "no"})
+
+
 def test_element_style():
     el = {"position": {"x": 1, "y": 2}, "size": {"w": 3}, "props": {"accent_color": "#f00",
                                                                     "accent_background": "#0f0"},
@@ -360,6 +406,16 @@ def test_element_style_border_defaults_to_solid(etype, props, solid):
     assert ("border-style: solid" in style) is solid
     if props.get("border_style"):
         assert "border-style: dashed" in style
+
+
+def test_text_settings_that_do_nothing_are_not_offered():
+    # PROPS-9: e.g. the subathon timer's lines are always bold.
+    inert = tc.editor_style_rules()["inert_keys"]
+    assert "font_weight" in inert["subathon_timer"] and "color" in inert["emote_combo"]
+    el = {"id": "s", "type": "subathon_timer", "props": {"font_weight": "bold", "color": "#fff"}}
+    assert tc._expose_field(el, "color") and not tc._expose_field(el, "font_weight")
+    assert "font-weight: bold" in tc._element_style(el), "a saved value is still written"
+    assert tc._expose_field({**el, "type": "text"}, "font_weight")
 
 
 def test_editor_style_rules_match_the_exporter():
@@ -495,6 +551,18 @@ def test_render_widget_list_and_confetti():
     assert 'data-spore-list-max="{{ w_max_items|default(3) }}"' in html
     assert 'data-spore-list-lifetime="{{ w_row_lifetime_s|default(0) }}"' in html
     assert html.endswith('<div class="spore-list-rows"></div></div>')
+    # a setting the list got later: written only when the list has it
+    assert "data-spore-list-fill" not in html
+    filled = _widget("list", {"fill_last": "4"})
+    assert 'data-spore-list-row-radius="{{ w_row_radius|default(0) }}" data-spore-list-fill="{{ w_fill_last|default(4) }}"><div' in filled
+    playing = _widget("now_playing", {"hide_idle": True})
+    assert 'data-spore-np-hide-idle="{{ w_hide_idle|default("true")|string|lower }}"><img' in playing
+    assert "hide-idle" not in _widget("now_playing", {})
+    board = _widget("leaderboard", {"skip_names": "bot, \"me\"", "skip_hidden": True})
+    assert 'data-spore-skip-names="{{ w_skip_names|default("bot, \\"me\\"") }}" data-spore-skip-hidden="{{ w_skip_hidden|default("true")|string|lower }}"><div' in board
+    roll = _widget("credits", {"no_names_text": ""})
+    assert 'data-spore-credits-empty="{{ w_no_names_text|default("") }}"><div' in roll
+    assert "skip-" not in _widget("credits", {}) and "credits-empty" not in _widget("credits", {})
     conf = _widget("confetti", {"origin": "top"})
     assert 'data-spore-confetti-origin="{{ w_origin|default("top") }}"' in conf
     assert '<canvas class="spore-confetti-canvas"></canvas>' in conf
@@ -613,8 +681,13 @@ def test_render_widget_emote_rain():
     assert html.endswith("></div>")
     # Every prop is a Source Settings field and never leaks into inline CSS.
     keys = {f[0] for f in tc._WIDGET_CONFIG_FIELDS["emote_rain"]}
-    assert keys == {"motion", "emote_size", "per_message", "burst_count", "emote_duration_s", "max_on_screen", "burst_emotes"}
+    assert keys == {"motion", "emote_size", "per_message", "burst_count", "emote_duration_s", "max_on_screen", "burst_emotes",
+                    "rain_kick", "rain_7tv", "rain_bttv", "rain_ffz"}
     assert keys <= tc._NON_STYLE_PROP_KEYS
+    # A block from before these settings only rains Twitch emotes, as it always did.
+    for service in ("kick", "7tv", "bttv", "ffz"):
+        assert f'data-spore-emote-{service}="{{{{ w_rain_{service}|default("false")|string|lower }}}}"' in html
+    assert 'w_rain_7tv|default("true")' in _widget("emote_rain", {"rain_7tv": True})
 
 
 def test_render_widget_archipelago_feed():
@@ -650,13 +723,13 @@ def test_archipelago_feed_source_settings_fields():
     assert by_id["feed_ap_newest"]["value"] == "top"
     assert by_id["feed_ap_max_lines"]["value"] == 6.0 and by_id["feed_ap_show_chat"]["value"] is True
     assert "feed_ap_self_color" not in by_id
-    assert by_id["feed_ap_newest"]["label"] == "feed newest"
-    assert by_id["feed_ap_show_chat"]["description"] == "Show Chat for 'feed'."
+    assert by_id["feed_ap_newest"]["label"] == "feed: Newest message at"
+    assert by_id["feed_ap_show_chat"]["description"] == "Show chat (feed)."
 
 
 def test_render_widget_wheel(fonts):
     html = _widget("wheel", {"spin_ms": "bad", "variance": "no", "result_font_family": "Renogare"},
-                   wheel_segments=[{"label": "A"}, "junk", {"label": 5, "color": "#123456"}])
+                   wheel_segments=[{"label": "A"}, "junk", {"label": 5, "color": "#123456"}, {"chance": "3"}, {"chance": -1}])
     assert 'data-spore-wheel-ms="{{ w_spin_ms|default(4000) }}"' in html
     assert 'data-spore-wheel-variance="{{ w_variance|default("false")|string|lower }}"' in html
     assert 'data-spore-wheel-result-font="spore-el-w-result"' in _jinja(html)
@@ -664,7 +737,8 @@ def test_render_widget_wheel(fonts):
     assert 'data-spore-wheel-result-font="Courier New"' in _jinja(html, w_result_font_family="Courier New")
     segs = json.loads(_jinja(html.split('data-spore-wheel-segments="')[1].split('">')[0]).replace("&#34;", '"')
                       .replace("&quot;", '"'))
-    assert segs == [{"label": "A", "color": "#a855f7"}, {"label": "5", "color": "#123456"}]
+    assert segs == [{"label": "A", "color": "#a855f7"}, {"label": "5", "color": "#123456"},
+                    {"label": "", "color": "#a855f7", "chance": 3}, {"label": "", "color": "#a855f7", "chance": 0.1}]
     default = _widget("wheel", {})
     assert "One" in default and "Two" in default
 
@@ -708,7 +782,8 @@ def _el(etype, props=None, **extra):
 def test_render_text_counter_data_display():
     html = tc._render_element(_el("text", {"text": "Hello"}))
     assert html.endswith('data-spore-type="text" data-spore-text-mode="static">'
-                         '{{ e1Text|default("Hello")|safe }}</div>')
+                         '{{ e1Text|default("Hello")|spore_text if "spore_text" is filter '
+                         'else e1Text|default("Hello")|safe }}</div>')
     c = tc._render_element(_el("counter", counter={"format": "{value} pts", "initial_value": 2}))
     assert 'data-spore-text-mode="counter"' in c
     assert _jinja(c).endswith(">2 pts</div>")
@@ -883,12 +958,42 @@ def test_render_gradient():
     assert "background:linear-gradient(10deg, #a855f7 0%, #1e293b 100%);" in baked
 
 
+def test_text_shows_tags_it_does_not_know_as_typed():
+    from modules.spore_studio.text_format import format_text
+
+    env = jinja2.Environment(autoescape=True)
+    env.filters["spore_text"] = format_text
+
+    def body(element, **values):
+        return re.search(r">(.*)</div>$", env.from_string(tc._render_element(element)).render(**values)).group(1)
+
+    assert body(_el("text", {"text": "I <3 you"})) == "I &lt;3 you"
+    assert body(_el("text", {"text": "<b>Hi</b> <!-- x"})) == "<b>Hi</b> &lt;!-- x"
+    # A text typed in Source Settings follows the same rules.
+    assert body(_el("text", {"text": "x"}), e1Text="<i>a</i></div>") == "<i>a</i>&lt;/div&gt;"
+    # Counters and data displays only ever show plain text, like after their first update.
+    assert body(_el("counter", counter={"format": "<b>{value}</b>", "initial_value": 2})) == "&lt;b&gt;2&lt;/b&gt;"
+    assert body(_el("data_display", data_display={"default_text": "<none>"})) == "&lt;none&gt;"
+
+
+def test_cleared_texts_stay_cleared():
+    def attr(etype, key, name):
+        rendered = _jinja(tc._render_element(_el(etype, {key: ""})))
+        return re.search(name + '="([^"]*)"', rendered).group(1)
+
+    assert attr("live_chart", "value_format", "data-spore-chart-format") == ""
+    assert attr("qa_card", "qa_name_format", "data-spore-qa-name-format") == ""
+    assert attr("shoutout_card", "so_sub", "data-spore-so-sub") == ""
+    assert attr("poll", "background_color", "data-spore-poll-bg") == ""
+    assert 'data-spore-so-sub="Last seen playing {game}"' in _jinja(tc._render_element(_el("shoutout_card")))
+
+
 def test_render_marquee_and_scrolling_counter():
     html = tc._render_element(_el("marquee", {"text": "News", "speed": 0, "direction": "RIGHT", "gap": -5}))
     out = _jinja(html)
     assert 'data-spore-type="marquee"' in out and 'data-spore-marquee-speed="1"' in out
     assert 'data-spore-marquee-direction="right"' in out and 'data-spore-marquee-gap="0"' in out
-    assert html.count('{{ e1Text|default("News")|safe }}') == 2
+    assert html.count('{{ e1Text|default("News")|spore_text if "spore_text" is filter ') == 2
     # PA7: speed, direction and gap follow Source Settings.
     out = _jinja(html, e1_speed=20, e1_direction="left", e1_gap=12)
     assert "--spore-marquee-duration:20s" in out and 'data-spore-marquee-direction="left"' in out
@@ -897,6 +1002,24 @@ def test_render_marquee_and_scrolling_counter():
     assert 'speed="8"' in bad and 'direction="left"' in bad and 'gap="48"' in bad
     sc = tc._render_element(_el("counter", {"scroll": True}, counter={"initial_value": 9}))
     assert 'data-spore-type="counter"' in sc and "spore-marquee" in sc and "e1_format" in sc
+
+
+def test_source_settings_of_the_newer_clock_and_timer_settings():
+    def rows(etype, props, **extra):
+        out = []
+        tc._append_layout_config_fields(out, {"id": "b", "type": etype, "props": props, **extra}, "b", etype)
+        return {r["id"]: r for r in out}
+
+    assert rows("clock", {"timezone": "named", "timezone_name": "Asia/Tokyo"})["b_timezone_name"]["value"] == "Asia/Tokyo"
+    assert "b_timezone_name" not in rows("clock", {"timezone": "utc", "timezone_name": "Asia/Tokyo"})
+    timer = {"mode": "to_time", "until_time": "19:00", "at_zero": "text", "zero_text": "Live", "remember": True}
+    model = {"template_name": "x", "elements": [_el("timer", timer)]}
+    fields = {r["id"]: r for r in tc._derived_json_config(model)["elements"] if r.get("id")}
+    assert fields["e1_mode"]["type"] == "select" and fields["e1_mode"]["options"] == ["count_down", "count_up", "to_time", "to_date"]
+    assert (fields["e1_until_time"]["value"], fields["e1_at_zero"]["value"], fields["e1_remember"]["value"]) == ("19:00", "text", True)
+    assert "e1_until_date" not in fields, "only what the timer has"
+    model["elements"][0]["source_settings_expose"] = {"until_time": False}
+    assert "e1_until_time" not in {r.get("id") for r in tc._derived_json_config(model)["elements"]}
 
 
 def test_render_clock_and_timer():

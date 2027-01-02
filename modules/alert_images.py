@@ -332,6 +332,16 @@ def viewer_pictures(platform: str, names: Any) -> Dict[str, str]:
     return found
 
 
+def chat_badges() -> Dict[str, Dict[str, str]]:
+    """{badge set: {version: picture}}, {} while Twitch can't be asked.
+
+    Waits for Twitch the first time, so never call it on the server thread.
+    """
+    source = _sources["badges"]
+    source.load()
+    return source.data or {}
+
+
 def _resolve(alert: Dict[str, Any], avatar_name: str) -> Tuple[Dict[str, str], List[Callable[[], None]]]:
     """(pictures known now, lookups that could add more)."""
     kind = _TYPES.get(str(alert.get("alert_type") or alert.get("type") or "").lower())

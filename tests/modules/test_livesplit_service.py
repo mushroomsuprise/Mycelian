@@ -203,7 +203,9 @@ def test_service_follows_a_run_over_the_network(lss, monkeypatch):
     finally:
         svc.stop()
         server.close()
-    assert svc.status == "off" and svc.state()["connected"] is False
+    gone = svc.state()
+    assert svc.status == "off" and gone["connected"] is False
+    assert (gone["phase"], gone["last_phase"]) == (ls.NOT_RUNNING, "Running"), "the block can keep its list in place"
 
 
 def test_an_old_livesplit_that_never_answers(monkeypatch):

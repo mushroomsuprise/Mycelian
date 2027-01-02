@@ -81,5 +81,6 @@ def test_the_engine_renders_overlays_in_a_sandbox():
     app = web_engine._overlay_app_class()("x")
     with app.app_context():
         assert app.jinja_env.from_string("{{ name|default('Hi') }} {{ '<b>' }}").render() == "Hi &lt;b&gt;"
+        assert app.jinja_env.from_string("{{ '<b>a<i'|spore_text }}").render() == "<b>a&lt;i</b>"
         with pytest.raises(SecurityError):
             app.jinja_env.from_string("{{ ''.__class__.__mro__[1].__subclasses__() }}").render()

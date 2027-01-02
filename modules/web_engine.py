@@ -44,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections import OrderedDict, deque
 from datetime import datetime
 from pathlib import Path
@@ -51,9 +52,10 @@ from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
-from . import alertutils, database_manager, event_simulator, fast_json, statistics_manager
+from . import alertutils, chat_session, database_manager, event_simulator, fast_json, statistics_manager
 from .dataobjects import state_manager  # To access live PSN data
 from .hub_safe_lock import HubSafeLock
+from .hype_train_state import HypeTrainState
 from .path_utils import (
     get_assets_path,
     get_data_path,
@@ -69,6 +71,7 @@ from .streamdeck_template_dispatch import (
     merged_streamdeck_options_payload as _merged_streamdeck_options_payload,
 )
 from .streamdeck_template_dispatch import (
+    action_was_removed,
     plan_streamdeck_template_action_emit,
 )
 from .streamdeck_template_dispatch import (
@@ -104,10 +107,11 @@ _THEMED_DOCK_TEMPLATES = frozenset({"source_controls", "activity_feed", "stream_
 
 
 def _inject_spore_animation_css(html: str) -> str:
-    """The overlay's animation classes, so the editor's Preview plays the same keyframes."""
+    """The overlay's animation classes and block styles, so the editor draws and plays the same."""
     from .spore_studio.behavior_blocks import ANIMATION_CSS
+    from .spore_studio.block_style import BLOCK_STYLE_CSS
 
-    tag = '<style id="spore-anim-css">' + ANIMATION_CSS + "</style>"
+    tag = '<style id="spore-anim-css">' + ANIMATION_CSS + "\n" + BLOCK_STYLE_CSS + "</style>"
     return html.replace("</head>", tag + "</head>", 1) if "</head>" in html else html
 
 
@@ -171,6 +175,9 @@ def _finalize_served_overlay_html(html: str, revs: Optional[Tuple[str, str]] = N
     """
     html = inject_overlay_revision(_inject_served_overlay_scripts(html), revs)
     try:
+        if request is not None and (request.args.get("mycelian_pretend") == "1" or request.args.get("__preview_token")):
+            # The overlays inside a container's preview only pretend too.
+            html = html.replace("?mycelian_embed=1&amp;", "?mycelian_embed=1&amp;mycelian_pretend=1&amp;")
         if request is None or request.args.get("mycelian_embed") != "1":
             return html
         from .spore_studio.containers import inject_embed_audio
@@ -250,6 +257,8 @@ def _overlay_app_class() -> Any:
     from flask.templating import Environment
     from jinja2.sandbox import SandboxedEnvironment
 
+    from .spore_studio.text_format import format_text
+
     class OverlayEnvironment(SandboxedEnvironment, Environment):
         pass
 
@@ -261,6 +270,7 @@ def _overlay_app_class() -> Any:
             # Flask's own objects have methods that read and run files (config.from_pyfile).
             for name in ("config", "request", "session", "g", "get_flashed_messages"):
                 env.globals.pop(name, None)
+            env.filters["spore_text"] = format_text
             return env
 
         def update_template_context(self, context: Dict[str, Any]) -> None:
@@ -550,6 +560,12 @@ def _no_such_overlay(template_name: Any) -> Tuple[Dict[str, Any], int]:
             "message": f"The overlay “{template_name}” is no longer there. Pick another one for this button."}, 404
 
 
+def _no_such_streamdeck_key(template_name: Any, action_name: Any) -> Tuple[Dict[str, Any], int]:
+    return {"success": False, "error": "not_found",
+            "message": f"The overlay “{template_name}” no longer has the Stream Deck key “{action_name}”. "
+                       "Pick another action for this button."}, 404
+
+
 def _json_object(force: bool = False) -> Dict[str, Any]:
     """The JSON object a request carries; empty for none, broken JSON or another kind of value."""
     body = request.get_json(silent=True, force=force)
@@ -665,6 +681,16 @@ def _reject_non_localhost_socket() -> bool:
         "Rejected mutating Socket.IO event from %s",
         getattr(request, "remote_addr", None),
     )
+    return True
+
+
+def _reject_save_from_other_computer() -> bool:
+    """The same for what an overlay saves or sends to others; the user is told why it can't."""
+    if not _reject_non_localhost_socket():
+        return False
+    from . import refused_saves
+
+    refused_saves.refused(request.headers.get("Referer") or "", str(getattr(request, "remote_addr", "") or ""))
     return True
 
 
@@ -1225,6 +1251,11 @@ _queue_state_sent_ticket = 0
 # An id-less skip this soon after a skip is a double press (or a second open
 # copy of a Spore skip control), not a request to skip the next alert too.
 SKIP_DOUBLE_PRESS_GUARD_SEC = 0.35
+# Open copies of an overlay report the same result at about the same time.
+OUTPUT_REPEAT_SEC = 3.0
+OUTPUT_SPIN_SEC = 900.0
+# Copies that ask for a wheel's winner within this time get the same one.
+WHEEL_SHARE_SEC = 2.0
 _skip_lock = HubSafeLock()
 _last_skip_at = 0.0
 
@@ -1728,13 +1759,20 @@ class WebEngine(OverlaySyncMixin):
         # O(1) without scanning the dict.
         self._preview_iframe_sids: Dict[str, Set[str]] = {}
         self._preview_iframe_tokens: Dict[str, str] = {}
+        # Pages opened with mycelian_pretend=1, see _is_preview_page
+        self._pretend_sids: Set[str] = set()
         # (control event, op) -> (page, when), see _is_second_copy_press
         self._control_presses: Dict[tuple, Tuple[str, float]] = {}
+        # (template, event, block, spin) -> {pretend: (page, when)}, see _is_repeated_output
+        self._recent_outputs: Dict[tuple, Dict[bool, Tuple[str, float]]] = {}
+        # The latest wheel winners, oldest first, see _pick_wheel
+        self._wheel_picks: List[Dict[str, Any]] = []
         # (template, control id) -> on, for Stream Deck presses on toggles that aren't saved
         self._toggle_states: Dict[Tuple[str, str], bool] = {}
         # template_name -> {mtime, cfg} for Stream Deck hot-path config resolution
         self._streamdeck_config_cache: Dict[str, Dict[str, Any]] = {}
         self._template_log_rate_limiter = TemplateLogRateLimiter()
+        self._hype_train = HypeTrainState()
 
         # Log template directory info
         logger.debug("Template directory: %s", template_dir)
@@ -1861,6 +1899,7 @@ class WebEngine(OverlaySyncMixin):
         self._register_spore_studio_data_routes()
         self._register_spore_studio_asset_routes()
         self._register_spore_studio_template_routes()
+        self._register_spore_studio_safety_routes()
         self._register_streamdeck_routes()
 
         # WebSocket-based Stream Deck communication handlers
@@ -2611,6 +2650,24 @@ class WebEngine(OverlaySyncMixin):
                 logger.error("Spore Studio events endpoint error: %s", e)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
 
+        @self.app.route("/api/spore-studio/live-info")
+        def spore_studio_live_info():
+            """Connected accounts, OBS scenes and audio sources, and variables, for the rule window."""
+            from . import overlay_numbers
+
+            return self._run_off_hub(overlay_numbers.about)
+
+        @self.app.route("/api/spore-studio/event-samples")
+        def serve_spore_studio_event_samples():
+            """Return the sample events the rule window tests with (polls, games, lists)."""
+            try:
+                from .spore_studio import preview_mocks as _pm
+
+                return _pm.event_samples(), 200, {"Content-Type": "application/json"}
+            except Exception as e:
+                logger.error("Spore Studio event samples endpoint error: %s", e)
+                return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
+
         @self.app.route("/api/spore-studio/data-sources")
         def serve_spore_studio_data_sources():
             """Return curated data sources for counters and data displays."""
@@ -2664,7 +2721,7 @@ class WebEngine(OverlaySyncMixin):
 
                 spore, legacy = _sp.list_spore_templates()
                 return (
-                    {"spore_templates": spore, "legacy_templates": legacy},
+                    {"spore_templates": spore, "legacy_templates": legacy, "edited": _sp.last_edited([*spore, *legacy])},
                     200,
                     {"Content-Type": "application/json"},
                 )
@@ -2764,7 +2821,7 @@ class WebEngine(OverlaySyncMixin):
                         {"Content-Type": "application/json"},
                     )
                 try:
-                    html = render_shell(model)
+                    html = render_shell(model, pretend=True)
                 except ContainerError as exc:
                     return (
                         {"error": str(exc)},
@@ -2824,7 +2881,7 @@ class WebEngine(OverlaySyncMixin):
         @self.app.route("/api/spore-studio/containers/save", methods=["POST"])
         def save_spore_studio_container():
             try:
-                from .spore_studio.containers import ContainerError, save_container
+                from .spore_studio.containers import ContainerChanged, ContainerError, save_container
 
                 payload = _json_object()
                 model = payload.get("container")
@@ -2836,7 +2893,15 @@ class WebEngine(OverlaySyncMixin):
                     )
                 try:
                     saved = save_container(
-                        model, previous_route=payload.get("previous_route")
+                        model,
+                        previous_route=payload.get("previous_route"),
+                        base=None if payload.get("force") is True else payload.get("base"),
+                    )
+                except ContainerChanged as exc:
+                    return (
+                        {"error": str(exc), "changed": True},
+                        409,
+                        {"Content-Type": "application/json"},
                     )
                 except ContainerError as exc:
                     return (
@@ -2844,6 +2909,8 @@ class WebEngine(OverlaySyncMixin):
                         400,
                         {"Content-Type": "application/json"},
                     )
+                self._scene_renamed(payload.get("previous_route"), saved["route"])
+                self._scene_saved(payload, saved["route"])
                 return {"ok": True, "container": saved}, 200, {
                     "Content-Type": "application/json"
                 }
@@ -2854,18 +2921,19 @@ class WebEngine(OverlaySyncMixin):
         @self.app.route("/api/spore-studio/containers/delete", methods=["POST"])
         def delete_spore_studio_container():
             try:
-                from .spore_studio.containers import ContainerError, delete_container
+                from .spore_studio.containers import ContainerError
+                from .spore_studio.template_bin import delete_scene
 
                 payload = _json_object()
                 try:
-                    delete_container(payload.get("route") or "")
+                    item = self._run_off_hub(self._spore_write, delete_scene, payload.get("route") or "")
                 except ContainerError as exc:
                     return (
                         {"error": str(exc)},
                         400,
                         {"Content-Type": "application/json"},
                     )
-                return {"ok": True}, 200, {"Content-Type": "application/json"}
+                return {"ok": True, "bin": item}, 200, {"Content-Type": "application/json"}
             except Exception as e:
                 logger.error("Container delete error: %s", e, exc_info=True)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
@@ -2897,6 +2965,40 @@ class WebEngine(OverlaySyncMixin):
             except Exception as e:
                 logger.error("Container duplicate error: %s", e, exc_info=True)
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
+
+    def _scene_saved(self, payload: Dict[str, Any], route: str) -> None:
+        """The editor's unsaved work on the scene is saved now, also under the address it had before."""
+        if payload.get("draft_owner"):
+            from .spore_studio import unsaved_work as _uw
+
+            for address in {route, str(payload.get("previous_route") or route)}:
+                self._run_off_hub(lambda a=address: _uw.drop(_uw.SCENE, a, owner=str(payload["draft_owner"])))
+
+    def _scene_renamed(self, old: Any, new: str) -> None:
+        """Connectors that show or hide a box follow the scene's new address."""
+        if not isinstance(old, str) or not old.strip() or old.strip() == new:
+            return
+
+        def follow() -> None:
+            try:
+                from .connector_manager import get_manager
+
+                if get_manager().rename_scene(old.strip(), new):
+                    return
+            except Exception:
+                logger.warning("Connectors could not follow the scene %s", old, exc_info=True)
+            from .notification_engine import notify
+
+            notify(
+                f"Connectors that show or hide a box still use the old scene /{old.strip()}.",
+                type="warning",
+                source="spore_studio",
+                title=f"Scene is now /{new}, but not everywhere",
+                hint="Open those connectors and choose the scene again.",
+            )
+
+        # Reads and writes the database.
+        threading.Thread(target=follow, name="scene-rename", daemon=True).start()
 
     def _register_spore_studio_data_routes(self) -> None:
         """Models, live state, preferences and fonts for the editor."""
@@ -2930,13 +3032,17 @@ class WebEngine(OverlaySyncMixin):
             """Return the editor model (sidecar or legacy fallback) for a template."""
             try:
                 from .spore_studio import template_parser_back as _tpb
+                from .spore_studio import template_versions as _tv
 
+                # Read first: a save in between then counts as a change, never as seen.
+                loaded = _tv.revision(template_name)
                 model = _tpb.parse_existing(template_name)
                 if isinstance(model, dict) and not model.get("legacy"):
                     from .spore_studio import preview_mocks as _pm
 
                     model = dict(model)
                     model["preview_mocks"] = _pm.derive_preview_mocks(model)
+                    model["loaded_revision"] = loaded  # the editor keeps it beside the model
                 return model, 200, {"Content-Type": "application/json"}
             except FileNotFoundError:  # renamed or deleted meanwhile
                 return ({"error": f"There is no overlay named “{template_name}” anymore."}, 404,
@@ -3032,6 +3138,23 @@ class WebEngine(OverlaySyncMixin):
                 return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
 
         @self.app.route(
+            "/api/spore-studio/assets/<template_name>/bring", methods=["POST"]
+        )
+        def bring_spore_studio_assets(template_name):
+            """Blocks pasted from another template: their media comes along."""
+            try:
+                from .spore_studio import paste_media as _pm
+
+                elements = _json_object().get("elements")
+                result = self._run_off_hub(lambda: _pm.bring_to(template_name, elements))
+                return result, 200, {"Content-Type": "application/json"}
+            except ValueError as e:
+                return ({"error": str(e)}, 400, {"Content-Type": "application/json"})
+            except Exception as e:
+                logger.error("Spore Studio paste media error: %s", e)
+                return ({"error": str(e)}, 500, {"Content-Type": "application/json"})
+
+        @self.app.route(
             "/api/spore-studio/assets/<template_name>/delete", methods=["POST"]
         )
         def delete_spore_studio_asset(template_name):
@@ -3085,11 +3208,38 @@ class WebEngine(OverlaySyncMixin):
     def _register_spore_studio_template_routes(self) -> None:
         """Save, preview, create, delete and export templates."""
 
+        @self.app.route("/api/spore-studio/follow-rename", methods=["POST"])
+        def follow_spore_studio_rename():
+            """The layout an editor has open, pointed at a template's new name (nothing is written)."""
+            try:
+                from .spore_studio import preview_mocks as _pm
+                from .spore_studio import template_versions as _tv
+
+                payload = _json_object()
+                model, old, new = payload.get("model"), payload.get("old"), payload.get("new")
+                if not isinstance(model, dict) or not (isinstance(old, str) and old and isinstance(new, str) and new):
+                    return {"error": "model, old and new are required"}, 400, {"Content-Type": "application/json"}
+                model.pop("preview_mocks", None)
+                followed, loaded = self._run_off_hub(_tv.follow, model, old, new, payload.get("loaded_revision"))
+                changed = followed != model
+                if not followed.get("legacy"):
+                    followed["preview_mocks"] = _pm.derive_preview_mocks(followed)
+                return {"ok": True, "model": followed, "changed": changed, "loaded_revision": loaded}, 200, {
+                    "Content-Type": "application/json"}
+            except Exception as e:
+                logger.error("Spore Studio follow rename error: %s", e, exc_info=True)
+                return {"error": str(e)}, 500, {"Content-Type": "application/json"}
+
         @self.app.route("/api/spore-studio/save", methods=["POST"])
         def save_spore_studio_template():
-            """Persist an editor model and regenerate HTML + JSON config."""
+            """Persist an editor model and regenerate HTML + JSON config.
+
+            ``loaded_revision`` is the version the editor started from. When the template on disk is
+            another one the answer is 409 with ``conflict``, unless ``overwrite`` is set.
+            """
             try:
                 from .spore_studio import save_pipeline as _sp
+                from .spore_studio import template_versions as _tv
 
                 payload = _json_object()
                 model = payload.get("model")
@@ -3101,15 +3251,33 @@ class WebEngine(OverlaySyncMixin):
                     )
                 try:
                     # Codegen, file writes and route refresh: off the hub (WE-16).
-                    saved = self._run_off_hub(self._spore_write, _sp.save_template, model)
-                except _sp.SporeStudioError as ex:
+                    overwrite = payload.get("overwrite") is True
+
+                    def save() -> Tuple[Dict[str, Any], str]:
+                        done = _sp.save_template(model, payload.get("loaded_revision"), overwrite=overwrite)
+                        if payload.get("draft_owner"):
+                            from .spore_studio import unsaved_work as _uw
+
+                            _uw.drop(_uw.TEMPLATE, str(done.get("template_name") or ""), owner=str(payload["draft_owner"]))
+                        return done, _tv.revision(str(done.get("template_name") or ""))
+
+                    saved, loaded = self._run_off_hub(self._spore_write, save)
+                except _tv.ChangedElsewhere as ex:
                     return (
-                        {"error": str(ex)},
+                        {"error": str(ex), "conflict": ex.kind, "new_name": ex.new_name},
+                        409,
+                        {"Content-Type": "application/json"},
+                    )
+                except _sp.SporeStudioError as ex:
+                    cause = ex.__cause__
+                    return (
+                        {"error": str(ex), "details": f"{type(cause).__name__}: {cause}" if cause else ""},
                         400,
                         {"Content-Type": "application/json"},
                     )
+                reload_editor = bool(saved.pop(_sp.RELOAD_EDITOR, False))
                 return (
-                    {"ok": True, "model": saved},
+                    {"ok": True, "model": saved, "reload": reload_editor, "loaded_revision": loaded},
                     200,
                     {"Content-Type": "application/json"},
                 )
@@ -3499,6 +3667,7 @@ class WebEngine(OverlaySyncMixin):
                     str(event_name),
                     custom,
                     alert_type=alert_type,
+                    alert=payload.get("alert"),
                 )
                 if not ok:
                     code = 404 if err and "No preview iframe" in err else 400
@@ -3523,6 +3692,15 @@ class WebEngine(OverlaySyncMixin):
                     500,
                     {"Content-Type": "application/json"},
                 )
+
+        @self.app.route("/api/spore-studio/test-alert", methods=["POST"])
+        def spore_studio_test_alert():
+            """The alert the rule window's test makes from the user's own details; nothing is sent."""
+            from .spore_studio import preview_mocks as _pm
+
+            body = _json_object()
+            system = "instant" if body.get("event") == "instant_alert" else "queue"
+            return {"payload": _pm.build_custom_alert_payload(system, body.get("alert"))}
 
         @self.app.route("/api/spore-studio/preview/mocks", methods=["POST"])
         def spore_studio_preview_mocks():
@@ -3596,14 +3774,15 @@ class WebEngine(OverlaySyncMixin):
 
         @self.app.route("/api/spore-studio/delete", methods=["POST"])
         def delete_spore_studio_template():
-            """Delete a Spore Studio template (HTML, config, sidecar, assets)."""
+            """Move a Spore Studio template (HTML, config, sidecar, assets) to the bin."""
             try:
                 from .spore_studio import save_pipeline as _sp
+                from .spore_studio import template_bin as _tb
 
                 payload = _json_object()
                 try:
-                    self._run_off_hub(
-                        self._spore_write, _sp.delete_template, str(payload.get("name") or "")
+                    item = self._run_off_hub(
+                        self._spore_write, _tb.delete_template, str(payload.get("name") or "")
                     )
                 except _sp.SporeStudioError as ex:
                     return (
@@ -3612,7 +3791,7 @@ class WebEngine(OverlaySyncMixin):
                         {"Content-Type": "application/json"},
                     )
                 return (
-                    {"ok": True},
+                    {"ok": True, "bin": item},
                     200,
                     {"Content-Type": "application/json"},
                 )
@@ -3635,6 +3814,7 @@ class WebEngine(OverlaySyncMixin):
                 return ({"error": "forbidden"}, 403, {"Content-Type": "application/json"})
             try:
                 from . import template_exporter as _te
+                from .template_extras import sharing_note
 
                 payload = _json_object()
                 # Under the write lock, so a save that is still running finishes first.
@@ -3650,7 +3830,7 @@ class WebEngine(OverlaySyncMixin):
                     return ({"error": result.error}, 400, {"Content-Type": "application/json"})
                 return (
                     {"ok": True, "path": str(result.path), "file": result.path.name,
-                     "folder": str(result.path.parent)},
+                     "folder": str(result.path.parent), "note": self._run_off_hub(sharing_note, str(result.path))},
                     200,
                     {"Content-Type": "application/json"},
                 )
@@ -3661,6 +3841,13 @@ class WebEngine(OverlaySyncMixin):
                     500,
                     {"Content-Type": "application/json"},
                 )
+
+    def _register_spore_studio_safety_routes(self) -> None:
+        """Unsaved work, earlier versions, the bin, rename, "what uses this", and the canvas background."""
+        from .spore_studio import canvas_background, safety_routes
+
+        safety_routes.register(self)
+        canvas_background.register(self)
 
     def _register_streamdeck_routes(self) -> None:
         """The Stream Deck plugin's HTTP API and connector webhooks."""
@@ -3783,6 +3970,8 @@ class WebEngine(OverlaySyncMixin):
                             )
                         if not self._template_exists(template_name):
                             return _no_such_overlay(template_name)
+                        if not use_client_event and self._streamdeck_key_removed(template_name, action_name):
+                            return _no_such_streamdeck_key(template_name, action_name)
 
                         compat_key, resolved_event = (
                             self._streamdeck_http_dispatch_emits(
@@ -4125,6 +4314,8 @@ class WebEngine(OverlaySyncMixin):
                     )
                 if not self._template_exists(template_name):
                     return _no_such_overlay(template_name)
+                if not use_client_event and self._streamdeck_key_removed(template_name, action_name):
+                    return _no_such_streamdeck_key(template_name, action_name)
 
                 compat_key, resolved_event = self._streamdeck_http_dispatch_emits(
                     template_name,
@@ -5157,7 +5348,7 @@ class WebEngine(OverlaySyncMixin):
 
     def _preview_iframe_sid_count(self) -> int:
         with self._preview_sessions_lock:
-            return len(self._preview_iframe_tokens)
+            return len(self._pretend_sids | set(self._preview_iframe_tokens))
 
     def _overlay_socket_connected_count(self) -> int:
         """Socket.IO clients that are OBS/overlay sources, not Spore Studio previews."""
@@ -5173,7 +5364,7 @@ class WebEngine(OverlaySyncMixin):
         if not sid:
             return
         try:
-            if self._preview_iframe_has_sid(sid):
+            if self._is_preview_page(sid):
                 return
         except Exception:
             pass
@@ -7323,6 +7514,7 @@ class WebEngine(OverlaySyncMixin):
                 or path.count("/") != 1
                 or "OBS/" not in (request.headers.get("User-Agent") or "")
                 or request.args.get("__preview_token")
+                or request.args.get("mycelian_pretend") == "1"
                 or request.args.get("mycelian_embed") == "1"
             ):
                 return
@@ -7397,19 +7589,36 @@ class WebEngine(OverlaySyncMixin):
                 "Error registering container route /%s: %s", route, exc, exc_info=True
             )
 
+    def _send_scene_boxes(self, sid: str, route: str) -> None:
+        """A scene page (re)connected: which boxes show now, in case it missed a connector's change."""
+        if route in self._registered_template_routes:
+            return
+        from .spore_studio import scene_live
+        from .spore_studio.containers import load_container
+
+        model = load_container(route)
+        if model is not None:
+            self.safe_emit(scene_live.EVENT, scene_live.payload(model), to=sid)
+
     def _container_shell_response(self, route):
-        """Return a shell response for an enabled container, or None."""
+        """The page of a container, empty while it is switched off. None when there is no such container."""
         try:
-            from .spore_studio.containers import load_container, render_shell
+            from .spore_studio import scene_live
+            from .spore_studio.containers import load_container, render_off_shell, render_shell
         except Exception as exc:
             logger.debug("Container shell import failed: %s", exc)
             return None
         model = load_container(route)
-        if not model or not model.get("enabled", True):
+        if not model:
             return None
         revs = self.overlay_revisions(route)
         try:
-            html = inject_overlay_revision(render_shell(model), revs)
+            if model.get("enabled", True):
+                html = render_shell(model, live=scene_live.overrides(model.get("route") or route))
+            else:
+                # Switched off: an empty page that comes back by itself when it is on again.
+                html = render_off_shell()
+            html = inject_overlay_revision(html, revs)
         except Exception as exc:
             logger.error("Container shell render failed for %s: %s", route, exc)
             return (f"Error loading scene /{route}: {exc}", 500)
@@ -7771,9 +7980,121 @@ class WebEngine(OverlaySyncMixin):
         with self._preview_sessions_lock:
             return sid in self._preview_iframe_tokens
 
+    def _is_preview_page(self, sid: str) -> bool:
+        """A page that only shows what an overlay looks like: a "pretend page".
+
+        Two kinds of address make one:
+
+        * ``?__preview_token=...``: the previews in Spore Studio and Source Settings, which also
+          get test events and unsaved settings through that token;
+        * ``?mycelian_pretend=1``: any other page that shows an overlay without being it, such as
+          the overlays on the Scenes canvas. It needs no token and gets the live events.
+
+        Everything a pretend page does stays among pretend pages. What it saves or counts is
+        dropped (the page is told it worked), its results only reach other pretend pages, they
+        start no connectors, it can't switch the OBS scene, and the alert queue doesn't wait for
+        it. The overlays in a container that pretends do too (see _finalize_served_overlay_html).
+
+        The page says so when its socket connects: overlay_recovery.js puts the flag in the
+        handshake, and for other pages it is read from the Referer. An overlay with its own
+        ``io(..., {transports: ["websocket"]})`` sends neither and counts as a live page.
+        """
+        return self._preview_iframe_has_sid(sid) or sid in self._pretend_sids
+
     def _is_pretend_page(self, sid: str) -> bool:
-        """A preview, or an overlay during a simulation: what it counts must not leave the overlays."""
-        return self._preview_iframe_has_sid(sid) or event_simulator.ignores_save(sid)
+        """A pretend page (_is_preview_page), or an overlay during a simulation: what it counts
+        must not leave the overlays."""
+        return self._is_preview_page(sid) or event_simulator.ignores_save(sid)
+
+    def _pretend_page_sids(self) -> Optional[List[str]]:
+        """Every open page whose saves are dropped; None when that is all of them (a simulation)."""
+        simulated = event_simulator.pretend_pages()
+        if simulated is None:
+            return None
+        with self._preview_sessions_lock:
+            return sorted(simulated | self._pretend_sids | set(self._preview_iframe_tokens))
+
+    def _note_pretend_page(self, sid: str) -> None:
+        if request.args.get("mycelian_pretend") == "1" or re.search(
+            r"[?&]mycelian_pretend=1(&|#|$)", request.headers.get("Referer") or ""
+        ):
+            with self._preview_sessions_lock:
+                self._pretend_sids.add(sid)
+
+    def _forget_page(self, sid: str) -> None:
+        """A page closed or lost its connection. When it comes back it is a new page."""
+        with self._preview_sessions_lock:
+            self._pretend_sids.discard(sid)
+        for seen in list(self._recent_outputs.values()):
+            for pretend in [p for p, (page, _at) in seen.items() if page == sid]:
+                seen.pop(pretend, None)
+
+    def _is_repeated_output(self, template: str, event: str, payload: Dict[str, Any], pretend: bool) -> Tuple[bool, bool]:
+        """(another open copy of the overlay sent this result already, the pretend pages have it already)
+
+        Every open copy of an overlay (two scenes, two PCs, a preview next to OBS) plays the same
+        alert and reports the same result, which must count once. The copy that was first goes on
+        being the one that counts; the same page may send as many results as it likes.
+        """
+        if not template:
+            return False, False  # unknown sender: these may be different overlays
+        now, sid = time.monotonic(), request.sid
+        spin = str(payload.get("spin") or "")[:64]
+        # A wheel result names its spin, so a copy that is far behind is recognized too.
+        window = OUTPUT_SPIN_SEC if spin else OUTPUT_REPEAT_SEC
+        key = (template, event, str(payload.get("elementId") or "")[:200], spin)
+        self._recent_outputs = {
+            k: v for k, v in self._recent_outputs.items()
+            if any(now - at < (OUTPUT_SPIN_SEC if k[3] else OUTPUT_REPEAT_SEC) for _page, at in v.values())
+        }
+        seen = self._recent_outputs.setdefault(key, {})
+
+        def sent_by_other(audience: bool) -> bool:
+            page, at = seen.get(audience, ("", 0.0))
+            return bool(page) and page != sid and now - at < window
+
+        pretend_had_it = sent_by_other(True)
+        if sent_by_other(False) or (pretend and pretend_had_it):
+            return True, pretend_had_it
+        seen[pretend] = (sid, now)
+        return False, pretend_had_it
+
+    def _pick_wheel(self, data: Any) -> Optional[Dict[str, Any]]:
+        """Where a prize wheel lands, the same for every open copy that spins it now.
+
+        *data* is ``{template, element_id, segments, index, vary, last}``: index is -1, or the
+        segment a rule wants; vary means "not the last one again". ``chances`` (one number per
+        segment) makes some more likely than others; then the last one may win again, or the odds
+        would be wrong. ``offset`` and ``turns`` (0 to 1) are the small differences between spins,
+        ``spin`` names this one.
+        """
+        if not isinstance(data, dict):
+            return None
+        try:
+            count, wanted, last = (int(data.get(k, d)) for k, d in (("segments", 0), ("index", -1), ("last", -1)))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not 1 <= count <= 1000:
+            return None
+        chances = data.get("chances")
+        if not (isinstance(chances, list) and len(chances) == count and all(
+                isinstance(c, (int, float)) and not isinstance(c, bool) and 0 < c <= 1000 for c in chances)):
+            chances = None
+        key = (str(data.get("template") or "")[:200], str(data.get("element_id") or "")[:200], count, wanted)
+        now, sid = time.monotonic(), request.sid
+        self._wheel_picks = [p for p in self._wheel_picks if now - p["at"] < WHEEL_SHARE_SEC][-200:]
+        for pick in self._wheel_picks:
+            if pick["key"] == key and sid not in pick["pages"]:
+                pick["pages"].add(sid)
+                return pick["answer"]
+        index = wanted if 0 <= wanted < count else random.randrange(count)
+        if wanted < 0 and chances:
+            index = random.choices(range(count), weights=chances)[0]
+        elif wanted < 0 and data.get("vary") and count > 1 and index == last:
+            index = (index + random.randrange(1, count)) % count
+        answer = {"index": index, "offset": random.random(), "turns": random.random(), "spin": uuid.uuid4().hex[:12]}
+        self._wheel_picks.append({"key": key, "at": now, "pages": {sid}, "answer": answer})
+        return answer
 
     def _is_second_copy_press(self, event: str, *what: Any) -> bool:
         """True when another open copy of the overlay just sent the same command.
@@ -7822,11 +8143,13 @@ class WebEngine(OverlaySyncMixin):
         custom: Optional[Any] = None,
         *,
         alert_type: Optional[str] = None,
+        alert: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, Optional[str], Optional[str]]:
         """
         Emit one mock Socket.IO event to the preview iframe registered for
         ``token`` (Custom Sources or Spore Studio). Shared by the HTTP emit
-        route and the NiceGUI toolbar.
+        route and the NiceGUI toolbar. ``alert``: a test alert with the user's own details
+        (``preview_mocks.build_custom_alert_payload``).
 
         Returns:
             ``(ok, error_message, emitted_event_name)``.
@@ -7845,10 +8168,14 @@ class WebEngine(OverlaySyncMixin):
                 return True, None, str(event_name)
             from .spore_studio import preview_mocks as _pm
 
-            spec = _pm.build_mock_payload(
-                str(event_name),
-                alert_type=str(alert_type).strip() if alert_type else None,
-            )
+            if isinstance(alert, dict) and event_name in ("next_alert", "instant_alert"):
+                spec = str(event_name), _pm.build_custom_alert_payload(
+                    "queue" if event_name == "next_alert" else "instant", alert)
+            else:
+                spec = _pm.build_mock_payload(
+                    str(event_name),
+                    alert_type=str(alert_type).strip() if alert_type else None,
+                )
             if spec is None:
                 return False, f"No mock payload defined for '{event_name}'.", None
             socket_event, body = spec
@@ -8115,6 +8442,7 @@ class WebEngine(OverlaySyncMixin):
         self._register_spotify_events()
         self._register_activity_feed_events()
         self._register_stream_tool_events()
+        self._register_live_value_events()
         self._register_queue_and_route_events()
         # Dynamic template control handlers
         self.register_dynamic_control_handlers()
@@ -8296,12 +8624,13 @@ class WebEngine(OverlaySyncMixin):
                 )
 
             connect_sid = request.sid
+            self._note_pretend_page(connect_sid)
 
             def deferred_initial_client_broadcast() -> None:
                 """Avoid spamming preview iframes with live pause/theme payloads."""
                 try:
                     self.socketio.sleep(0.12)
-                    if self._preview_iframe_has_sid(connect_sid):
+                    if self._is_preview_page(connect_sid):
                         return
                     global ALERTS_PAUSED, ALERTS_MUTED
                     logger.debug(
@@ -8534,6 +8863,7 @@ class WebEngine(OverlaySyncMixin):
             # sources reconnect constantly, so drop the entry instead.
             self._preview_demo_stop.pop(request.sid, None)
             self._unregister_preview_iframe_sid(request.sid)
+            self._forget_page(request.sid)
             try:
                 self.set_editor_assets_watch(request.sid, None)
             except Exception as e:
@@ -8564,6 +8894,7 @@ class WebEngine(OverlaySyncMixin):
                     self._sync_overlay_client(
                         request.sid, route, data, request.headers.get("User-Agent")
                     )
+                    self._send_scene_boxes(request.sid, route)
             except Exception as e:
                 logger.debug("overlay_hello failed for %s: %s", request.sid, e)
 
@@ -8629,7 +8960,7 @@ class WebEngine(OverlaySyncMixin):
             if session is None:
                 return
             sid = request.sid
-            is_preview = self._preview_iframe_has_sid(sid)
+            is_preview = self._is_preview_page(sid)
             route = self._handshake_route_for_sid(sid, data)
             session.note_playing(sid, route, is_preview=is_preview)
             _apply_playback_session_finished(session.tick())
@@ -8641,7 +8972,7 @@ class WebEngine(OverlaySyncMixin):
             if session is None:
                 return
             sid = request.sid
-            is_preview = self._preview_iframe_has_sid(sid)
+            is_preview = self._is_preview_page(sid)
             session.note_progress(sid, is_preview=is_preview)
             _apply_playback_session_finished(session.tick())
 
@@ -8678,7 +9009,7 @@ class WebEngine(OverlaySyncMixin):
             if session.finished:
                 _emit_alert_complete_ack(sid, seq)
                 return
-            is_preview = self._preview_iframe_has_sid(sid)
+            is_preview = self._is_preview_page(sid)
             route = self._handshake_route_for_sid(sid, data)
             accepted, newly_finished = session.note_complete(
                 sid, route, is_preview=is_preview
@@ -8729,7 +9060,7 @@ class WebEngine(OverlaySyncMixin):
                     - path (str): The path in the database to set the data
                     - data (dict): The data to set at the specified path
             """
-            if _reject_non_localhost_socket():
+            if _reject_save_from_other_computer():
                 return False
             try:
                 if (
@@ -8769,7 +9100,7 @@ class WebEngine(OverlaySyncMixin):
                     - path (str): The path in the database to update the data
                     - data (dict): The data to update at the specified path
             """
-            if _reject_non_localhost_socket():
+            if _reject_save_from_other_computer():
                 return False
             try:
                 if (
@@ -8827,7 +9158,7 @@ class WebEngine(OverlaySyncMixin):
                 path = data["path"]
                 request_etag = data.get("request_etag", False)
 
-                if path.startswith("statistics/leaderboard") or path.startswith("statistics/credits"):
+                if path.startswith("statistics/") and path != "statistics/session":
                     from . import spore_stats
 
                     stats_result = self._run_off_hub(spore_stats.handle_path, path)
@@ -9442,6 +9773,17 @@ class WebEngine(OverlaySyncMixin):
                 logger.debug("twitch_goal_request_state failed: %s", e)
                 return False
 
+        @self.socketio.on("hype_train_request_state")
+        def handle_hype_train_request_state(data=None):
+            """Send the running hype train (or that none runs) to a train meter that just loaded."""
+            try:
+                state = self._hype_train.current()
+                self.safe_emit("hype_train_sync", state, to=request.sid)
+                return state
+            except Exception as e:
+                logger.debug("hype_train_request_state failed: %s", e)
+                return {}
+
         @self.socketio.on("poll_request_state")
         def handle_poll_request_state(data=None):
             """Replay the poll snapshot for the overlay's template."""
@@ -10049,8 +10391,10 @@ class WebEngine(OverlaySyncMixin):
             scene = str((data or {}).get("scene") or "").strip() if isinstance(data, dict) else ""
             if not scene or len(scene) > 256:
                 return {"ok": False, "reason": "no scene"}
-            if self._preview_iframe_has_sid(request.sid):
+            if self._is_preview_page(request.sid):
                 return {"ok": False, "reason": "preview"}
+            if self._is_second_copy_press("obs_switch_scene", scene):
+                return {"ok": True}
             try:
                 from .obs_service import obs_service
 
@@ -10195,7 +10539,8 @@ class WebEngine(OverlaySyncMixin):
             """The Twitch schedule for a Stream schedule block (stream_schedule_update)."""
             from . import twitch_overlay_data
 
-            _answer_twitch_data("stream_schedule_update", data, twitch_overlay_data.schedule)
+            fresh = isinstance(data, dict) and data.get("fresh") is True
+            _answer_twitch_data("stream_schedule_update", data, lambda: twitch_overlay_data.schedule(fresh))
 
         @self.socketio.on("clip_list_request")
         def handle_clip_list_request(data=None):
@@ -10213,6 +10558,24 @@ class WebEngine(OverlaySyncMixin):
             platform = str(data.get("platform") or "").lower()
             _answer_twitch_data("viewer_pictures", data, lambda: {
                 "platform": platform, "pictures": alert_images.viewer_pictures(platform, data.get("names"))})
+
+        @self.socketio.on("chat_badges_request")
+        def handle_chat_badges_request(data=None):
+            """The pictures of Twitch's chat badges for a Chat box block (chat_badges)."""
+            from . import alert_images
+
+            _answer_twitch_data("chat_badges", data, lambda: {"badges": alert_images.chat_badges()})
+
+        @self.socketio.on("chat_session_request")
+        def handle_chat_session_request(data=None):
+            """May a chat overlay put its old lines back (chat_session)? See chat_session.py."""
+            client_sid = request.sid
+            from_obs = "OBS/" in (request.headers.get("User-Agent") or "")
+
+            def work():
+                self.safe_emit("chat_session", chat_session.get_chat_session().answer(data, from_obs), to=client_sid)
+
+            threading.Thread(target=work, name="ChatSessionAnswer", daemon=True).start()
 
         @self.socketio.on("clip_video_request")
         def handle_clip_video_request(data=None):
@@ -10296,6 +10659,32 @@ class WebEngine(OverlaySyncMixin):
                 logger.error("Error handling ad_manager_control: %s", e, exc_info=True)
                 return {"ok": False, "reason": "error"}
 
+    def _register_live_value_events(self) -> None:
+        """Overlays asking what the stream, OBS, the channel and the user's variables are right now."""
+
+        @self.socketio.on("stream_state_request")
+        def handle_stream_state_request(data=None):
+            """Live or not, the OBS scene, recording and mutes (stream_state)."""
+            from . import stream_state
+
+            self.safe_emit("stream_state", stream_state.answer(data), to=request.sid)
+
+        @self.socketio.on("channel_numbers_request")
+        def handle_channel_numbers_request(data=None):
+            """Followers, viewers, title... (channel_numbers). Asked again every minute while a page shows them."""
+            from .overlay_numbers import get_channel_numbers
+
+            names = data.get("names") if isinstance(data, dict) else None
+            self.safe_emit("channel_numbers", get_channel_numbers().request(names), to=request.sid)
+
+        @self.socketio.on("overlay_variables_request")
+        def handle_overlay_variables_request(data=None):
+            """The user's own variables a page shows (overlay_variables), then overlay_variable per change."""
+            from . import overlay_numbers
+
+            client_sid = request.sid
+            self.safe_emit("overlay_variables", self._run_off_hub(overlay_numbers.variables, data), to=client_sid)
+
     def _register_queue_and_route_events(self) -> None:
         """The alert queue and overlay route checks."""
 
@@ -10331,7 +10720,7 @@ class WebEngine(OverlaySyncMixin):
                 seq = int(data.get("queue_seq"))
             except (TypeError, ValueError):
                 return
-            if seq < 0 or self._preview_iframe_has_sid(request.sid):
+            if seq < 0 or self._is_preview_page(request.sid):
                 return
             from .alert_processor import note_current_alert_duration
 
@@ -11226,6 +11615,12 @@ class WebEngine(OverlaySyncMixin):
         return (os.path.isfile(os.path.join(self.template_dir, f"{template_name}.html"))
                 or os.path.isfile(self.template_config_parser.get_config_path(template_name)))
 
+    def _streamdeck_key_removed(self, template_name: str, action_name: str) -> bool:
+        """The button still asks for a key that was deleted from the template."""
+        if is_alert_skip_template_action(template_name, action_name):
+            return False
+        return action_was_removed(self._load_streamdeck_template_config(template_name), template_name, action_name)
+
     def _load_streamdeck_template_config(self, template_name: str) -> Dict[str, Any]:
         """Load template config with mtime-keyed cache for Stream Deck presses."""
         config_path = self.template_config_parser.get_config_path(template_name)
@@ -11813,6 +12208,8 @@ class WebEngine(OverlaySyncMixin):
         """
         if not event:
             return False
+        if to is None and event in chat_session.EVENTS:
+            chat_session.get_chat_session().note(event, data)
         ident = self._server_thread_ident
         if ident is not None and threading.get_ident() == ident:
             if to is None and event not in _SAFE_EMIT_PRIORITY_EVENTS and self._safe_emit_queue.qsize():
@@ -12632,6 +13029,10 @@ class WebEngine(OverlaySyncMixin):
         * ``template_output`` envelope ``{template, event, data}`` to everyone
           (including the emitter, so a template can react to its own widgets);
         * the raw event name to everyone else, for plain event bindings.
+
+        A result of a pretend page (_is_preview_page) goes to pretend pages only: a test in the
+        preview must not add time to a live subathon timer. A result that every open copy of an
+        overlay sends is passed on once.
         """
         from .spore_studio import template_outputs as _to
 
@@ -12641,7 +13042,7 @@ class WebEngine(OverlaySyncMixin):
             def handle_template_output(event, *args):
                 if not _to.is_relayable_event(event):
                     return
-                if _reject_non_localhost_socket():
+                if _reject_save_from_other_computer():
                     return
                 try:
                     known = _to.known_output_events()
@@ -12657,11 +13058,23 @@ class WebEngine(OverlaySyncMixin):
                     except (TypeError, ValueError):
                         return
                     template = _to.resolve_emitter(event, payload, known)
+                    sid = request.sid
+                    pretend = self._is_pretend_page(sid)
+                    repeated, pretend_had_it = self._is_repeated_output(template, event, payload, pretend)
+                    if repeated:
+                        return
                     envelope = {"template": template, "event": event, "data": payload}
-                    self.socketio.emit("template_output", envelope)
-                    self.socketio.emit(event, payload, skip_sid=request.sid)
-                    if self._is_pretend_page(request.sid):
-                        return  # other overlays may react, connectors don't
+                    pages = self._pretend_page_sids() if pretend or pretend_had_it else None
+                    if pretend and pages is not None:
+                        if pages:  # an empty list would send it to everyone
+                            self.socketio.emit("template_output", envelope, to=pages)
+                            self.socketio.emit(event, payload, to=pages, skip_sid=sid)
+                        return
+                    skip = pages or []
+                    self.socketio.emit("template_output", envelope, skip_sid=skip)
+                    self.socketio.emit(event, payload, skip_sid=[sid, *skip])
+                    if pretend:
+                        return  # a simulation: the overlays may react, connectors don't
                     try:
                         from .connector_integration import emit_template_output
 
@@ -12670,6 +13083,10 @@ class WebEngine(OverlaySyncMixin):
                         logger.debug("Template result connector event skipped", exc_info=True)
                 except Exception as e:
                     logger.error("Template output relay error for %s: %s", event, e)
+
+            @self.socketio.on("wheel_pick")
+            def handle_wheel_pick(data=None):
+                return self._pick_wheel(data)
 
             logger.debug("Registered template output relay")
         except Exception as e:
@@ -12802,7 +13219,9 @@ class WebEngine(OverlaySyncMixin):
         Args:
             alert_data (dict): Alert data to send as JSON for instant alerts
         """
-        alert_data = self._with_alert_images(self._with_alert_media(alert_data))
+        from .alert_payloads import with_common_names
+
+        alert_data = self._with_alert_images(self._with_alert_media(with_common_names(alert_data)))
         ok = self.safe_emit("instant_alert", alert_data)
         if ok and logger.isEnabledFor(logging.DEBUG):
             logger.debug("Sent instant_alert: %s", alert_data)
@@ -12879,7 +13298,9 @@ class WebEngine(OverlaySyncMixin):
         Args:
             message_data (dict): Message data to send as JSON
         """
-        return self._emit_logged("new-message", message_data)
+        from .chat_emotes import with_parts
+
+        return self._emit_logged("new-message", with_parts(message_data))
 
     def broadcast_overlay_recovery(
         self, service: str = "twitch", reason: str = "reconnected"
@@ -12974,7 +13395,7 @@ class WebEngine(OverlaySyncMixin):
             if hype_train_data:
                 status_data.update(hype_train_data)
 
-            self.safe_emit("hype_train_active", status_data)
+            self.safe_emit("hype_train_active", self._hype_train.note(status_data))
             logger.debug("Emitted hype_train_active event: active=%s", is_active)
 
             return True
@@ -13521,6 +13942,7 @@ class WebEngine(OverlaySyncMixin):
         """Start the WebEngine server in a separate thread"""
         global web_engine_running, web_engine_instance
         if self.server_thread is None or not self.server_thread.is_alive():
+            chat_session.get_chat_session().start(get_data_path("data/chat_session.json"))
             self.server_thread = threading.Thread(target=self.run)
             self.server_thread.daemon = True
             self.server_thread.start()
@@ -13731,11 +14153,11 @@ class WebEngine(OverlaySyncMixin):
             logger.info(f"Broadcast theme update: {theme_name} ({theme_type})")
         return ok
 
-    def clear_chat(self):
+    def clear_chat(self, platform: str = ""):
         """
-        Trigger a 'clear-chat' websocket event to clear all chat messages
+        Trigger a 'clear-chat' websocket event to clear all chat messages (of one platform)
         """
-        ok = self.safe_emit("clear-chat")
+        ok = self.safe_emit("clear-chat", {"platform": platform} if platform else None)
         if ok:
             logger.debug("Sent clear-chat event")
         return ok

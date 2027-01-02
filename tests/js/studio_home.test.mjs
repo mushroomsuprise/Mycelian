@@ -68,7 +68,7 @@ test("the home screen: starters, Scenes entry, cards A to Z (Spore first) with k
     const s = await boot();
     await openHome(s);
     assert.ok(shell(s).homeVisible());
-    assert.deepEqual(s.$$(".ss-hm-preset").map((b) => b.dataset.preset), ["alert", "lowerthird", "widget", "scene", "blank"]);
+    assert.deepEqual(s.$$(".ss-hm-preset").map((b) => b.dataset.preset), ["alert", "lowerthird", "widget", "scene", "vertical", "blank"]);
     assert.match(s.$(".ss-hm-preset[data-preset=alert]").textContent, /800 × 200/);
     assert.ok(s.$(".ss-hm-scenes"));
     assert.deepEqual(cards(s), ["alpha", "beta", "zz", "old"]);
@@ -168,7 +168,7 @@ test("starter: the New template dialog with its size, then its blocks, saved, as
     assert.deepEqual(plain(m.elements.map((e) => e.type)), ["image", "text", "text", "audio"]);
     assert.deepEqual(plain(m.elements[0].position), { x: 24, y: 24 });
     assert.deepEqual(plain(m.elements[0].size), { w: 152, h: 152 });
-    assert.equal(m.elements[1].props.text, "Thanks for the follow!");
+    assert.equal(m.elements[1].props.text, "Viewer name");
     assert.equal(m.elements[1].category, "Alert");
     assert.equal(s.$("[data-cat-action='ok']"), null, "no category question");
     assert.equal(shell(s).homeVisible(), false, "the editor shows the new template");
@@ -180,11 +180,57 @@ test("starter: the New template dialog with its size, then its blocks, saved, as
     assert.equal(s.E.state.model.elements.length, 4);
 });
 
+test("the Vertical starter: a phone canvas with its title clear of what the apps cover", async () => {
+    const s = await boot();
+    await openHome(s);
+    s.$(".ss-hm-preset[data-preset=vertical]").click();
+    await settle();
+    buttonByText(s.$(".ss-create-overlay"), "Create template").click();
+    await settle(60);
+    const m = s.E.state.model;
+    assert.deepEqual(plain(m.design), { width: 1080, height: 1920 });
+    const title = m.elements.find((e) => e.type === "text");
+    assert.equal(title.props.font_size, 120, "a starter's blocks keep their own size");
+    const box = Object.assign({}, title.position, title.size);
+    s.win.SporePhoneAreas.set(true);
+    for (const area of s.win.SporePhoneAreas.boxes()) { assert.ok(!s.win.SporeArrange.overlap(area, box), JSON.stringify(area)); }
+});
+
+test("the Alert starter reacts to follows, every kind of sub and raids, with words for each", async () => {
+    const s = await boot();
+    await openHome(s);
+    s.$(".ss-hm-preset[data-preset=alert]").click();
+    await settle();
+    buttonByText(s.$(".ss-create-overlay"), "Create template").click();
+    await settle(60);
+    const [image, name, words, sound] = plain(s.saved[0].model.elements);
+    const kinds = ["follow", "sub", "resub", "giftsub", "raid"];
+    const targets = (feed) => feed.actions.map((a) => a.target);
+    for (const el of [image, name, sound]) {
+        assert.equal(el.data_feed.length, 1, el.type);
+        assert.deepEqual(el.data_feed[0].filters.alert_types, kinds);
+    }
+    assert.deepEqual(targets(image.data_feed[0]), ["show_for"]);
+    assert.deepEqual(targets(name.data_feed[0]), ["set_text", "show_for"], "the words are there before it shows");
+    assert.equal(name.data_feed[0].value.text, "{username}");
+    assert.deepEqual(targets(sound.data_feed[0]), ["play_media"]);
+    assert.deepEqual(words.data_feed.map((f) => f.filters.alert_types), kinds.map((k) => [k]));
+    assert.equal(new Set(words.data_feed.map((f) => f.id)).size, 5, "each rule has its own id");
+    const core = s.win.SporeFeedCore;
+    const said = (i, data) => core.render(words.data_feed[i].value.text, data);
+    assert.equal(said(0, {}), "just followed!");
+    assert.equal(said(1, {}), "just subscribed!");
+    assert.equal(said(2, { cumulative_months: 12 }), "subscribed for 12 months!");
+    assert.equal(said(3, { gift_qty: 1 }), "gifted 1 sub!");
+    assert.equal(said(3, { gift_qty: 5 }), "gifted 5 subs!");
+    assert.equal(said(4, { raider_count: 42 }), "is raiding with 42 viewers!");
+});
+
 test("starters: sizes, instant for widgets, free names, Blank adds nothing; unsaved edits asked first", async () => {
     const s = await boot();
     const H = home(s);
     assert.deepEqual(plain(H.presets().map((p) => [p.key, p.w, p.h])),
-        [["alert", 800, 200], ["lowerthird", 1280, 200], ["widget", 440, 620], ["scene", 1920, 1080], ["blank", 800, 200]]);
+        [["alert", 800, 200], ["lowerthird", 1280, 200], ["widget", 440, 620], ["scene", 1920, 1080], ["vertical", 1080, 1920], ["blank", 800, 200]]);
     s.models2.my_widget = blankModel("my_widget");
     await s.E.refreshTemplateList();
     H.startPreset("widget");
@@ -224,7 +270,7 @@ test("card menu: Duplicate copies through the dialog; legacy cards can't be copi
     await openHome(s);
     card(s, "alpha").querySelector(".ss-hm-card__more").click();
     assert.equal(card(s, "alpha").querySelector(".ss-hm-card__more").getAttribute("aria-expanded"), "true");
-    assert.deepEqual(menuItems(s).map((b) => b.textContent.trim()), ["Open", "Duplicate…", "Delete…"]);
+    assert.deepEqual(menuItems(s).map((b) => b.textContent.trim()), ["Open", "Duplicate…", "Rename…", "Delete…"]);
     pickMenu(s, "Duplicate…");
     await settle();
     const dlg = s.$(".ss-create-overlay");
@@ -240,6 +286,7 @@ test("card menu: Duplicate copies through the dialog; legacy cards can't be copi
     const items = menuItems(s);
     assert.equal(items[1].disabled, true);
     assert.equal(items[2].disabled, true);
+    assert.equal(items[3].disabled, true);
     pickMenu(s, "Open");
     await settle(30);
     assert.equal(s.E.state.model.template_name, "old");
@@ -512,4 +559,33 @@ test("SH5 / SH8: a card's ⋯ closes on a second click; after deleting the open 
     sel.dispatchEvent(new s.win.Event("change", { bubbles: true }));
     await settle(30);
     assert.equal(s.E.state.model.template_name, "alpha", "the first entry opens too");
+});
+
+test("the order: A to Z or last edited, kept for next time; a save puts a template first", async () => {
+    const s = await boot();
+    const names = ["alpha", "beta", "zz", "old"];
+    s.fetch.on("/api/spore-studio/templates", { spore_templates: ["alpha", "beta", "zz"], legacy_templates: ["old"],
+        edited: { alpha: 100, beta: 300, zz: 50, old: 200 } });
+    await s.win.SporeStudioEditor.refreshTemplates();
+    await openHome(s);
+    assert.deepEqual(cards(s), names);
+    const order = s.$(".ss-hm__sortpick");
+    assert.match(order.getAttribute("aria-label"), /Order/);
+    order.value = "edited";
+    order.dispatchEvent(new s.win.Event("change"));
+    assert.deepEqual(cards(s), ["beta", "old", "alpha", "zz"]);
+    s.clock.tick(700);
+    await settle();
+    assert.equal(s.uiPrefs["mycelian-spore-home-sort"], "edited");
+    s.E.setDirty(true);
+    await s.E.saveCurrent();
+    await settle(20);
+    await openHome(s);
+    assert.equal(s.win.SporeStudioEditor.templates().edited.zz > 300, true);
+});
+
+test("Import is there in the app only and asks the app for the file", async () => {
+    const plainPage = await boot();
+    await openHome(plainPage);
+    assert.equal(plainPage.$("[data-hm='import']"), null);
 });

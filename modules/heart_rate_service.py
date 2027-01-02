@@ -11,6 +11,7 @@
 
 Each reading goes to overlays (``heart_rate_update``), to connectors (``heart_rate``
 event with ``bpm`` and ``previous_bpm``) and is readable as ``{heart_rate.bpm}``.
+When readings stop, overlays get one more update without a ``bpm`` so they don't keep an old number.
 Settings live in the database at ``HeartRate/settings``; the secrets are encrypted.
 """
 
@@ -111,6 +112,8 @@ class HeartRateService(StoredState):
         self.session_max: Optional[int] = None
         self._sum = 0
         self._count = 0
+        self._on_overlays = False  # overlays show a number now
+        self._stale_timer: Optional[threading.Timer] = None
 
     # -- settings -----------------------------------------------------------------------
 
@@ -194,11 +197,44 @@ class HeartRateService(StoredState):
             self._sum += bpm
             self._count += 1
             self._set_status("connected", "")
+            self._on_overlays = True
+            if self._stale_timer is None:
+                self._watch_stale(STALE_AFTER_S)
         snap = self.snapshot()
         self._emit_overlay(snap)
         self._emit_connector({"event_type": "heart_rate", "source": "heart_rate", "timestamp": time.time(),
                               "bpm": bpm, "previous_bpm": previous, "min": snap["min"], "max": snap["max"],
                               "avg": snap["avg"], "username": ""})
+
+    def _watch_stale(self, seconds: float) -> None:
+        """One timer at a time, however many readings come in (call it with the lock held)."""
+        self._stale_timer = threading.Timer(max(0.1, seconds) + 0.1, self._check_stale)
+        self._stale_timer.daemon = True
+        self._stale_timer.name = "HeartRateStale"
+        self._stale_timer.start()
+
+    def _check_stale(self) -> None:
+        """No new reading for a while: clear the number on overlays, once."""
+        with self._lock:
+            self._stale_timer = None
+            if not self._on_overlays:
+                return
+            left = STALE_AFTER_S - (self.clock() - self.last_at)
+            if left >= 0:
+                self._watch_stale(left)
+                return
+        self._clear_overlays()
+
+    def _clear_overlays(self) -> None:
+        with self._lock:
+            if not self._on_overlays:
+                return
+            self._on_overlays = False
+            self.bpm = None
+            if self._stale_timer is not None:
+                self._stale_timer.cancel()
+                self._stale_timer = None
+        self._emit_overlay(self.snapshot())
 
     def _set_status(self, status: str, detail: str) -> None:
         self.status, self.status_detail = status, detail
@@ -245,6 +281,7 @@ class HeartRateService(StoredState):
             thread.join(timeout=join_timeout)
         self._thread = None
         self._set_status("off", "")
+        self._clear_overlays()
 
     def restart(self) -> None:
         self.stop()

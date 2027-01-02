@@ -16,7 +16,7 @@ import re
 import shutil
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import template_codegen, template_parser_back
+from . import template_codegen, template_parser_back, template_versions
 from ..overlay_names import own_events, rewrite, rewrite_code, rewrite_strings, saved_data_paths
 from ..path_utils import (
     ensure_directory_exists,
@@ -62,6 +62,10 @@ _RESERVED_TEMPLATE_NAMES = {
 
 # Words of letters/digits/_/- separated by single spaces ("game roulette").
 _TEMPLATE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*$")
+
+# Windows can't make files or folders with these names (also not as "con.html").
+WINDOWS_DEVICE_NAMES = frozenset({"con", "prn", "aux", "nul"} | {f"{d}{n}" for d in ("com", "lpt") for n in range(10)})
+MAX_NAME_LENGTH = 80
 
 # Element ids become HTML ids, JSON config ids and Jinja / JavaScript names.
 _ELEMENT_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -180,6 +184,20 @@ def check_name(name: Any) -> str:
     return cleaned
 
 
+def validate_new_name(name: Any) -> str:
+    """:func:`_validate_name` for a template that is made, copied or renamed.
+
+    Stricter, because files with this name have to work on every system. Templates that already have
+    such a name keep working.
+    """
+    cleaned = _validate_name(name)
+    if cleaned.lower() in WINDOWS_DEVICE_NAMES:
+        raise SporeStudioError(f"Windows doesn't allow files named '{cleaned}'. Pick another name.")
+    if len(cleaned) > MAX_NAME_LENGTH:
+        raise SporeStudioError(f"That name is too long. Use at most {MAX_NAME_LENGTH} characters.")
+    return cleaned
+
+
 def _validate_name(name: str) -> str:
     """:func:`check_name`, and not the web address of a scene."""
     cleaned = check_name(name)
@@ -191,11 +209,40 @@ def _validate_name(name: str) -> str:
 
 
 def _atomic_write(path: str, content: str) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp_path = path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as fh:
-        fh.write(content)
-    os.replace(tmp_path, path)
+    _write_together([(path, content)])
+
+
+def _write_together(files: List[Tuple[str, str]]) -> None:
+    """Replace several files, all of them or none: when one can't be written the others stay as they were."""
+    replaced: List[Tuple[str, Optional[bytes]]] = []
+    try:
+        for path, content in files:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as fh:
+                fh.write(content)
+        for path, _content in files:
+            before = None
+            if os.path.isfile(path):
+                with open(path, "rb") as fh:
+                    before = fh.read()
+            os.replace(path + ".tmp", path)
+            replaced.append((path, before))
+    except Exception:
+        for path, before in replaced:
+            try:
+                if before is None:
+                    os.remove(path)
+                else:
+                    with open(path, "wb") as fh:
+                        fh.write(before)
+            except OSError:
+                logger.warning("Could not put %s back after a failed save", path, exc_info=True)
+        for path, _content in files:
+            try:
+                os.remove(path + ".tmp")
+            except OSError:
+                pass
+        raise
 
 
 def _atomic_write_json(path: str, obj: Dict[str, Any]) -> None:
@@ -317,13 +364,35 @@ def repoint_other_templates(old_name: str, new_name: str, events: Dict[str, str]
         if saved is None or rewrite(saved, names, events) == saved:
             continue
         try:
+            before = template_versions.revision(name)
             model = template_parser_back.parse_existing(name)
             model.pop(template_parser_back.EDITOR_SESSION, None)
-            save_template(rewrite(model, names, events))
+            save_template(rewrite(model, names, events), keep_earlier=False)
+            template_versions.note_moved(before, template_versions.revision(name))
         except Exception:
             logger.warning("Could not point %s at %s", name, new_name, exc_info=True)
             failed.append(name)
     return failed
+
+
+def forget_saved_data(model: Optional[Dict[str, Any]], template_name: str) -> None:
+    """Delete the counters, goals and timers a deleted overlay kept, so a new one starts from zero.
+
+    Counters that another template shares stay.
+    """
+    from .. import database_manager
+
+    paths = list(saved_data_paths(model, template_name, ""))
+    counters = f"{template_name}/counters"
+    try:
+        for name in list_spore_templates()[0]:
+            if name != template_name and f'"{counters}"' in json.dumps(template_parser_back.load_sidecar(name), ensure_ascii=False):
+                paths.remove(counters)
+                break
+        for path in paths:
+            database_manager.delete_data(path)
+    except Exception:
+        logger.warning("Could not delete the saved counters of %s", template_name, exc_info=True)
 
 
 def _is_handwritten_template(template_name: str) -> bool:
@@ -360,6 +429,41 @@ def _check_element_ids(model: Dict[str, Any]) -> None:
     dupes = [k for k, n in seen.items() if n > 1]
     if dupes:
         raise SporeStudioError(f"Two elements share the ID '{dupes[0]}'. Each element needs its own ID.")
+
+
+def _shared_field_names(config: Dict[str, Any]) -> List[str]:
+    """Source Settings fields that are in ``config`` more than once."""
+    ids = [str(row["id"]) for row in config.get("elements") or [] if isinstance(row, dict) and row.get("id")]
+    return sorted({i for i in ids if ids.count(i) > 1})
+
+
+def _check_field_names(template_name: str, model: Dict[str, Any], json_config: Dict[str, Any]) -> None:
+    """Refuse two blocks that share a Source Settings field: one would show the other's value.
+
+    A field is called ``<block>_<property>``, so "subs" and "subs_label" both have a
+    ``subs_label_color``. A template that was already saved like that can still be saved.
+    """
+    shared = _shared_field_names(json_config)
+    if not shared:
+        return
+    derive = template_codegen._derived_json_config
+    saved = template_parser_back.load_sidecar(template_name)
+    known = _shared_field_names(derive(_clone(saved))) if saved else []
+    base = {k: v for k, v in model.items() if k not in ("elements", "streamdeck_options", "dynamic_controls")}
+    for field in shared:
+        if field in known:
+            continue
+        owners = [
+            str(el["id"]) for el in model.get("elements") or []
+            if isinstance(el, dict) and any(
+                isinstance(row, dict) and row.get("id") == field
+                for row in derive(dict(base, elements=[_clone(el)])).get("elements") or [])
+        ]
+        if len(owners) > 1:
+            raise SporeStudioError(
+                f"The blocks '{owners[0]}' and '{owners[1]}' would share the setting '{field}', so one would show "
+                f"the other's value. Give '{max(owners[:2], key=len)}' another name."
+            )
 
 
 def compile_preview_draft(model: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
@@ -482,7 +586,7 @@ def create_template(
     Raises:
         SporeStudioError: when validation fails or the template already exists.
     """
-    template_name = _validate_name(name)
+    template_name = validate_new_name(name)
     from .containers import APP_PAGES
 
     if template_name.lower() in APP_PAGES:
@@ -519,6 +623,7 @@ def create_template(
             # The folder can be there already, but only empty (checked above).
             shutil.copytree(src_assets, dst_assets, dirs_exist_ok=True)
         _write_template(template_name, model, html_text, json_config)
+        _forget_kept_work(template_name)
         return model
     else:
         model = {
@@ -539,7 +644,16 @@ def create_template(
 
     ensure_template_assets_folder(template_name)
     save_template(model)
+    _forget_kept_work(template_name)
     return model
+
+
+def _forget_kept_work(template_name: str) -> None:
+    """A new template doesn't get the earlier versions and unsaved work of an older one with its name."""
+    from . import earlier_versions, unsaved_work
+
+    earlier_versions.forget(template_name)
+    unsaved_work.drop(unsaved_work.TEMPLATE, template_name)
 
 
 def _resolve_model_path(el: Dict[str, Any], dotted: str) -> Any:
@@ -598,7 +712,11 @@ def _resolved_legacy_binding_value(
 
 
 def legacy_edited_values(model: Dict[str, Any]) -> Dict[str, Any]:
-    """``{Source Settings field: value}`` that a legacy editor model holds (see below)."""
+    """``{"element|property|Source Settings field": value}`` that a legacy editor model holds (see below).
+
+    Several properties can write to one field (a wheel's width and height are its size), so each is
+    listed by itself: only the one that was changed may be saved.
+    """
     design = model.get("design") or {}
     values: Dict[str, Any] = {}
     for el in model.get("elements") or []:
@@ -607,7 +725,7 @@ def legacy_edited_values(model: Dict[str, Any]) -> Dict[str, Any]:
         eid = el.get("id")
         props = el.get("props") or {}
         if eid and "value" in props:
-            values[str(eid)] = props["value"]
+            values[f"{eid}|props.value|{eid}"] = props["value"]
 
         bindings = el.get("legacy_bindings") or {}
         if isinstance(bindings, dict):
@@ -617,8 +735,12 @@ def legacy_edited_values(model: Dict[str, Any]) -> Dict[str, Any]:
                 value = _resolved_legacy_binding_value(el, model_path, design)
                 if value is None:
                     continue
-                values[str(field_id)] = value
+                values[f"{eid}|{model_path}|{field_id}"] = value
     return values
+
+
+# In what save_template returns: the editor has to load the template again to show what was saved.
+RELOAD_EDITOR = "reload_editor"
 
 
 def _save_legacy_template(
@@ -664,7 +786,13 @@ def _save_legacy_template(
 
     shown = legacy_edited_values(model)
     opened = template_parser_back.editor_values(session) or {}
-    edited_values = {fid: value for fid, value in shown.items() if fid not in opened or opened[fid] != value}
+    edited_values = {
+        key.split("|", 2)[2]: value for key, value in shown.items() if key not in opened or opened[key] != value
+    }
+    # The editor still shows the old value in the other properties of a changed field.
+    reload_editor = any(
+        value != edited_values.get(key.split("|", 2)[2], value) for key, value in shown.items()
+    )
 
     raw_elements = config.get("elements")
     if isinstance(raw_elements, list):
@@ -679,6 +807,8 @@ def _save_legacy_template(
     if session:
         template_parser_back.remember_editor_values(session, shown)
     _refresh_web_engine_routes(template_name)
+    if reload_editor:
+        model[RELOAD_EDITOR] = True
     return model
 
 
@@ -726,11 +856,14 @@ def _carry_outputs(new_config: Dict[str, Any], old: Any) -> None:
         merged.setdefault(key, row)
 
 
-def _changed_elsewhere(template_name: str, shown: Dict[str, Any], session: Optional[str]) -> Dict[str, Any]:
+def _changed_elsewhere(
+    template_name: str, shown: Dict[str, Any], session: Optional[str], *, overwrite: bool = False
+) -> Dict[str, Any]:
     """Source Settings values that were changed outside the editor and not in it.
 
     ``shown`` is what the editor has now. It is compared with what the editor had when it opened or
-    last saved the template, or else with what Spore Studio saved last.
+    last saved the template, or else with what Spore Studio saved last. ``overwrite``: values that
+    another Spore Studio window saved don't count, only later changes in Source Settings.
     """
     try:
         on_disk = template_parser_back.saved_settings_values(template_name)
@@ -741,13 +874,17 @@ def _changed_elsewhere(template_name: str, shown: Dict[str, Any], session: Optio
     if not on_disk:
         return {}
     before = template_parser_back.editor_values(session)
-    if before is None:
+    by_spore_studio: Dict[str, Any] = {}
+    if before is None or overwrite:
         saved = template_parser_back.load_sidecar(template_name)
-        before = template_parser_back.source_settings_values(saved) if saved else {}
+        by_spore_studio = template_parser_back.source_settings_values(saved) if saved else {}
+    if before is None:
+        before = by_spore_studio
     return {
         fid: on_disk[fid]
         for fid, value in shown.items()
         if fid in on_disk and fid in before and value == before[fid] and on_disk[fid] != value
+        and not (overwrite and on_disk[fid] == by_spore_studio.get(fid))
     }
 
 
@@ -777,9 +914,19 @@ def _tell_kept_changes(template_name: str, kept: Dict[str, Any], json_config: Di
         logger.debug("Could not show the kept changes notice", exc_info=True)
 
 
-def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
+def save_template(
+    model: Dict[str, Any], loaded_revision: Optional[str] = None, *, overwrite: bool = False, keep_earlier: bool = True
+) -> Dict[str, Any]:
     """
     Save an editor model to disk.
+
+    ``loaded_revision``: the version the editor started from (``template_versions.revision``).
+    When the disk has another one, nothing is written and ``template_versions.ChangedElsewhere``
+    is raised, so a save never silently replaces what another window saved. ``overwrite``: the user
+    chose to replace it.
+
+    ``keep_earlier``: the replaced layout goes to Template settings → Earlier versions. Not for changes
+    the app makes by itself.
 
     For Spore Studio (non-legacy) templates this writes:
 
@@ -808,6 +955,8 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
         template_name = _validate_legacy_name(model.get("template_name"))
     else:
         template_name = _validate_name(model.get("template_name") or "")
+        if not overwrite:
+            template_versions.check(template_name, loaded_revision)
         if template_name.lower() in SPORE_STUDIO_PROTECTED_TEMPLATES:
             raise SporeStudioError(f"'{template_name}' is a built-in overlay and can't be saved from Spore Studio.")
         if _is_handwritten_template(template_name):
@@ -849,7 +998,7 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
     pulled: List[str] = []
     try:
         shown = template_parser_back.source_settings_values(model)
-        kept = _changed_elsewhere(template_name, shown, session)
+        kept = _changed_elsewhere(template_name, shown, session, overwrite=overwrite)
         pulled = template_parser_back.pull_values(model, kept)
     except (TypeError, ValueError, AttributeError, KeyError, OverflowError):
         logger.debug("No values to compare for %s", template_name, exc_info=True)  # _compile says why
@@ -860,8 +1009,14 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
             row["value"] = kept[row["id"]]
 
     _carry_handwritten_outputs(TemplateConfigParser().get_config_path(template_name), json_config)
+    if session:
+        _check_field_names(template_name, model, json_config)
     if session and pulled:
         _tell_kept_changes(template_name, {fid: kept[fid] for fid in pulled}, json_config)
+    if keep_earlier and model != template_parser_back.load_sidecar(template_name):
+        from . import earlier_versions
+
+        earlier_versions.keep(template_name)
     _write_template(template_name, model, html_text, json_config)
     if session:
         template_parser_back.remember_editor_values(session, shown)
@@ -872,10 +1027,18 @@ def _write_template(template_name: str, model: Dict[str, Any], html_text: str, j
     """Write every file of a compiled template and let the overlay server know."""
     json_path = TemplateConfigParser().get_config_path(template_name)
     html_path = get_template_path(f"{template_name}.html")
-    _atomic_write(html_path, html_text)
-    _atomic_write_json(json_path, json_config)
-    sidecar_ok = template_parser_back.save_sidecar(template_name, model)
-    ensure_template_assets_folder(template_name)
+    try:
+        ensure_template_assets_folder(template_name)
+        _write_together([
+            (html_path, html_text),
+            (json_path, json.dumps(json_config, indent=4, ensure_ascii=False)),
+            (template_parser_back._spore_sidecar_path(template_name), json.dumps(model, indent=2, ensure_ascii=False)),
+        ])
+    except OSError as e:
+        raise SporeStudioError(
+            "The template's files couldn't be written, so the overlay stays as it was. Check that the disk "
+            "isn't full and the templates folder isn't read-only."
+        ) from e
     try:
         from .template_outputs import invalidate_cache
 
@@ -884,22 +1047,10 @@ def _write_template(template_name: str, model: Dict[str, Any], html_text: str, j
         logger.debug("Could not refresh template output cache", exc_info=True)
 
     _refresh_web_engine_routes(template_name)
-    if not sidecar_ok:
-        # The overlay HTML/JSON are written, but the editor model is not:
-        # the next open would reverse-parse the HTML and could lose layout.
-        raise SporeStudioError(
-            "The overlay itself was saved, but Spore Studio couldn't write its own copy of "
-            "the layout, so it may not reopen correctly. Check that the templates folder "
-            "isn't read-only or out of space."
-        )
 
 
-def delete_template(name: str) -> None:
-    """
-    Delete a Spore Studio template's HTML, public JSON config, sidecar, and assets.
-
-    Refuses protected or non-Spore templates.
-    """
+def check_deletable(name: str) -> str:
+    """The cleaned name. Refuses protected or non-Spore templates."""
     template_name = _validate_name(name)
     if template_name.lower() in SPORE_STUDIO_PROTECTED_TEMPLATES:
         raise SporeStudioError(
@@ -909,6 +1060,17 @@ def delete_template(name: str) -> None:
         raise SporeStudioError(
             f"'{template_name}' is not a Spore Studio template (no sidecar)."
         )
+    return template_name
+
+
+def delete_template(name: str) -> None:
+    """
+    Delete a Spore Studio template's HTML, public JSON config, sidecar, and assets for good.
+
+    What the user deletes goes through ``template_bin.delete_template``, which keeps it for a while.
+    """
+    template_name = check_deletable(name)
+    model = template_parser_back.load_sidecar(template_name)
 
     html_path = get_template_path(f"{template_name}.html")
     parser = TemplateConfigParser()
@@ -930,7 +1092,23 @@ def delete_template(name: str) -> None:
         except OSError as e:
             logger.warning("Could not remove assets directory %s: %s", assets_dir, e)
 
+    forget_saved_data(model, template_name)
     _refresh_web_engine_routes()
+    template_versions.tell_deleted(template_name)
+
+
+def last_edited(names: List[str]) -> Dict[str, float]:
+    """``{template: when it was last saved}``, for sorting. In Spore Studio for its own templates."""
+    out: Dict[str, float] = {}
+    for name in names:
+        for path in (template_parser_back._spore_sidecar_path(name), TemplateConfigParser().get_config_path(name),
+                     get_template_path(f"{name}.html")):
+            try:
+                out[name] = os.path.getmtime(path)
+                break
+            except OSError:
+                continue
+    return out
 
 
 def list_spore_templates() -> Tuple[list, list]:

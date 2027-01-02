@@ -481,7 +481,7 @@ class PredictionManager(StoredState):
                 for i, o in enumerate(cfg["outcomes"])
             ]
             return {"template": template, "status": "idle", "title": cfg["title"], "prediction_id": "",
-                    "outcomes": outcomes, "total_points": 0, "total_users": 0, "locks_at": None, "locked_at": None,
+                    "outcomes": outcomes, "total_points": 0, "total_users": 0, "started_at": None, "locks_at": None, "locked_at": None,
                     "ended_at": None, "server_now": now, "remaining_seconds": None, "winning_outcome_id": None}
         total_points = sum(o["points"] for o in live["outcomes"])
         total_users = sum(o["users"] for o in live["outcomes"])
@@ -499,7 +499,7 @@ class PredictionManager(StoredState):
         remaining = max(0.0, locks_at - now) if live["status"] == "active" and locks_at else None
         return {"template": template, "status": live["status"], "title": live.get("title") or "",
                 "prediction_id": live["id"], "outcomes": outcomes, "total_points": total_points,
-                "total_users": total_users, "locks_at": locks_at, "locked_at": live.get("locked_at"),
+                "total_users": total_users, "started_at": live.get("started_at"), "locks_at": locks_at, "locked_at": live.get("locked_at"),
                 "ended_at": live.get("ended_at"), "server_now": now, "remaining_seconds": remaining,
                 "winning_outcome_id": winning}
 

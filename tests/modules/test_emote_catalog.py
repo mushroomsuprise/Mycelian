@@ -128,3 +128,22 @@ def test_a_damaged_file_is_ignored(tmp_path):
 @pytest.mark.parametrize("key,_service,url,read", ec.SOURCES)
 def test_an_empty_answer_has_no_emotes(key, _service, url, read):
     assert read([] if key == "bttv_global" else {}) == []
+
+
+def test_emotes_drawn_over_the_one_before_are_known_after_a_restart(world, tmp_path):
+    answer = {"emotes": [{"id": "A", "name": "Hat", "data": {"flags": 256}}, {"id": "B", "name": "Rain", "flags": 256},
+                         {"id": "C", "name": "Plain", "flags": 1, "data": {"flags": 0}}]}
+    world.catalog.set_list("7tv_global", ec._seventv_set(answer))
+    assert [world.catalog.find(n, "kick").over for n in ("Hat", "Rain", "Plain")] == [True, True, False]
+    world.catalog.save()
+    later = ec.EmoteCatalog(tmp_path / "data" / "emote_lists.json")
+    later.load()
+    assert later.find("Hat", "twitch").over and not later.find("Plain", "twitch").over
+
+
+def test_lists_saved_by_an_older_version_still_load(tmp_path):
+    path = tmp_path / "lists.json"
+    path.write_text(json.dumps({"channel": "42", "lists": {"7tv_global": [["A", "Hat"]]}}), encoding="utf-8")
+    catalog = ec.EmoteCatalog(path)
+    catalog.load()
+    assert catalog.find("Hat", "twitch").id == "A"

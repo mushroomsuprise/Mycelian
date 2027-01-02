@@ -127,3 +127,20 @@ def test_video_links_need_the_permission(twitch, monkeypatch):
     monkeypatch.setattr(twitch_goals, "scope_status", lambda scope="": "missing")
     before = len(asked)
     assert tod.video_url("Clip3") == "" and len(asked) == before
+
+
+def test_reading_the_schedule_again_asks_twitch(twitch, monkeypatch):
+    """KITCUP-10: a fresh read skips the five minute answer, but not one of a few seconds ago."""
+    answers, asked = twitch
+    now = [1000.0]
+    monkeypatch.setattr(tod.time, "monotonic", lambda: now[0])
+    answers["/schedule"] = {"data": {"segments": []}}
+    tod.schedule()
+    now[0] += 60
+    answers["/schedule"] = {"data": {"segments": [{"start_time": "2026-01-05T19:00:00Z", "title": "New"}]}}
+    assert tod.schedule()["segments"] == []
+    assert tod.schedule(fresh=True)["segments"][0]["title"] == "New"
+    now[0] += 5
+    tod.schedule(fresh=True)
+    assert len(asked) == 2
+    assert tod.schedule()["segments"][0]["title"] == "New"

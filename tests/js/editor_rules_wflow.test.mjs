@@ -266,12 +266,13 @@ test("W16/W17: checks that can't work say why, mark the step and the card; a bla
 test("W11: the test event passes the rule's own checks where it can, so What happens reaches the actions", async () => {
     const s = await boot();
     const sample = (feed) => s.E.feedSamplePayload(s.E.normalizeFeed(feed), null);
-    const raid = sample({ source: { kind: "event", events: ["next_alert"] }, filters: { alert_types: ["raid"], tier: "3",
-        rules: [{ field: "raider_count", op: "eq", value: "10" }, { field: "message", op: "contains", value: "hype" }], users_allow: "Ann, bob" } });
+    const raid = sample({ source: { kind: "event", events: ["next_alert"] }, filters: { alert_types: ["raid"],
+        rules: [{ field: "raider_count", op: "eq", value: "10" }], users_allow: "Ann, bob" } });
     assert.equal(raid.alert_type, "raid");
-    assert.equal(raid.tier, "3000");
     assert.equal(raid.raider_count, 10, "kept a number");
-    assert.equal(raid.message, "hype");
+    const sub = sample({ source: { kind: "event", events: ["next_alert"] }, filters: { alert_types: ["sub"], tier: "3",
+        rules: [{ field: "message", op: "contains", value: "hype" }] } });
+    assert.deepEqual([sub.alert_type, sub.tier, sub.message], ["sub", 3, "hype"], "the tier as real alerts send it");
     assert.equal(raid.username, "Ann");
     const nested = sample({ source: { kind: "event", events: ["steam_data_update"] }, filters: { rules: [{ field: "last_unlock.name", op: "eq", value: "Win" }] } });
     assert.equal(nested["last_unlock.name"], "Win", "the sample's own flat key");
@@ -281,9 +282,14 @@ test("W11: the test event passes the rule's own checks where it can, so What hap
     const ops = sample({ source: { kind: "event", events: ["next_alert"] }, filters: { rules: [
         { field: "amount", op: "gt", value: "100" }, { field: "gift_qty", op: "between", value: "4, 9" },
         { field: "username", op: "ne", value: "StreamFan42" }, { field: "currency", op: "in_list", value: "EUR, GBP" },
-        { field: "message", op: "empty" }, { field: "alert_name", op: "regex", value: "^Hydrate$" }] } });
-    assert.deepEqual([ops.amount, ops.gift_qty, ops.username !== "StreamFan42", ops.currency, ops.message, ops.alert_name],
-        [101, 4, true, "EUR", "", "Hydrate"]);
+        { field: "message", op: "empty" }] } });
+    assert.deepEqual([ops.alert_type, ops.amount, ops.username !== "StreamFan42", ops.currency, ops.message],
+        ["donation", 101, true, "EUR", ""]);
+    assert.equal("gift_qty" in ops, false, "no real alert has a tip and gifted subs, so the test doesn't claim one");
+    for (const value of ["4, 9", "9, 4"]) {
+        assert.equal(sample({ source: { kind: "event", events: ["next_alert"] }, filters: { rules: [{ field: "gift_qty", op: "between", value }] } }).gift_qty, 4);
+    }
+    assert.equal(sample({ source: { kind: "event", events: ["next_alert"] }, filters: { rules: [{ field: "alert_name", op: "regex", value: "^Hydrate$" }] } }).alert_name, "Hydrate");
     const blocked = sample({ source: { kind: "event", events: ["next_alert"] }, filters: { users_block: "streamfan42" } });
     assert.notEqual(blocked.username.toLowerCase(), "streamfan42");
     // "Any check": one passing check is enough
@@ -306,9 +312,9 @@ test("W11: the test event passes the rule's own checks where it can, so What hap
     assert.ok(fdTrace(s).some((l) => l === "ok:Raider count is 10"), fdTrace(s).join("\n"));
     assert.ok(fdTrace(s).some((l) => l.startsWith("act:")));
     // a new check updates a sample nobody edited; an edited sample is kept
-    s.E.feedDialog.work.filters.rules.push({ field: "amount", op: "gte", value: "50" });
+    s.E.feedDialog.work.filters.rules.push({ field: "quantity", op: "gte", value: "50" });
     s.E.renderFeedDialog();
-    assert.equal(JSON.parse(fd(s, "sample").value).amount, 50);
+    assert.equal(JSON.parse(fd(s, "sample").value).quantity, 50);
     s.E.feedDialog.sampleText = JSON.stringify({ alert_type: "raid", raider_count: 10, amount: 77 });
     s.E.feedDialog.work.filters.rules.push({ field: "amount", op: "lte", value: "90" });
     s.E.renderFeedDialog();

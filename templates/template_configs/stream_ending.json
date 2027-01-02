@@ -40,18 +40,42 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
             "label": "Background"
+        },
+        {
+            "type": "select",
+            "id": "background_gradient_kind",
+            "label": "background gradient kind",
+            "value": "linear",
+            "description": "Gradient kind of 'background'.",
+            "options": [
+                "linear",
+                "radial"
+            ],
+            "option_labels": {
+                "linear": "Linear",
+                "radial": "Radial"
+            }
+        },
+        {
+            "type": "number",
+            "id": "background_angle",
+            "label": "background angle",
+            "value": 200,
+            "description": "Angle of the linear gradient 'background' (degrees).",
+            "min": 0,
+            "max": 360
         },
         {
             "type": "number",
@@ -107,25 +131,46 @@
             "description": "Color for 'title'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "title_font_family",
             "label": "title font family",
             "value": "Arial",
-            "description": "Font Family for 'title'."
+            "description": "Font Family for 'title'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "title_font_weight",
             "label": "title font weight",
             "value": "bold",
-            "description": "Font Weight for 'title'."
+            "description": "Font Weight for 'title'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "title_text_align",
             "label": "title text align",
             "value": "center",
-            "description": "Text Align for 'title'."
+            "description": "Text Align for 'title'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -151,25 +196,46 @@
             "description": "Color for 'subtitle'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "subtitle_font_family",
             "label": "subtitle font family",
             "value": "Arial",
-            "description": "Font Family for 'subtitle'."
+            "description": "Font Family for 'subtitle'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "subtitle_font_weight",
             "label": "subtitle font weight",
             "value": "normal",
-            "description": "Font Weight for 'subtitle'."
+            "description": "Font Weight for 'subtitle'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "subtitle_text_align",
             "label": "subtitle text align",
             "value": "center",
-            "description": "Text Align for 'subtitle'."
+            "description": "Text Align for 'subtitle'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -192,11 +258,14 @@
             "description": "Color for 'credits'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "credits_font_family",
             "label": "credits font family",
             "value": "Arial",
-            "description": "Font Family for 'credits'."
+            "description": "Font Family for 'credits'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
             "type": "number",
@@ -210,72 +279,79 @@
         {
             "type": "select",
             "id": "credits_period",
-            "label": "credits period",
+            "label": "credits: Period",
             "value": "session",
-            "description": "Period for 'credits'.",
+            "description": "Period (credits).",
             "options": [
                 "session",
                 "today",
                 "week",
                 "month",
                 "all"
-            ]
+            ],
+            "option_labels": {
+                "session": "This session",
+                "today": "Today",
+                "week": "This week",
+                "month": "This month",
+                "all": "All time"
+            }
         },
         {
             "type": "text",
             "id": "credits_credits_title",
-            "label": "credits credits title",
+            "label": "credits: Title",
             "value": "",
-            "description": "Credits Title for 'credits'."
+            "description": "Title (credits)."
         },
         {
             "type": "text",
             "id": "credits_end_text",
-            "label": "credits end text",
+            "label": "credits: Last line",
             "value": "See you next stream!",
-            "description": "End Text for 'credits'."
+            "description": "Last line (credits)."
         },
         {
             "type": "number",
             "id": "credits_scroll_speed",
-            "label": "credits scroll speed",
+            "label": "credits: Speed (px per second)",
             "value": 60.0,
-            "description": "Scroll Speed for 'credits'."
+            "description": "Speed (px per second) (credits)."
         },
         {
             "type": "checkbox",
             "id": "credits_loop",
-            "label": "credits loop",
+            "label": "credits: Loop",
             "value": true,
-            "description": "Loop for 'credits'."
+            "description": "Loop (credits)."
         },
         {
             "type": "checkbox",
             "id": "credits_show_amounts",
-            "label": "credits show amounts",
+            "label": "credits: Show amounts",
             "value": true,
-            "description": "Show Amounts for 'credits'."
+            "description": "Show amounts (credits)."
         },
         {
             "type": "checkbox",
             "id": "credits_auto_start",
-            "label": "credits auto start",
+            "label": "credits: Roll when the overlay loads",
             "value": true,
-            "description": "Auto Start for 'credits'."
+            "description": "Roll when the overlay loads (credits)."
         },
         {
             "type": "color",
             "id": "credits_heading_color",
-            "label": "credits heading color",
+            "label": "credits: Heading color",
             "value": "#c4b5fd",
-            "description": "Heading Color for 'credits'."
+            "description": "Heading color (credits)."
         },
         {
             "type": "number",
             "id": "credits_heading_size",
-            "label": "credits heading size",
+            "label": "credits: Heading size (px)",
             "value": 34.0,
-            "description": "Heading Size for 'credits'."
+            "description": "Heading size (px) (credits)."
         }
     ],
     "streamdeck_options": {

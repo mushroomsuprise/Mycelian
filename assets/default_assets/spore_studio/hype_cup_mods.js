@@ -325,7 +325,7 @@
         },
         blackhole: {
             group: 'Boom', label: 'Black hole', hint: 'Swallows the nearest marbles, then pops', args: [N('Marbles', 8, 1, 40)],
-            run: function (E, b, a) { if (!b.hole) { b.hole = { n: Math.round(a.n), eaten: 0, t: 0 }; b.g = 0; E.live(b); } }
+            run: function (E, b, a) { if (!b.hole) { b.hole = { n: Math.round(a.n), eaten: 0, t: 0 }; b.gHeld = b.g; b.g = 0; E.live(b); } }
         },
         transmute: {
             group: 'Boom', label: 'Nearby marbles take its picture', args: [{ k: 'reach', label: 'Reach', t: 'number', d: 110, min: 20, max: 400 }],
@@ -360,7 +360,7 @@
         },
         sound: {
             group: 'Boom', label: 'Play a sound',
-            args: [{ k: 'file', label: 'File (/assets/sounds/… or a link; empty: a clink)', t: 'text', d: '' }, { k: 'v', label: 'Volume (%)', t: 'number', d: 80, min: 0, max: 100 }],
+            args: [{ k: 'file', label: 'Sound', t: 'sound', d: '' }, { k: 'v', label: 'Volume (%)', t: 'number', d: 80, min: 0, max: 100 }],
             run: function (E, b, a) { if (a.file) { E.I.playFile(a.file, a.v); } else { E.I.clink(a.v, -1); } }
         },
         crack: {
@@ -379,13 +379,13 @@
         },
 
         /* The whole cup */
-        shake: { group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Shake the cup', args: [X('Strength', 1, 0.2, 3)], run: function (E, b, a) { E.cup.shake(a.x); } },
-        quake: { group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Earthquake', args: [SECS(2)], run: function (E, b, a) { E.cup.act('quake', { amount: a.s }); } },
+        shake: { group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Shake the cup', args: [X('Strength', 1, 0.2, 3)], run: function (E, b, a) { E.cup.act('shake', { amount: a.x, now: true }); } },
+        quake: { group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Earthquake', args: [SECS(2)], run: function (E, b, a) { E.cup.act('quake', { amount: a.s, now: true }); } },
         launch: {
             group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Launch every marble', args: [{ k: 'p', label: 'Power (%)', t: 'number', d: 100, min: 10, max: 300 }],
-            run: function (E, b, a) { E.cup.act('launch', { amount: a.p }); }
+            run: function (E, b, a) { E.cup.act('launch', { amount: a.p, now: true }); }
         },
-        float: { group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Low gravity', args: [SECS(5)], run: function (E, b, a) { E.cup.act('float', { amount: a.s }); } },
+        float: { group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Low gravity', args: [SECS(5)], run: function (E, b, a) { E.cup.act('float', { amount: a.s, now: true }); } },
         zerog: {
             group: 'Whole cup', never: NOT_ON_BOUNCE, label: 'Zero gravity', args: [SECS(4)],
             run: function (E, b, a) { E.gravity(0.02, a.s); E.sim.launch(0.15); }
@@ -469,7 +469,24 @@
             try { raw = JSON.parse(String(text || '').trim() || '[]'); } catch (e) { return []; }
         }
         if (!Array.isArray(raw)) { return []; }
-        return raw.filter(function (m) { return m && typeof m === 'object' && !Array.isArray(m); }).slice(0, 50).map(normMod);
+        return raw.filter(function (m) { return m && typeof m === 'object' && !Array.isArray(m); }).slice(0, 50).map(normMod).map(ownName);
+    }
+
+    /* Rewards find a modifier by its name, in any case: a name that is taken gets a number ("Glow 2"). */
+    function nameKey(name) {
+        return String(name || '').replace(/\|/g, '/').split(',').map(function (p) { return p.trim().toLowerCase(); }).join(',');
+    }
+
+    function freeName(name, taken) {
+        var keys = taken.map(nameKey), out = name;
+        for (var n = 2; keys.indexOf(nameKey(out)) >= 0; n++) { out = name.slice(0, 59 - String(n).length).trim() + ' ' + n; }
+        return out;
+    }
+
+    function ownName(mod, i, list) {
+        var names = list.map(function (m) { return m.name; });
+        if (names.slice(0, i).map(nameKey).indexOf(nameKey(mod.name)) >= 0) { mod.name = freeName(mod.name, names); }
+        return mod;
     }
 
     function serialize(list) { return JSON.stringify(parse(list)); }
@@ -574,6 +591,7 @@
         this.train = 0;
         this.trainUntil = 0;
         this.nth = 0;
+        this.resumed = 0;
         this.made = [];
         this.lives = [];
         this.trash = [];
@@ -650,13 +668,28 @@
     };
 
     Engine.prototype.spawned = function (b) {
-        var self = this;
-        if (!b.again) { this.run(b, 'drop'); }
+        /* One that fell before a refresh (since) had its effects for falling in. */
+        if (!b.again && b.since === undefined) { this.run(b, 'drop'); }
+        if (b.since === undefined) { b.since = Date.now(); }
+        this.countDown(b, 0);
+    };
+
+    /* A marble back in the cup after a refresh: its "some seconds later" effects go on counting. Overdue
+       ones come one by one, or the limit per tick would swallow some. */
+    Engine.prototype.resume = function (b) {
+        if (b.fx && b.since) { this.countDown(b, 1500 + 60 * this.resumed++); }
+    };
+
+    /* The effects that run some seconds after the marble fell in, not sooner than wait from now. */
+    Engine.prototype.countDown = function (b, wait) {
+        var self = this, gone = Date.now() - b.since;
+        if (!b.since) { return; }
         (b.fx || []).forEach(function (i) {
             var mod = self.list[i];
-            (mod ? mod.then : []).forEach(function (t) {
-                if (t.at !== 'after') { return; }
-                self.later(t.secs * 1000, function () {
+            (mod ? mod.then : []).forEach(function (t, n) {
+                if (t.at !== 'after' || (b.did || []).indexOf(i + ':' + n) >= 0) { return; }
+                self.later(Math.max(wait, t.secs * 1000 - gone), function () {
+                    b.did = (b.did || []).concat([i + ':' + n]);
                     if (b.gone || self.sim.marbles.indexOf(b) < 0) { return; }
                     self.runOne(b, t);
                     self.cup.wake();
@@ -675,7 +708,7 @@
             b.meteor = 0;
             this.shockwave(b.x, b.y + b.r * 0.6, 1.2, b);
             this.burst(b.x, b.y + b.r, 'smoke', 16);
-            this.cup.shake(0.8);
+            this.cup.act('shake', { amount: 0.8, now: true });
         }
     };
 
@@ -777,10 +810,13 @@
         this.aim(b, x0, y0, x1, y1, best || 0.6);
     };
 
+    /* A marble's own gravity, without what a black hole or a parachute does to it for now. */
+    function ownGravity(b) { return b.hole || b.sucked ? b.gHeld : b.chute ? b.gKeep : b.g; }
+
     Engine.prototype.copy = function (b, more) {
         return Object.assign({
             r: b.grow || b.r, w: b.w, art: b.art, tier: b.tier, tag: b.tag, id: b.id, at: b.at || Date.now(), fx: b.fx, who: b.who,
-            look: b.look ? Object.assign({}, b.look, { mystery: 0 }) : undefined, eMul: b.eMul, g: b.gKeep !== undefined ? b.gKeep : b.g
+            look: b.look ? Object.assign({}, b.look, { mystery: 0 }) : undefined, eMul: b.eMul, g: ownGravity(b)
         }, more || {});
     };
 
@@ -1084,6 +1120,7 @@
             if (b.chute && !b.hit) { b.vx = b.vx * 0.9 + Math.sin(T * 0.06 + b.born) * 9; busy = on = true; }
             if (b.meteor) { busy = on = true; }
             if (b.hole) { self.swallow(b); busy = on = true; }
+            if (b.sucked && b.sucked.gone) { self.letGo(b); busy = on = true; }
             if (b.inflate) {
                 var f = b.inflate;
                 f.k++;
@@ -1125,6 +1162,14 @@
         this.sim.lidFor(10);
     };
 
+    /* Out of a black hole again, also when the hole itself was taken away (a full cup that empties,
+       a smash): a marble still held would hang in the air and hold up every drop after it. */
+    Engine.prototype.letGo = function (b) {
+        b.sucked = null;
+        b.ghost = 1;
+        b.g = b.gHeld;
+    };
+
     /* A black hole pulls its nearest marbles in, shrinking them away, then pops. */
     Engine.prototype.swallow = function (b) {
         var h = b.hole, self = this;
@@ -1135,7 +1180,7 @@
             h.prey = this.sim.marbles.filter(function (m) { return m !== b && !m.hole && !m.sucked; }).sort(function (p, q) {
                 return Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y);
             }).slice(0, h.n);
-            h.prey.forEach(function (m) { m.sucked = b; m.ghost = 9999; m.g = 0; self.live(m); });
+            h.prey.forEach(function (m) { m.sucked = b; m.ghost = 9999; m.gHeld = m.g; m.g = 0; self.live(m); });
         }
         h.prey.forEach(function (m) {
             if (m.gone) { return; }
@@ -1154,7 +1199,7 @@
             }
         });
         if (h.eaten >= h.prey.length || h.t > 300) {
-            h.prey.forEach(function (m) { if (!m.gone) { m.sucked = null; m.ghost = 1; m.g = undefined; } });
+            h.prey.forEach(function (m) { if (!m.gone) { self.letGo(m); } });
             b.hole = null;
             this.burst(b.x, b.y, 'sparks', 40, '#c084fc');
             this.ring(b.x, b.y, '#a855f7', 140);
@@ -1302,14 +1347,18 @@
 
     /* ----- Saving: what a marble keeps after a refresh ----- */
 
-    Engine.prototype.keep = function (b) {
+    Engine.prototype.keep = function (b, placed) {
         if (!b.fx && !b.look && b.eMul === undefined && b.g === undefined) { return null; }
         var l = b.look ? { glow: b.look.glow, trail: b.look.trail, tc: b.look.tc, hue: b.look.hue, rainbow: b.look.rainbow } : undefined;
-        return { f: b.fx, l: l, e: b.rubber ? b.eKeep : b.eMul, g: b.chute ? b.gKeep : b.g, u: b.who ? b.who.user : undefined };
+        return { f: b.fx, l: l, e: b.rubber ? b.eKeep : b.eMul, g: ownGravity(b), u: b.who ? b.who.user : undefined,
+            t: placed ? b.since || 0 : b.since, d: b.did };
     };
 
-    Engine.prototype.unkeep = function (b, o) {
+    Engine.prototype.unkeep = function (b, o, placed) {
         var list = this.list;
+        /* When it fell in. A cup saved before this was kept only knows when it was dropped (at). */
+        if (typeof o.t === 'number') { b.since = o.t; } else if (placed) { b.since = b.at; }
+        if (Array.isArray(o.d)) { b.did = o.d.map(String); }
         if (Array.isArray(o.f)) {
             b.fx = o.f.filter(function (i) { return typeof i === 'number' && !!list[i]; });
             if (!b.fx.length) { b.fx = undefined; }
@@ -1324,6 +1373,6 @@
 
     root.SporeHypeCupMods = {
         CONDITIONS: CONDITIONS, MOMENTS: MOMENTS, EFFECTS: EFFECTS, EFFECT_GROUPS: EFFECT_GROUPS, RECIPES: RECIPES, KIND_NAMES: KIND_NAMES,
-        parse: parse, serialize: serialize, blank: blank, matches: matches, sampleEvent: sampleEvent, attach: attach, Engine: Engine
+        parse: parse, serialize: serialize, freeName: freeName, blank: blank, matches: matches, sampleEvent: sampleEvent, attach: attach, Engine: Engine
     };
 }(typeof window !== 'undefined' ? window : this));

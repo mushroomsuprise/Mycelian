@@ -52,14 +52,58 @@ def is_font_filename(value: str) -> bool:
     return ext.lower() in FONT_EXTS
 
 
+DEFAULT_FONTS_URL = "/assets/default_assets/fonts/"
+
+
+def own_font_url(value: Any) -> Optional[str]:
+    """``value`` when it is the address of a font in an overlay's own media folder."""
+    v = str(value or "").strip()
+    if not v.startswith("/assets/") or v.startswith("/assets/default_assets/"):
+        return None
+    return v if is_font_filename(v) and "/../" not in v else None
+
+
+def template_font_url(template_name: str, value: Any) -> Optional[str]:
+    """The address of ``value`` (a file name) when that font is in ``assets/<template_name>/``."""
+    from .assets_watcher import asset_url
+
+    v = str(value or "").strip()
+    if not is_font_filename(v) or os.path.basename(v) != v or "\\" in v:
+        return None
+    folder = os.path.basename(str(template_name or "").strip())
+    if not folder or folder != str(template_name).strip() or folder in (".", "..", "default_assets"):
+        return None
+    if not os.path.isfile(os.path.join(get_assets_path(), folder, v)):
+        return None
+    return asset_url(folder, v)
+
+
+def list_template_fonts(template_name: str) -> List[Dict[str, str]]:
+    """Fonts in an overlay's own media folder: ``url`` (what the setting stores) and ``name``."""
+    from .assets_watcher import asset_url
+
+    folder = os.path.basename(str(template_name or "").strip())
+    if not folder or folder != str(template_name).strip() or folder in (".", "..", "default_assets"):
+        return []
+    root = os.path.join(get_assets_path(), folder)
+    found: List[str] = []
+    for where, _dirs, files in os.walk(root):
+        for name in files:
+            if not name.startswith(".") and os.path.splitext(name)[1].lower() in FONT_EXTS:
+                found.append(os.path.relpath(os.path.join(where, name), root).replace(os.sep, "/"))
+    found.sort(key=str.lower)
+    return [{"url": asset_url(folder, rel), "name": os.path.splitext(rel.rsplit("/", 1)[-1])[0]} for rel in found]
+
+
 def resolve_font_filename(value: str) -> Optional[str]:
     """
     Match a picker label, family name, or filename to a file in default assets.
 
     Examples: ``Renogare`` → ``Renogare.ttf``, ``Renogare.ttf`` → ``Renogare.ttf``.
+    A font from an overlay's own media folder is never one of these, whatever its name.
     """
     v = (value or "").strip()
-    if not v:
+    if not v or own_font_url(v):
         return None
     base = os.path.basename(v)
     files = list_default_font_files()

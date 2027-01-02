@@ -456,7 +456,7 @@ REGISTRY_ROUTES = [
     ("/api/spore-studio/control-actions", "modules.spore_studio.control_action_registry",
      "get_control_action_registry", {"a": 1}, {"a": 1}),
     ("/api/spore-studio/templates", "modules.spore_studio.save_pipeline", "list_spore_templates",
-     (["s1"], ["l1"]), {"spore_templates": ["s1"], "legacy_templates": ["l1"]}),
+     (["s1"], ["l1"]), {"spore_templates": ["s1"], "legacy_templates": ["l1"], "edited": {}}),
     ("/api/spore-studio/container-templates", "modules.spore_studio.containers",
      "list_member_templates", {"m": []}, {"m": []}),
     ("/api/spore-studio/containers", "modules.spore_studio.containers", "list_containers",
@@ -465,6 +465,8 @@ REGISTRY_ROUTES = [
      {"fonts": []}, {"fonts": []}),
     ("/api/spore-studio/style-rules", "modules.spore_studio.template_codegen", "editor_style_rules",
      {"pixel_keys": []}, {"pixel_keys": []}),
+    ("/api/spore-studio/event-samples", "modules.spore_studio.preview_mocks", "event_samples",
+     {"samples": {}}, {"samples": {}}),
 ]
 
 
@@ -512,13 +514,13 @@ def test_container_create(client, containers, monkeypatch):
 
 
 def test_container_preview_drafts(engine, client, containers, monkeypatch):
-    monkeypatch.setattr(containers, "render_shell", lambda m: "<html>%s</html>" % m.get("route"))
+    monkeypatch.setattr(containers, "render_shell", lambda m, pretend=False: f"<html>{m.get('route')} {pretend}</html>")
     assert client.post("/api/spore-studio/containers/preview", json={}).status_code == 400
     res = client.post("/api/spore-studio/containers/preview", json={"container": {"route": "r1"}})
     url = _json(res)["url"]
     assert url.startswith("/_spore_container_preview/")
     page = client.get(url)
-    assert page.status_code == 200 and page.get_data(as_text=True) == "<html>r1</html>"
+    assert page.status_code == 200 and page.get_data(as_text=True) == "<html>r1 True</html>"
     assert client.get("/_spore_container_preview/expired").status_code == 404
     # Draft store stays bounded (oldest evicted past 20)
     engine._container_drafts.clear()
@@ -559,14 +561,60 @@ def test_container_preview_open_in_browser(engine, client, monkeypatch):
     assert res.status_code == 403, "only this computer may open a browser window"
 
 
-def test_container_save(client, containers, monkeypatch):
+def test_scene_rename_reaches_connectors(engine, monkeypatch):
+    import threading
+
+    from modules import connector_manager, notification_engine
+
+    manager = mock.Mock()
+    notices = []
+    monkeypatch.setattr(connector_manager, "get_manager", lambda: manager)
+    monkeypatch.setattr(notification_engine, "notify", lambda *a, **k: notices.append(k))
+
+    def rename(old, new):
+        engine._scene_renamed(old, new)
+        for thread in threading.enumerate():
+            if thread.name == "scene-rename":
+                thread.join(5)
+
+    for old in (None, "", "b"):
+        rename(old, "b")
+    manager.rename_scene.assert_not_called()
+    rename("a", "b")
+    manager.rename_scene.assert_called_once_with("a", "b")
+    assert notices == []
+    manager.rename_scene.return_value = False
+    rename("a", "b")
+    assert notices[0]["title"] == "Scene is now /b, but not everywhere"
+
+
+def test_scene_page_gets_its_boxes_when_it_connects(engine, containers, monkeypatch):
+    sent = []
+    monkeypatch.setattr(engine, "safe_emit", lambda event, data, to=None: sent.append((event, data, to)))
+    model = {"route": "s", "slots": [{"id": "a", "visible": False}]}
+    monkeypatch.setattr(containers, "load_container", lambda r: model if r == "s" else None)
+    engine._send_scene_boxes("sid", "s")
+    assert sent == [("spore_scene_boxes", {"scene": "s", "boxes": {"a": False}}, "sid")]
+    engine._send_scene_boxes("sid", "not_a_scene")
+    assert len(sent) == 1
+
+
+def test_container_save(client, engine, containers, monkeypatch):
+    renamed = []
+    monkeypatch.setattr(engine, "_scene_renamed", lambda old, new: renamed.append((old, new)) if old else None)
     save = mock.Mock(return_value={"route": "s"})
     monkeypatch.setattr(containers, "save_container", save)
     assert client.post("/api/spore-studio/containers/save", json={"container": 1}).status_code == 400
     res = client.post("/api/spore-studio/containers/save",
-                      json={"container": {"a": 1}, "previous_route": "old"})
+                      json={"container": {"a": 1}, "previous_route": "old", "base": {"b": 1}})
     assert _json(res) == {"ok": True, "container": {"route": "s"}}
-    save.assert_called_once_with({"a": 1}, previous_route="old")
+    save.assert_called_once_with({"a": 1}, previous_route="old", base={"b": 1})
+    assert renamed == [("old", "s")]
+    client.post("/api/spore-studio/containers/save", json={"container": {}, "base": {"b": 1}, "force": True})
+    assert save.call_args.kwargs["base"] is None, "the user chose to replace it"
+    save.side_effect = containers.ContainerChanged("changed elsewhere")
+    res = client.post("/api/spore-studio/containers/save", json={"container": {}, "base": {"b": 1}})
+    assert res.status_code == 409 and _json(res) == {"error": "changed elsewhere", "changed": True}
     save.side_effect = containers.ContainerError("taken")
     assert client.post("/api/spore-studio/containers/save", json={"container": {}}).status_code == 400
     save.side_effect = RuntimeError
@@ -574,9 +622,11 @@ def test_container_save(client, containers, monkeypatch):
 
 
 def test_container_delete(client, containers, monkeypatch):
-    delete = mock.Mock()
-    monkeypatch.setattr(containers, "delete_container", delete)
-    assert _json(client.post("/api/spore-studio/containers/delete", json={"route": "r"})) == {"ok": True}
+    from modules.spore_studio import template_bin
+
+    delete = mock.Mock(return_value="17")
+    monkeypatch.setattr(template_bin, "delete_scene", delete)
+    assert _json(client.post("/api/spore-studio/containers/delete", json={"route": "r"})) == {"ok": True, "bin": "17"}
     delete.assert_called_once_with("r")
     delete.side_effect = containers.ContainerError("missing")
     assert client.post("/api/spore-studio/containers/delete", json={}).status_code == 400
@@ -624,7 +674,7 @@ def test_model_route_adds_preview_mocks_for_spore_models(client, monkeypatch):
 
     monkeypatch.setattr(pmocks, "derive_preview_mocks", lambda m: ["mock"])
     monkeypatch.setattr(tpb, "parse_existing", lambda n: {"template_name": n})
-    assert _json(client.get("/api/spore-studio/model/t")) == {"template_name": "t", "preview_mocks": ["mock"]}
+    assert _json(client.get("/api/spore-studio/model/t")) == {"template_name": "t", "preview_mocks": ["mock"], "loaded_revision": ""}
     monkeypatch.setattr(tpb, "parse_existing", lambda n: {"legacy": True})
     assert _json(client.get("/api/spore-studio/model/t")) == {"legacy": True}
     monkeypatch.setattr(tpb, "parse_existing", mock.Mock(side_effect=RuntimeError))
@@ -694,14 +744,23 @@ def sp(monkeypatch):
 
 
 def test_spore_save(client, sp, monkeypatch):
-    save = mock.Mock(return_value={"template_name": "t"})
+    from modules.spore_studio import template_versions as tv
+
+    save = mock.Mock(side_effect=lambda *a, **k: {"template_name": "t", sp.RELOAD_EDITOR: True})
     monkeypatch.setattr(sp, "save_template", save)
+    monkeypatch.setattr(tv, "revision", lambda name: f"rev of {name}")
     assert client.post("/api/spore-studio/save", json={"model": []}).status_code == 400
-    res = client.post("/api/spore-studio/save", json={"model": {"template_name": "t"}})
-    assert _json(res) == {"ok": True, "model": {"template_name": "t"}}
+    res = client.post("/api/spore-studio/save", json={"model": {"template_name": "t"}, "loaded_revision": "r1"})
+    assert _json(res) == {"ok": True, "model": {"template_name": "t"}, "reload": True, "loaded_revision": "rev of t"}
+    save.assert_called_once_with({"template_name": "t"}, "r1", overwrite=False)
+    client.post("/api/spore-studio/save", json={"model": {"template_name": "t"}, "loaded_revision": "r1", "overwrite": True})
+    assert save.call_args.kwargs == {"overwrite": True}
+    save.side_effect = tv.ChangedElsewhere("renamed", "new")
+    res = client.post("/api/spore-studio/save", json={"model": {}})
+    assert res.status_code == 409 and (_json(res)["conflict"], _json(res)["new_name"]) == ("renamed", "new")
     save.side_effect = sp.SporeStudioError("invalid")
     res = client.post("/api/spore-studio/save", json={"model": {}})
-    assert res.status_code == 400 and _json(res) == {"error": "invalid"}
+    assert res.status_code == 400 and _json(res) == {"error": "invalid", "details": ""}
     save.side_effect = RuntimeError("io")
     assert client.post("/api/spore-studio/save", json={"model": {}}).status_code == 500
 
@@ -907,7 +966,7 @@ def test_preview_emit(engine, client):
     assert client.post(url, json={"token": "t"}).status_code == 400
     res = client.post(url, json={"token": "t", "event": "follow", "payload": {"u": 1}, "alert_type": "f"})
     assert _json(res) == {"ok": True, "event": "follow_alert"}
-    emit.assert_called_with("t", "follow", {"u": 1}, alert_type="f")
+    emit.assert_called_with("t", "follow", {"u": 1}, alert_type="f", alert=None)
     client.post(url, json={"token": "t", "event": "e", "data": {"d": 1}, "payload": {"p": 1}})
     assert emit.call_args[0][2] == {"d": 1}
     emit.return_value = (True, None, None)
@@ -948,9 +1007,11 @@ def test_spore_create(client, sp, monkeypatch):
 
 
 def test_spore_delete(client, sp, monkeypatch):
-    delete = mock.Mock()
-    monkeypatch.setattr(sp, "delete_template", delete)
-    assert _json(client.post("/api/spore-studio/delete", json={"name": "n"})) == {"ok": True}
+    from modules.spore_studio import template_bin
+
+    delete = mock.Mock(return_value="17")
+    monkeypatch.setattr(template_bin, "delete_template", delete)
+    assert _json(client.post("/api/spore-studio/delete", json={"name": "n"})) == {"ok": True, "bin": "17"}
     delete.assert_called_once_with("n")
     delete.side_effect = sp.SporeStudioError("protected")
     assert client.post("/api/spore-studio/delete", json={}).status_code == 400
@@ -970,7 +1031,7 @@ def test_spore_export(client, monkeypatch, tmp_path):
 
     monkeypatch.setattr(te, "export_and_notify", fake)
     assert _json(client.post("/api/spore-studio/export", json={"name": " neon "})) == {
-        "ok": True, "path": str(written), "file": "neon.mycelian", "folder": str(tmp_path)}
+        "ok": True, "path": str(written), "file": "neon.mycelian", "folder": str(tmp_path), "note": ""}
     assert calls == [("neon", None, "spore_studio")]
     res = client.post("/api/spore-studio/export", json={"name": "legacy"})
     assert res.status_code == 400 and _json(res) == {"error": "Not a Spore template."}
@@ -1057,6 +1118,38 @@ def test_streamdeck_template_action(engine, client):
     dispatch.side_effect = RuntimeError("x")
     assert client.post(url, json={"templateName": "t", "actionName": "a"}).status_code == 500
     assert client.post(url, data="x", content_type="text/plain").status_code == 400
+
+
+def test_a_removed_stream_deck_key_is_an_error(engine, client):
+    _touch(engine, "t")
+    config = {"streamdeck_options": {"actions": {"go": {"name": "Go", "event": "t_go"}}},
+              "dynamic_controls": {"elements": [{"type": "button", "id": "b", "action": "reset"}]}}
+    engine._load_streamdeck_template_config = lambda name: config
+    sent = []
+    engine.safe_emit = lambda event, *a, **k: sent.append(event)
+    for url in ("/api/streamdeck/template_action", "/api/streamdeck/deeplink/template_action"):
+        sent.clear()
+        res = client.post(url, json={"templateName": "t", "actionName": "old_key"})
+        assert res.status_code == 404 and "old_key" in _json(res)["message"] and not sent
+        for name in ("go", "Go", "reset"):
+            assert client.post(url, json={"templateName": "t", "actionName": name}).status_code == 200
+        assert "t_go" in sent
+    config.clear()  # a hand-made overlay that doesn't list its keys gets every press
+    assert client.post(url, json={"templateName": "t", "actionName": "old_key"}).status_code == 200
+
+
+def test_follow_rename_route(client, monkeypatch):
+    from modules.spore_studio import template_versions as tv
+
+    url = "/api/spore-studio/follow-rename"
+    assert client.post(url, json={"model": {}, "old": "a"}).status_code == 400
+    monkeypatch.setattr(tv, "follow", lambda model, old, new, loaded: ({**model, "template_name": new}, loaded + "!"))
+    body = _json(client.post(url, json={"model": {"template_name": "a", "elements": [], "preview_mocks": [1]},
+                                        "old": "a", "new": "b", "loaded_revision": "r"}))
+    assert body["changed"] is True and body["loaded_revision"] == "r!" and body["model"]["template_name"] == "b"
+    assert body["model"]["preview_mocks"] != [1]
+    monkeypatch.setattr(tv, "follow", mock.Mock(side_effect=RuntimeError("x")))
+    assert client.post(url, json={"model": {}, "old": "a", "new": "b"}).status_code == 500
 
 
 ACTION_CONFIGS = {

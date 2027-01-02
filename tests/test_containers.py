@@ -403,7 +403,7 @@ class ShellTests(unittest.TestCase):
         )
         html = inject_embed_audio("<head><title>x</title></head>", volume=40, muted=False)
         self.assertIn("mycelian-embed-audio", html)
-        self.assertIn("volume=0.4000", html)
+        self.assertIn("__mycelianEmbedLevel=0.4000;", html)
         again = inject_embed_audio(html, volume=0, muted=True)
         self.assertEqual(again, html)
 

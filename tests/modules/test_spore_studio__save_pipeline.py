@@ -20,8 +20,8 @@ if str(ROOT) not in sys.path:
 import pytest
 
 import modules
-from modules import notification_engine, path_utils, template_config_parser
-from modules.spore_studio import containers, save_pipeline as sp
+from modules import database_manager, notification_engine, path_utils, template_config_parser
+from modules.spore_studio import containers, earlier_versions, save_pipeline as sp
 from modules.spore_studio import template_outputs, template_parser_back, template_reverse_parser
 
 
@@ -419,11 +419,80 @@ def test_save_template_switching_alert_system_rebuilds_the_saved_overlay(sb):
     assert tc.extract_user_js(html) == user
 
 
-def test_save_template_sidecar_failure_raises_after_writing(sb, monkeypatch):
-    monkeypatch.setattr(template_parser_back, "save_sidecar", lambda n, m: False)
-    with pytest.raises(sp.SporeStudioError, match="couldn't write its own copy"):
-        sp.save_template(_model())
-    assert sb.html("demo").exists() and sb.config("demo").exists()
+@pytest.mark.parametrize("fails_at", ["open", 1, 2, 3])
+def test_a_save_that_fails_half_way_changes_nothing(sb, monkeypatch, fails_at):
+    sp.save_template(_model())
+    files = lambda: {p: p.read_bytes() for p in sb.templates.rglob("*") if p.is_file()}  # noqa: E731
+    before = files()
+    real, calls = os.replace, []
+
+    def replace(src, dst):
+        calls.append(dst)
+        if len(calls) == fails_at:
+            raise PermissionError("in use")
+        real(src, dst)
+
+    monkeypatch.setattr(earlier_versions, "keep", lambda name: True)  # only the template's own files count here
+    monkeypatch.setattr(sp.os, "replace", replace)
+    if fails_at == "open":
+        sb.sidecar("demo").with_name("demo.spore.json.tmp").mkdir()  # the last file can't be written
+    with pytest.raises(sp.SporeStudioError, match="the overlay stays as it was") as err:
+        sp.save_template(_model(advanced_js="// new"))
+    assert isinstance(err.value.__cause__, OSError) and files() == before
+
+
+def test_blocks_that_would_share_a_setting_are_refused(sb):
+    def blocks(name):
+        return [{"id": "subs", "type": "stat_card", "position": {"x": 0, "y": 0}, "size": {"w": 200, "h": 80},
+                 "props": {"label": "Subs", "label_color": "#00ff00"}},
+                {"id": name, "type": "text", "position": {"x": 0, "y": 90}, "size": {"w": 200, "h": 40},
+                 "props": {"text": "Hi", "color": "#ff0000"}}]
+
+    sp.save_template(_model(elements=blocks("title")))
+    opened = template_parser_back.parse_existing("demo")
+    opened["elements"] = blocks("subs_label")
+    before = sb.sidecar("demo").read_bytes()
+    with pytest.raises(sp.SporeStudioError, match="'subs' and 'subs_label' would share the setting 'subs_label_color'"):
+        sp.save_template(opened)
+    assert sb.sidecar("demo").read_bytes() == before
+    # A template that is like that already keeps working (and a pack with one installs).
+    sp.save_template(_model("old", elements=blocks("subs_label")))
+    sp.save_template(template_parser_back.parse_existing("old"))
+
+
+def _legacy_wheel(sb):
+    sb.html("spin").write_text("<html>hand made</html>")
+    sb.write_config("spin", {"elements": [{"id": "Size", "value": 500}, {"id": "Radius", "value": 10}]})
+    model = {"template_name": "spin", "legacy": True, "design": {"width": 800, "height": 600}, "elements": [
+        {"id": "ring", "size": {"w": 500, "h": 500}, "props": {"border_radius": 10, "corner": 10},
+         "legacy_bindings": {"size.h": "Size", "size.w": "Size", "props.border_radius": "Radius", "props.corner": "Radius"}}],
+        template_parser_back.EDITOR_SESSION: "s1"}
+    template_parser_back.remember_editor_values("s1", sp.legacy_edited_values(model))
+    return model
+
+
+@pytest.mark.parametrize("path, field", [("size.h", "Size"), ("size.w", "Size"), ("props.border_radius", "Radius"), ("props.corner", "Radius")])
+def test_legacy_edit_is_saved_when_two_properties_write_one_setting(sb, path, field):
+    model = _legacy_wheel(sb)
+    group, key = path.split(".")
+    model["elements"][0][group][key] = 33
+    out = sp.save_template(model)
+    values = {e["id"]: e["value"] for e in json.loads(sb.config("spin").read_text())["elements"]}
+    assert values == {**{"Size": 500, "Radius": 10}, field: 33}
+    assert out[sp.RELOAD_EDITOR] is True, "the other property still shows the old value"
+    # Saved again with nothing changed: it stays.
+    out.pop(sp.RELOAD_EDITOR)
+    again = sp.save_template({**out, template_parser_back.EDITOR_SESSION: "s1"})
+    assert json.loads(sb.config("spin").read_text())["elements"][0 if field == "Size" else 1]["value"] == 33
+    assert sp.RELOAD_EDITOR not in again
+
+
+@pytest.mark.parametrize("name, msg", [("con", "Windows"), ("AUX", "Windows"), ("com1", "Windows"), ("x" * 81, "too long")])
+def test_names_that_dont_work_everywhere_are_refused_for_new_templates(sb, name, msg):
+    with pytest.raises(sp.SporeStudioError, match=msg):
+        sp.create_template(name)
+    assert not sb.html(name).exists()
+    sp.save_template(_model(name))  # one that exists already can still be saved
 
 
 def test_save_template_invalidate_cache_failure_ignored(sb, monkeypatch):
@@ -615,10 +684,27 @@ def test_delete_template_removes_everything(sb):
     (sb.assets / "gone" / "a.png").write_bytes(b"1")
     calls = []
     sb.engine.web_engine_instance = SimpleNamespace(register_routes=lambda: calls.append(1))
+    told = []
+    sb.engine.web_engine_instance.safe_emit = lambda *a: told.append(a)
     sp.delete_template("gone")
+    assert told == [("spore_template_deleted", {"name": "gone"})]
     assert not sb.html("gone").exists() and not sb.config("gone").exists()
     assert not sb.sidecar("gone").exists() and not (sb.assets / "gone").exists()
     assert calls == [1]
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_deleting_a_template_forgets_its_counters(sb, monkeypatch, shared):
+    deleted = []
+    monkeypatch.setattr(database_manager, "delete_data", lambda path: deleted.append(path) or True)
+    sp.save_template(_model("gone", elements=[
+        {"id": "sub", "type": "subathon_timer", "position": {"x": 0, "y": 0}, "size": {"w": 9, "h": 9}, "props": {}}]))
+    if shared:
+        sp.save_template(_model("other", elements=[
+            {"id": "c", "type": "counter", "position": {"x": 0, "y": 0}, "size": {"w": 9, "h": 9}, "props": {},
+             "counter": {"counter_id": "c", "persist": True, "database_path": "gone/counters"}}]))
+    sp.delete_template("gone")
+    assert deleted == ([] if shared else ["gone/counters"]) + ["gone/subathon/sub"]
 
 
 def test_delete_template_file_error(sb, monkeypatch):
@@ -653,6 +739,14 @@ def test_list_spore_templates(sb, monkeypatch):
     (sb.templates / "notes.txt").write_text("x")
     sb.write_sidecar("a_spore", {"elements": []})
     assert sp.list_spore_templates() == (["a_spore"], ["b_legacy"])
+
+
+def test_last_edited_uses_the_editor_file_then_the_settings_then_the_page(sb):
+    sb.write_sidecar("new", {"elements": []})
+    os.utime(sp.template_parser_back._spore_sidecar_path("new"), (500, 500))
+    sb.html("old").write_text("x")
+    os.utime(sb.html("old"), (300, 300))
+    assert sp.last_edited(["new", "old", "gone"]) == {"new": 500.0, "old": 300.0}
 
 
 def test_list_spore_templates_missing_dir(sb, monkeypatch):

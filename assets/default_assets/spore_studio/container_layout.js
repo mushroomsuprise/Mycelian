@@ -81,6 +81,25 @@
         return number;
     }
 
+    /* A box that is off takes no room at all, like a template that shows nothing. */
+    function isHidden(slot) {
+        return slot.visible === false;
+    }
+
+    function boxLabel(slot) {
+        return slot.name || slot.template;
+    }
+
+    function warnMinAboveMax(slot, warnings) {
+        warnings.push({
+            code: "min_above_max",
+            link: slot.link.id,
+            slots: [slot.id],
+            message: "In shared space \u201c" + slot.link.id + "\u201d, the minimum of \u201c" + boxLabel(slot) +
+                "\u201d is bigger than its maximum, so it stays at its maximum."
+        });
+    }
+
     function lockedOuter(slot, axis, span, used, warnings) {
         var link = slot.link;
         var size = designated(slot, axis);
@@ -104,17 +123,59 @@
         if (cap !== null) {
             hi = Math.min(hi, cap);
         }
+        if (lo > hi && cap !== null && cap <= size) {
+            warnMinAboveMax(slot, warnings);
+            return hi;
+        }
         if (lo > hi) {
             warnings.push({
                 code: "min_above_designated",
                 link: link.id,
                 slots: [slot.id],
-                message: "In shared space \u201c" + link.id + "\u201d, the minimum of \u201c" + slot.template +
+                message: "In shared space \u201c" + link.id + "\u201d, the minimum of \u201c" + boxLabel(slot) +
                     "\u201d is bigger than the size it was drawn at, so it stays at its drawn size."
             });
             return hi;
         }
         return Math.max(lo, Math.min(hi, outer));
+    }
+
+    function withoutMin(slot) {
+        return Object.assign({}, slot, { link: Object.assign({}, slot.link, { min_px: 0, min_pct: 0 }) });
+    }
+
+    /* Why a shared space is too small: its minimums, boxes drawn over each other, or the gap. */
+    function warnOverflow(linkId, members, axis, span, used, gapTotal, warnings) {
+        var drawn = 0;
+        var needWithoutMins = gapTotal;
+        members.forEach(function (slot) {
+            drawn += designated(slot, axis);
+            if (slot.link.role === "locked") {
+                needWithoutMins += lockedOuter(withoutMin(slot), axis, span, used, []);
+            }
+        });
+        var code;
+        var message;
+        if (needWithoutMins <= span) {
+            code = "min_overflow";
+            message = "The boxes in shared space \u201c" + linkId + "\u201d need more room than the space " +
+                "has (their minimum sizes add up to more), so they spill past it. Lower a minimum or " +
+                "make the space bigger.";
+        } else if (drawn > span) {
+            code = "boxes_overlap";
+            message = "The boxes in shared space \u201c" + linkId + "\u201d are drawn over each other, so there " +
+                "isn't room for all of them and they spill past it. Move them apart or make them smaller.";
+        } else {
+            code = "gap_overflow";
+            message = "The gap between the boxes in shared space \u201c" + linkId + "\u201d is bigger than the " +
+                "room left for it, so they spill past it. Lower the gap or draw the boxes further apart.";
+        }
+        warnings.push({
+            code: code,
+            link: linkId,
+            slots: members.map(function (slot) { return slot.id; }),
+            message: message
+        });
     }
 
     function splitInt(total, weights) {
@@ -331,28 +392,34 @@
             var extent = groupExtent(members, axis);
             var start = extent[0];
             var span = extent[1];
-            warnGroupAlignment(linkId, members, axis, warnings);
+            var shown = members.filter(function (slot) { return !isHidden(slot); });
+            warnGroupAlignment(linkId, shown, axis, warnings);
             var lockedSizes = {};
             var flexible = [];
             members.forEach(function (slot) {
+                if (isHidden(slot)) {
+                    lockedSizes[slot.id] = 0;
+                    return;
+                }
                 if (slot.link.role === "locked" && slot.fit === "scale") {
                     warnings.push({
                         code: "fit_scale_in_group",
                         link: linkId,
                         slots: [slot.id],
-                        message: "\u201c" + slot.template + "\u201d is set to scale from its design size, so it " +
+                        message: "\u201c" + boxLabel(slot) + "\u201d is set to scale from its design size, so it " +
                             "can't fit its content. It keeps the size it was drawn at."
                     });
                 }
                 if (slot.link.role === "locked") {
                     lockedSizes[slot.id] = lockedOuter(slot, axis, span, used, warnings);
                 } else {
-                    flexible.push({
-                        id: slot.id,
-                        weight: designated(slot, axis),
-                        min: effMin(slot.link, span),
-                        max: effMax(slot.link, span)
-                    });
+                    var least = effMin(slot.link, span);
+                    var most = effMax(slot.link, span);
+                    if (most !== null && least > most) {
+                        warnMinAboveMax(slot, warnings);
+                        least = most;
+                    }
+                    flexible.push({ id: slot.id, weight: designated(slot, axis), min: least, max: most });
                 }
             });
             // Closed (0px) boxes take no gap either.
@@ -370,14 +437,7 @@
             var flexSizes = distributed[0];
             var overflow = distributed[1];
             if (overflow || remaining < 0) {
-                warnings.push({
-                    code: "min_overflow",
-                    link: linkId,
-                    slots: members.map(function (slot) { return slot.id; }),
-                    message: "The boxes in shared space \u201c" + linkId + "\u201d need more room than the space " +
-                        "has (their minimum sizes add up to more), so they spill past it. Lower a minimum or " +
-                        "make the space bigger."
-                });
+                warnOverflow(linkId, shown, axis, span, used, gapTotal, warnings);
             }
             var cursor = start;
             var placedAny = false;

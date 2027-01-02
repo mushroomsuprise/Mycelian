@@ -24,6 +24,8 @@ from .hub_safe_lock import HubSafeLock
 logger = logging.getLogger(__name__)
 
 SCHEDULE_CACHE_S = 300
+# Asked for by a rule (Read the schedule again): only answers this new are used again.
+SCHEDULE_FRESH_S = 10
 CLIPS_CACHE_S = 600
 # Twitch's video links stop working after a while.
 VIDEO_CACHE_S = 1800
@@ -93,15 +95,18 @@ async def _read_schedule(me: str) -> Dict[str, Any]:
     }
 
 
-def schedule() -> Dict[str, Any]:
-    """``{ok, segments, vacation}``; ok is False when Twitch can't be read now. Blocking."""
+def schedule(fresh: bool = False) -> Dict[str, Any]:
+    """``{ok, segments, vacation}``; ok is False when Twitch can't be read now. Blocking.
+
+    *fresh* asks Twitch again even when the last answer is only minutes old.
+    """
     from . import chatbot_lookups as cl
 
     me = cl.broadcaster_id()
     if not me:
         return {"ok": False, "reason": "not_connected"}
     try:
-        return {"ok": True, **_cached(("schedule", me), SCHEDULE_CACHE_S, lambda: _run(lambda: _read_schedule(me)))}
+        return {"ok": True, **_cached(("schedule", me), SCHEDULE_FRESH_S if fresh else SCHEDULE_CACHE_S, lambda: _run(lambda: _read_schedule(me)))}
     except Exception as exc:
         logger.debug("The Twitch schedule could not be read: %s", exc)
         return {"ok": False, "reason": getattr(exc, "reason", "error")}

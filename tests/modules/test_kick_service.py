@@ -390,10 +390,10 @@ def test_channel_state_reads_the_signed_in_channel_and_hides_the_stream_key(svc,
            "stream": {"is_live": True, "viewer_count": 321, "start_time": "2026-01-01T00:00:00Z", "key": "sk_secret", "url": ""}}
     svc.http.routes = [("GET", "/public/v1/channels", Resp(200, {"data": [row]}))]
     with caplog.at_level("DEBUG"):
-        assert svc.channel_state() == {"live": True, "viewers": 321, "category_id": "15", "category": "Just Chatting", "subs": 12}
+        assert svc.channel_state() == {"live": True, "viewers": 321, "category_id": "15", "category": "Just Chatting", "title": "", "subs": 12}
     assert "sk_secret" not in caplog.text
     svc.http.routes = [("GET", "/public/v1/channels", Resp(200, {"data": [{"slug": "mika", "stream": None, "category": None}]}))]
-    assert svc.channel_state() == {"live": False, "viewers": 0, "category_id": "", "category": "", "subs": None}
+    assert svc.channel_state() == {"live": False, "viewers": 0, "category_id": "", "category": "", "title": "", "subs": None}
     for answer in (Resp(500), Resp(200, {"data": []})):
         svc.http.routes = [("GET", "/public/v1/channels", answer)]
         assert svc.channel_state() is None

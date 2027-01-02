@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -142,3 +143,15 @@ def test_f1_opens_help_for_the_tab_in_front(monkeypatch):
     # A topic from an embedded editor still wins over the tab in front.
     ui_shortcuts._on_help(SimpleNamespace(args={"topic": "spore_studio_overview", "context": True}))
     assert opened[-1] == ("browser", "spore_studio_overview")
+
+
+def test_everything_the_editor_asks_the_app_for_gets_through():
+    studio = ROOT / "assets" / "default_assets" / "spore_studio"
+    asked = set()
+    for script in studio.glob("*.js"):
+        text = script.read_text(encoding="utf-8")
+        asked |= set(re.findall(r"postToHost\(\"([\w-]+)\"", text))
+        asked |= set(re.findall(r'"mycelian-spore-host", action: "([\w-]+)"', text))
+    assert {"ready", "reload", "packs", "export-to"} <= asked
+    accepted = set(re.findall(r"action !== '([\w-]+)'", ui_shortcuts.SHORTCUTS_HEAD_HTML))
+    assert asked <= accepted

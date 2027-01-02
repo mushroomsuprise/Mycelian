@@ -522,14 +522,14 @@ def test_idle_drain_answers_every_queued_op():
     svc = obs.ObsServiceImpl()
     futs = {}
     for op in ["__refresh_snapshot__", "__browser_source_size__", "__refresh_mycelian_browser_sources__",
-               "__create_browser_source__", "__scene_browser_urls__", "start_stream"]:
+               "__create_browser_source__", "__scene_browser_urls__", "__repoint_browser_sources__", "start_stream"]:
         futs[op] = svc.enqueue_obs_request(op)
         svc._req_queue.put_nowait((None, op, {}))  # no-future variants
     svc._req_queue.put_nowait((None, "__shutdown__", {}))
     assert svc._disconnect_idle_wait_or_drain_queue(5.0) == "shutdown"
     assert futs["__refresh_snapshot__"].result(0) == (False, "Not connected")
     for op in ["__browser_source_size__", "__refresh_mycelian_browser_sources__", "__create_browser_source__",
-               "__scene_browser_urls__", "start_stream"]:
+               "__scene_browser_urls__", "__repoint_browser_sources__", "start_stream"]:
         assert futs[op].result(0) == (False, "OBS is not connected", None)
 
 
@@ -612,6 +612,34 @@ def test_run_loop_stop_flag_exits():
     assert svc.disconnects == 1
 
 
+def test_run_loop_takes_a_picture_of_the_scene_on_air():
+    svc = _loop_service(Rec())
+    asked = []
+
+    def send(name, data=None, raw=False):
+        asked.append((name, data))
+        return {"currentProgramSceneName": "Live"} if name == "GetCurrentProgramScene" else {"imageData": "data:image/jpg;base64,AA=="}
+
+    svc._req_client.send = send
+    done = svc.enqueue_obs_request("__program_screenshot__")
+    svc._req_queue.put_nowait((None, "__program_screenshot__", {}))
+    svc._req_queue.put_nowait((None, "__shutdown__", {}))
+    svc._run_loop_iteration()
+    assert done.result(0) == (True, None, "data:image/jpg;base64,AA==")
+    assert asked[1] == ("GetSourceScreenshot", {"sourceName": "Live", "imageFormat": "jpg"})
+
+
+def test_program_screenshot_blocking(monkeypatch):
+    svc = obs.ObsServiceImpl()
+    assert svc.program_screenshot_blocking() == (False, "OBS is not connected")
+    monkeypatch.setattr(svc, "is_connected", lambda: True)
+    for answer, want in (((True, None, "data:x"), (True, "data:x")), ((False, "no", None), (False, "no"))):
+        fut = concurrent.futures.Future()
+        fut.set_result(answer)
+        monkeypatch.setattr(svc, "enqueue_obs_request", lambda op, kw=None, f=fut: f)
+        assert svc.program_screenshot_blocking() == want
+
+
 def test_run_loop_special_ops_with_client():
     svc = _loop_service(Rec())
     snaps = []
@@ -621,16 +649,18 @@ def test_run_loop_special_ops_with_client():
         "port": port, "routes": routes}
     svc._create_browser_source_locked = lambda kw: {"kw": kw}
     svc._scene_browser_urls_locked = lambda: {"urls": 1}
+    svc._repoint_browser_sources_locked = lambda **kw: [kw]
     svc._dispatch_connector_operation = lambda op, kw: snaps.append((op, kw))
     f1 = svc.enqueue_obs_request("__refresh_snapshot__")
     f2 = svc.enqueue_obs_request("__browser_source_size__", {"route": None, "port": 5})
     f3 = svc.enqueue_obs_request("__refresh_mycelian_browser_sources__", {"port": 1, "template_routes": None})
     f4 = svc.enqueue_obs_request("__create_browser_source__", {"a": 1})
     f5 = svc.enqueue_obs_request("__scene_browser_urls__")
+    f8 = svc.enqueue_obs_request("__repoint_browser_sources__", {"old_route": "a"})
     f6 = svc.enqueue_obs_request("toggle_record", {"x": 1})
     f7 = svc.enqueue_obs_request("nope")
     for op in ["__refresh_snapshot__", "__browser_source_size__", "__refresh_mycelian_browser_sources__",
-               "__create_browser_source__", "__scene_browser_urls__", "start_stream"]:
+               "__create_browser_source__", "__scene_browser_urls__", "__repoint_browser_sources__", "start_stream"]:
         svc._req_queue.put_nowait((None, op, {}))
     svc._req_queue.put_nowait((None, "__shutdown__", {}))
     svc._run_loop_iteration()
@@ -639,6 +669,7 @@ def test_run_loop_special_ops_with_client():
     assert f3.result(0) == (True, None, {"port": 1, "routes": []})
     assert f4.result(0) == (True, None, {"kw": {"a": 1}})
     assert f5.result(0) == (True, None, {"urls": 1})
+    assert f8.result(0) == (True, None, [{"old_route": "a"}])
     assert f6.result(0) == (True, None, None)
     ok, msg, _ = f7.result(0)
     assert ok is False and "Unknown OBS connector operation 'nope'" in msg
@@ -656,28 +687,29 @@ def test_run_loop_special_ops_errors():
     svc._refresh_mycelian_browser_sources_locked = boom
     svc._create_browser_source_locked = boom
     svc._scene_browser_urls_locked = boom
+    svc._repoint_browser_sources_locked = boom
     svc._dispatch_connector_operation = boom
     ops = ["__browser_source_size__", "__refresh_mycelian_browser_sources__", "__create_browser_source__",
-           "__scene_browser_urls__", "start_stream"]
+           "__scene_browser_urls__", "__repoint_browser_sources__", "start_stream"]
     futs = [svc.enqueue_obs_request(op) for op in ops]
     for op in ops:
         svc._req_queue.put_nowait((None, op, {}))
     svc._req_queue.put_nowait((None, "__shutdown__", {}))
     svc._run_loop_iteration()
-    assert [f.result(0) for f in futs] == [(False, "bad", None)] * 5
+    assert [f.result(0) for f in futs] == [(False, "bad", None)] * 6
 
 
 def test_run_loop_special_ops_without_client():
     svc = _loop_service(None)
     ops = ["__refresh_snapshot__", "__browser_source_size__", "__refresh_mycelian_browser_sources__",
-           "__create_browser_source__", "__scene_browser_urls__"]
+           "__create_browser_source__", "__scene_browser_urls__", "__repoint_browser_sources__"]
     futs = [svc.enqueue_obs_request(op) for op in ops]
     for op in ops:
         svc._req_queue.put_nowait((None, op, {}))
     svc._req_queue.put_nowait((None, "__shutdown__", {}))
     svc._run_loop_iteration()
     assert futs[0].result(0) == (False, "Not connected")
-    assert [f.result(0) for f in futs[1:]] == [(False, "Not connected", None)] * 4
+    assert [f.result(0) for f in futs[1:]] == [(False, "Not connected", None)] * 5
 
 
 def test_run_loop_idle_wakeup_returns(fast_ticks):

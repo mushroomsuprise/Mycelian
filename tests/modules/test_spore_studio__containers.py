@@ -271,8 +271,10 @@ def test_list_models_routes_summaries(tdir):
     assert [m["name"] for m in c.list_container_models()] == ["Alpha", "beta"]
     assert c.list_enabled_routes() == ["b"]
     summaries = c.list_containers()
+    assert summaries[1].pop("edited") == (tdir / "_containers" / "b.json").stat().st_mtime
     assert summaries[1] == {"name": "beta", "route": "b", "enabled": True, "width": 1920,
-                            "height": 1080, "template_count": 1, "templates": ["t_a"]}
+                            "height": 1080, "template_count": 1, "templates": ["t_a"],
+                            "boxes": [{"x": 0, "y": 0, "w": 400, "h": 300, "visible": True}]}
 
 
 def test_container_source_record():
@@ -494,6 +496,28 @@ def test_solve_layout_vertical_stack_with_spacing_and_overflow_warning():
     assert rects["free"]["role"] is None and rects["free"]["axis"] is None
 
 
+def test_solve_layout_hidden_box_takes_no_room():
+    cont = _base(spacing=20, slots=[
+        _slot("a", y=0, h=300, link=_link()),
+        _slot("off", y=300, h=300, visible=False, link=_link(role="locked", min_px=5000)),
+        _slot("b", y=600, h=300, link=_link())])
+    out = c.solve_layout(cont)
+    assert [(s["y"], s["h"]) for s in out["slots"] if s["id"] != "off"] == [(0, 440), (460, 440)]
+    assert out["warnings"] == []
+
+
+@pytest.mark.parametrize("links, ys, spacing, code", [
+    ([{"min_px": 200, "max_px": 100}, {}], [0, 300], 0, "min_above_max"),
+    ([{"min_px": 900}, {}], [0, 300], 0, "min_overflow"),
+    ([{"role": "locked"}, {"role": "locked"}], [0, 300], 50, "gap_overflow"),
+    ([{"role": "locked"}, {"role": "locked"}], [0, 100], 0, "boxes_overlap"),
+])
+def test_solve_layout_warns_about_the_real_reason(links, ys, spacing, code):
+    slots = [_slot(f"s{i}", y=y, h=300, link=_link(**link)) for i, (link, y) in enumerate(zip(links, ys))]
+    out = c.solve_layout(_base(spacing=spacing, slots=slots))
+    assert [w["code"] for w in out["warnings"]] == [code]
+
+
 def test_solve_layout_dedupes_warnings():
     cont = _base(slots=[_slot("a", h=10, link=_link(role="locked", min_px=500)),
                         _slot("b", y=20, h=10, link=_link(role="locked", min_px=500))])
@@ -521,10 +545,10 @@ def test_embed_src():
 
 
 def test_embed_audio_script_levels():
-    assert "var volume=0.5000;" in c.embed_audio_script(volume=50, muted=False)
-    assert "var volume=0.0000;" in c.embed_audio_script(volume=50, muted=True)
-    assert "var volume=1.0000;" in c.embed_audio_script(volume=500, muted=False)
-    assert "var volume=0.0000;" in c.embed_audio_script(volume=-5, muted=False)
+    assert "__mycelianEmbedLevel=0.5000;" in c.embed_audio_script(volume=50, muted=False)
+    assert "__mycelianEmbedLevel=0.0000;" in c.embed_audio_script(volume=50, muted=True)
+    assert "__mycelianEmbedLevel=1.0000;" in c.embed_audio_script(volume=500, muted=False)
+    assert "__mycelianEmbedLevel=0.0000;" in c.embed_audio_script(volume=-5, muted=False)
 
 
 def test_inject_embed_audio():
@@ -549,12 +573,65 @@ def test_render_shell(tdir, caplog):
     assert 'src="/here?mycelian_embed=1&amp;mycelian_volume=100&amp;mycelian_muted=0"' in page
     assert 'class="mc-clip" style="left:5px;top:4px;width:95px;height:46px"' in page
     assert '<div class="mc-slot" data-slot="b" style="left:0px;top:0px;width:10px;height:10px;z-index:2;opacity:1.000;"></div>' in page
-    assert 'data-slot="c"' not in page.split('<script id="mc-container-data"')[0]
+    body = page.split('<script id="mc-container-data"')[0]
+    # Hidden: there for a connector to show, but its template isn't loaded.
+    hidden = body.split('class="mc-slot" data-slot="c"')[1]
+    assert "visibility:hidden;" in hidden.split(">")[0]
+    assert ' data-src="/here?' in hidden and ' src="/here?' not in hidden
     assert "uses missing template gone" in caplog.text
     data = page.split('type="application/json">')[1].split("</script>")[0]
     payload = json.loads(data)
     assert payload["container"]["name"] == "<Scene>" and "\\u003c" in data
     assert "<html" not in data  # nothing inlined
+
+
+def test_render_shell_preview_is_silent_and_changes_nothing(tdir):
+    (tdir / "here.html").write_text("x")
+    page = c.render_shell(_base(slots=[
+        {"id": "a", "template": "here"}, {"id": "b", "template": "here", "visible": False}]), pretend=True)
+    assert 'src="/here?mycelian_embed=1&amp;mycelian_volume=0&amp;mycelian_muted=1&amp;mycelian_pretend=1"' in page
+    assert page.count("<iframe") == 1, "a preview has no connector that could show the hidden box"
+
+
+def test_render_shell_follows_connectors(tdir):
+    (tdir / "here.html").write_text("x")
+    scene = _base(slots=[{"id": "a", "template": "here"}, {"id": "b", "template": "here", "visible": False}])
+    page = c.render_shell(scene, live={"a": False, "b": True, "gone": True})
+    assert page.count(" data-src=") == 1 and 'data-slot="a" data-src=' in page
+    data = json.loads(page.split('type="application/json">')[1].split("</script>")[0])
+    assert [s["visible"] for s in data["container"]["slots"]] == [False, True]
+
+
+def test_save_asks_before_replacing_a_changed_scene(tdir):
+    opened = c.save_container(_base(slots=[_slot("a")]))
+    c.save_container({**opened, "name": "Somewhere else"}, previous_route="scene")
+    with pytest.raises(c.ContainerChanged, match="changed somewhere else"):
+        c.save_container({**opened, "spacing": 5}, previous_route="scene", base=opened)
+    assert c.load_container("scene")["name"] == "Somewhere else"
+    newest = c.load_container("scene")
+    assert c.save_container({**newest, "spacing": 5}, previous_route="scene", base=newest)["spacing"] == 5
+    c.delete_container("scene")
+    with pytest.raises(c.ContainerChanged, match="deleted"):
+        c.save_container(newest, previous_route="scene", base=newest)
+    (tdir / "_containers" / "scene.json").write_text("{broken")
+    with pytest.raises(c.ContainerChanged):
+        c.save_container(newest, previous_route="scene", base=newest)
+    assert (tdir / "_containers" / "scene.json").read_text() == "{broken"
+
+
+def test_save_can_change_only_the_case_of_the_address(tdir):
+    c.save_container(_base(route="main", slots=[_slot("a")]))
+    saved = c.save_container(_base(route="Main", slots=[_slot("a")]), previous_route="main")
+    assert saved["route"] == "Main"
+    assert [f.name for f in (tdir / "_containers").iterdir()] == ["Main.json"]
+    assert c.load_container("Main")["slots"][0]["id"] == "a"
+
+
+def test_box_name(tdir):
+    slot = c.normalize_container(_base(slots=[_slot("a", name="  Main \n camera " + "x" * 90)]))["slots"][0]
+    assert slot["name"].startswith("Main camera x") and len(slot["name"]) == 60
+    assert c.box_label(slot) == slot["name"]
+    assert c.box_label(c.normalize_container(_base(slots=[_slot("a")]))["slots"][0]) == "t_a"
 
 
 def test_render_shell_transparent(tdir):

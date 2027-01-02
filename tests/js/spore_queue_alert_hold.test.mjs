@@ -20,10 +20,10 @@ function mainScript(templateDuration) {
     const end = html.indexOf("</script>", start);
     assert.ok(start >= 0 && end > start, "main script found");
     const src = html.slice(start + "<script>".length, end);
-    assert.ok(src.includes("{{ Duration | default(5) }}"), "Duration placeholder present");
+    assert.ok(src.includes("{{ Duration | default(5, true) | tojson }}"), "Duration placeholder present");
     // What the overlay server renders: the setting, or the default when it is not set.
     const rendered = templateDuration === undefined ? "5" : String(templateDuration);
-    return src.split("{{ Duration | default(5) }}").join(rendered).split("__TEMPLATE_NAME__").join(ROUTE);
+    return src.split("{{ Duration | default(5, true) | tojson }}").join(rendered).split("__TEMPLATE_NAME__").join(ROUTE);
 }
 
 function overlay(templateDuration) {

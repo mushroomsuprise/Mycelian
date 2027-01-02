@@ -36,7 +36,7 @@
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><strong>Name</strong></td><td>Read only. Under it is the overlay address. To rename the template, open <strong>Source Settings</strong> in Mycelian, pick the template and click its rename (pencil) button.</td></tr>
+<tr><td><strong>Name</strong></td><td>Read only. Under it is the overlay address. To rename the template, open <strong>Source Settings</strong> in Mycelian, pick the template and click its rename (pencil) button. If the template is open here, the editor switches to the new name and keeps your unsaved changes.</td></tr>
 <tr><td><strong>Page title</strong></td><td>Shown in the browser tab after “Mycelian”. Empty uses the name.</td></tr>
 <tr><td><strong>Canvas size</strong></td><td>The size of the overlay. Match the size of the browser source in OBS.</td></tr>
 <tr><td><strong>How long it stays on screen</strong></td><td>How long each alert shows. See below.</td></tr>
@@ -58,6 +58,7 @@
 <tr><td><strong>Widget</strong></td><td>440 × 620</td><td>A poll, a list or a chat box</td></tr>
 <tr><td><strong>720p</strong></td><td>1280 × 720</td><td>A full screen at 720p</td></tr>
 <tr><td><strong>1080p</strong></td><td>1920 × 1080</td><td>A full screen at 1080p</td></tr>
+<tr><td><strong>Vertical</strong></td><td>1080 × 1920</td><td>A phone screen: TikTok, Shorts, Reels and vertical streams</td></tr>
 <tr><td><strong>Custom</strong></td><td>Your own</td><td>Type the size in <strong>W</strong> and <strong>H</strong></td></tr>
 </tbody>
 </table></div>
@@ -127,7 +128,7 @@
 <tr><td><strong>Use a fixed number</strong></td><td>Skip the live value and use <strong>Fixed number</strong> instead.</td></tr>
 <tr><td><strong>Run when</strong></td><td><strong>An event (alert, chat, giveaway...)</strong>, <strong>A live value (a data source)</strong> or <strong>The output of another template</strong>.</td></tr>
 <tr><td><strong>Data source</strong></td><td>The live value to read. See <a href="help:spore_studio_data_sources">Data sources</a>.</td></tr>
-<tr><td><strong>Re-read every (ms)</strong> / <strong>Re-read on events</strong></td><td>Read the value again on a timer, or when the events you choose happen.</td></tr>
+<tr><td><strong>Re-read every</strong> / <strong>Re-read on events</strong></td><td>Read the value again every so many seconds, or when the events you choose happen.</td></tr>
 </tbody>
 </table></div>
 
@@ -152,7 +153,7 @@
 <tbody>
 <tr><td><strong>Overlay address</strong></td><td>The address to paste into an OBS browser source, with the canvas size to set it to. <strong>Copy</strong> copies it; <strong>Open in browser</strong> opens it (only when Spore Studio itself runs in a browser). With unsaved edits, a note reminds you that the overlay shows the last saved version.</td></tr>
 <tr><td><strong>Make a copy</strong></td><td><strong>Duplicate template</strong> starts a new template from this one. The copy keeps its blocks, size, alert system and Source Settings values, and starts with its own counters. Unsaved edits are saved first, then the New template dialog opens so you can name the copy. Not available for legacy templates.</td></tr>
-<tr><td><strong>Export as a file</strong></td><td>Saves one <code>.mycelian</code> file with the template, its settings and its media, to give to someone else or move to another computer. <strong>Export to Downloads</strong> puts it in your Downloads folder; <strong>Save to…</strong> (in the Mycelian window) lets you choose the folder. Unsaved changes are saved first, so the file has your latest edits. Mycelian then says where the file is, with <strong>Show in folder</strong>. Files you receive are added with <strong>Import</strong> in <a href="help:template_configuration">Source Settings</a>. To share several templates or a scene in one file, see <a href="help:overlay_packs">Template packs</a>. Legacy templates can only be shared from Source Settings.</td></tr>
+<tr><td><strong>Export as a file</strong></td><td>Saves one <code>.mycelian</code> file with the template, its settings and its media, to give to someone else or move to another computer. Fonts you added to Mycelian yourself and media it uses from another template come along too. Before you share a font, check that its license allows it. <strong>Export to Downloads</strong> puts it in your Downloads folder; <strong>Save to…</strong> (in the Mycelian window) lets you choose the folder. Unsaved changes are saved first, so the file has your latest edits. Mycelian then says where the file is, with <strong>Show in folder</strong>. Files you receive are added with <strong>Import</strong> in <a href="help:template_configuration">Source Settings</a>. To share several templates or a scene in one file, see <a href="help:overlay_packs">Template packs</a>. Legacy templates can only be shared from Source Settings.</td></tr>
 </tbody>
 </table></div>
 
@@ -165,9 +166,9 @@
 {{shot:spore_advanced_preview|The Live preview window for a full-screen Starting soon template with one Stream Deck key.}}
 
 <ol>
-  <li><strong>Test buttons.</strong> Each sends one pretend event into the preview only, shaped like the real one (demo names, realistic amounts).
+  <li><strong>Test buttons.</strong> Each sends one pretend event into the preview only, shaped like the real one (demo names, realistic amounts). What a preview counts isn't saved, and your overlays in OBS, your connectors and your OBS scenes don't react to it.
     <ul>
-      <li><strong>Alerts:</strong> a random alert, then one button per alert type: Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Points, Streak and Hype train. Wait its turn templates get <em>Random queue alert</em>; Play right away templates get <em>Random instant alert</em>.</li>
+      <li><strong>Alerts:</strong> a random alert, then one button per alert type: Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Points, Streak and Hype train. Wait its turn templates get <em>Random queue alert</em>; Play right away templates get <em>Random instant alert</em>. <strong>Custom…</strong> sends one with your own name, amount, tier, months and message.</li>
       <li><strong>Other:</strong> one button for each other event your rules listen to.</li>
       <li><strong>Stream Deck:</strong> one button per Stream Deck key. It presses the key in the preview with its sample data.</li>
     </ul>

@@ -189,3 +189,39 @@ def test_a_combo_sent_while_a_message_is_handled_is_sent_once(monkeypatch, platf
         with bus_module.event_scope(event):
             bus.deliver(event, {"connector": {"events": [{"event_type": f"{platform}_chat_message"}]}})
     assert combos == ["chat_combo"]
+
+
+def test_a_long_combo_remembers_who_joined_in(chat):
+    """KITCUP-5: after more than a minute the same viewer still says when they joined in before."""
+    for i in range(70):  # 35 viewers taking turns, one message every two seconds
+        chat.say(f"v{i % 35}", "KEKW", "KEKW")
+        chat.now += 2
+    combos = [e for e in chat.events if e["event_type"] == "chat_combo"]
+    assert [e["own_age"] for e in combos[:34]] == [None] * 34
+    assert {e["own_age"] for e in combos[34:]} == {70.0}
+    # After a quiet minute it is a new combo: nobody has joined in yet.
+    chat.now += 61
+    chat.say("v1", "KEKW", "KEKW")
+    chat.say("v2", "KEKW", "KEKW")
+    assert chat.events[-1]["own_age"] is None and chat.events[-1]["viewers"] == 2
+
+
+def test_viewers_remembered_for_a_long_combo_stay_limited(chat, monkeypatch):
+    monkeypatch.setattr(cp, "_MAX_BEFORE", 20)
+    for i in range(400):
+        chat.say(f"v{i}", "GG")
+        chat.now += 1
+    assert len(chat.pulse._combos["gg"]["before"]) <= 21
+
+
+def test_several_emotes_in_one_message_are_not_shown_as_text(monkeypatch):
+    """KITCUP-17: overlays get each emote, connectors also the whole message."""
+    sent, shown = [], []
+    pulse = cp.ChatPulse(clock=lambda: 5.0, emit=lambda p, t, f: sent.append(f["text"]), show=lambda f: shown.append((f["text"], f["emote"])))
+    for user in ("a", "b"):
+        pulse.note("twitch", user, "KEKW LUL", "KEKW,LUL", user)
+    assert sent == ["KEKW", "LUL", "KEKW LUL"]
+    assert shown == [("KEKW", True), ("LUL", True)]
+    for user in ("c", "d"):
+        pulse.note("twitch", user, "so good LUL", "LUL", user)
+    assert ("so good LUL", False) in shown

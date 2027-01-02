@@ -396,6 +396,7 @@ class LiveSplitService(StoredState):
         done = [s for s in run.splits if s.time_ms is not None]
         return {
             "connected": connected, "phase": run.phase if connected else NOT_RUNNING, "running": connected and run.phase == RUNNING,
+            "last_phase": run.phase,  # also without LiveSplit, for a list that stays on screen
             "index": run.index, "time_ms": now, "game": run.game, "category": run.category, "attempts": run.attempts,
             "timing": run.timing, "splits": [asdict(s) for s in run.splits],
             "current_split": run.splits[run.index].name if 0 <= run.index < len(run.splits) else "",

@@ -52,7 +52,8 @@
         "sessionStorage indexedDB crypto alert confirm prompt open close print scrollTo scrollBy " +
         "devicePixelRatio innerWidth innerHeight outerWidth outerHeight getSelection speechSynthesis " +
         "SpeechSynthesisUtterance Notification Animation KeyframeEffect DOMRect origin isSecureContext " +
-        "reportError name status length closed opener event caches io"
+        "reportError name status length closed opener event caches io " +
+        "addEventListener removeEventListener dispatchEvent"
     ).split(/\s+/);
 
     // Browser globals a top-level var/function quietly changes (or breaks) in a page.
@@ -492,8 +493,9 @@
                 frame.setAttribute("aria-hidden", "true");
                 doc.body.appendChild(frame);
                 var w = frame.contentWindow;
-                if (w) {
-                    Object.getOwnPropertyNames(w).forEach(function (n) { set[n] = true; });
+                // addEventListener and the like sit further up, on the window's prototypes.
+                for (var o = w; o && o !== w.Object.prototype; o = Object.getPrototypeOf(o)) {
+                    Object.getOwnPropertyNames(o).forEach(function (n) { if (n !== "constructor") { set[n] = true; } });
                 }
                 doc.body.removeChild(frame);
             }
@@ -574,8 +576,38 @@
             return finish();
         }
 
+        /* Names the code itself makes global (window.x = ..., Object.assign(window, {x})) or checks first
+           (typeof x, window.x). Using those by their bare name is fine. */
+        var madeGlobal = Object.create(null);
+        var assigned = Object.create(null); // x = 1 without var: reported where it is assigned, known after
+        (function look(node) {
+            var path = node.type === "MemberExpression" ? memberPath(node) : null;
+            if (path && path.length === 2 && GLOBAL_ROOTS.indexOf(path[0]) >= 0) { madeGlobal[path[1]] = true; }
+            if (node.type === "UnaryExpression" && node.operator === "typeof" && node.argument.type === "Identifier") {
+                madeGlobal[node.argument.name] = true;
+            }
+            if (node.type === "AssignmentExpression" && node.operator === "=") {
+                patternNames(node.left).forEach(function (id) { assigned[id.name] = true; });
+            }
+            if (node.type === "CallExpression" && node.arguments.length > 1 && node.arguments[0].type === "Identifier" &&
+                    GLOBAL_ROOTS.indexOf(node.arguments[0].name) >= 0) {
+                var call = (memberPath(node.callee) || []).join(".");
+                if (call === "Object.assign") {
+                    node.arguments.slice(1).forEach(function (a) {
+                        (a.type === "ObjectExpression" ? a.properties : []).forEach(function (p) {
+                            var key = p.type === "Property" ? propKey(p) : "";
+                            if (key) { madeGlobal[key] = true; }
+                        });
+                    });
+                } else if (call === "Object.defineProperty" && node.arguments[1].type === "Literal") {
+                    madeGlobal[String(node.arguments[1].value)] = true;
+                }
+            }
+            forEachChild(node, look);
+        })(program);
+
         function isKnownGlobal(name) {
-            return hasOwn(declared, name) || extraGlobals[name] || globals[name] === true;
+            return hasOwn(declared, name) || extraGlobals[name] || globals[name] === true || madeGlobal[name] === true;
         }
 
         function hoist(node, scope) {
@@ -608,7 +640,7 @@
         }
 
         function reference(id, scope) {
-            if (!knowsTemplate || scope.lookup(id.name) || isKnownGlobal(id.name)) { return; }
+            if (!knowsTemplate || scope.lookup(id.name) || isKnownGlobal(id.name) || assigned[id.name]) { return; }
             report("warning", "no-undef",
                 "'" + id.name + "' is not defined. Running this line throws a ReferenceError.",
                 id.start, id.end);

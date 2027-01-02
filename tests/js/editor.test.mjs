@@ -1123,7 +1123,8 @@ test("ensure*Defaults fill missing fields without overwriting set ones", async (
     E.ensureValueAnimationDefaults({ type: "image" });
     const t = { type: "timer", props: { mode: "weird", duration_seconds: "90", limit_seconds: "-5" } };
     E.ensureTimerDefaults(t);
-    assert.deepEqual(plain(t.props), { mode: "count_down", duration_seconds: 90, start_seconds: 90, limit_seconds: 0, auto_start: true, format: "{mm}:{ss}" });
+    assert.deepEqual(plain(t.props), { mode: "count_down", duration_seconds: 90, start_seconds: 90, limit_seconds: 0, auto_start: true, format: "{mm}:{ss}",
+        until_time: "", until_date: "", stay_hours: 4, at_zero: "stay", zero_text: "", remember: false });
     assert.equal(t.timer, undefined, "the preview state is not stored in the model");
     const legacyTimer = { type: "timer", id: "old_t", timer: { running: false, elapsed: 3 } };
     E.ensureTimerDefaults(legacyTimer);
@@ -1186,20 +1187,29 @@ test("clock and timer display formatting", async () => {
     const s = await blank();
     const E = s.E;
     const d = new s.win.Date(2024, 0, 1, 9, 5, 3);
-    assert.equal(E.formatClockTime(d, "HH:mm:ss", "local"), "09:05:03");
-    assert.equal(E.formatClockTime(d, null, "local"), "09:05:03");
+    const clock = (format, timezone, timezone_offset_minutes) => E.formatClockTime({ props: { format, timezone, timezone_offset_minutes } }, d);
+    assert.equal(clock("HH:mm:ss", "local"), "09:05:03");
+    assert.equal(clock(null, "local"), "09:05:03");
     const off = d.getTimezoneOffset() * 60000;
     const utc = new s.win.Date(d.getTime() + off);
-    assert.equal(E.formatClockTime(d, "HH:mm", "utc"), E.pad2(utc.getHours()) + ":" + E.pad2(utc.getMinutes()));
+    assert.equal(clock("HH:mm", "utc"), E.pad2(utc.getHours()) + ":" + E.pad2(utc.getMinutes()));
     const plus = new s.win.Date(d.getTime() + off + 120 * 60000);
-    assert.equal(E.formatClockTime(d, "HH", "offset", "120"), E.pad2(plus.getHours()));
-    assert.equal(E.formatClockTime(d, "HH", "offset", "x"), E.pad2(utc.getHours()));
+    assert.equal(clock("HH", "offset", "120"), E.pad2(plus.getHours()));
+    assert.equal(clock("HH", "offset", "x"), E.pad2(utc.getHours()));
     const t = { type: "timer", props: { mode: "count_down", start_seconds: 3725, format: "{time}|{hh}|{h}|{mm}|{m}|{ss}|{s}|{total}" } };
     assert.equal(E.formatTimerDisplay(t, 0), "01:02:05|01|1|02|2|05|5|3725");
     t.props.mode = "count_up";
     assert.equal(E.formatTimerDisplay(t, 61.9), "00:01:01|00|0|01|1|01|1|61");
     t.props.mode = "count_down";
     assert.equal(E.formatTimerDisplay(t, 99999).startsWith("00:00:00"), true);
+    // Hours the format has no place for count as minutes, minutes as seconds.
+    assert.equal(E.formatTimerDisplay({ type: "timer", props: { mode: "count_down", start_seconds: 5400, format: "{mm}:{ss}" } }, 0), "90:00");
+    assert.equal(E.formatTimerDisplay({ type: "timer", props: { mode: "count_down", start_seconds: 90, format: "{s}" } }, 0), "90");
+    const sub = await s.add("subathon_timer");
+    sub.props.initial_s = 5400;
+    sub.props.time_format = "{mm}:{ss}";
+    E.renderStage();
+    assert.match(s.$('.ss-element[data-spore-id="' + sub.id + '"]').textContent, /90:00$/);
 });
 
 test("stage previews tick clocks and timers and poll live poll state", async () => {
@@ -1392,7 +1402,7 @@ test("font select: list, custom names and change callbacks", async () => {
     assert.equal(s.E.buildFontFamilySelect("", () => {}).querySelector("option").textContent, "(no fonts in default assets)");
 });
 
-test("image source picker lists template images and supports custom URLs", async () => {
+test("image source picker lists template images and takes another file or link", async () => {
     const s = await blank();
     assert.deepEqual(plain(s.E.templateImageAssets()), []);
     s.E.state.assetSnapshot = { files: [{ kind: "image", url: "/assets/zz/a.png", rel_path: "a.png" }, { kind: "audio", url: "/x.mp3" }, { kind: "image", url: "/b.png", name: "b.png" }] };
@@ -1401,11 +1411,11 @@ test("image source picker lists template images and supports custom URLs", async
     const w = s.E.buildImageSrcPicker("/assets/zz/a.png", (v) => got.push(v));
     const sel = w.querySelector("select");
     assert.equal(sel.value, "/assets/zz/a.png");
-    assert.deepEqual(sel.options.map((o) => o.textContent), ["(select image)", "a.png", "b.png", "(custom URL…)"]);
+    assert.deepEqual(sel.options.map((o) => o.textContent), ["Choose a picture", "a.png", "b.png", "Another file or link…"]);
     setValue(s.win, sel, "/b.png", ["change"]);
     setValue(s.win, sel, "__custom__", ["change"]);
-    const input = w.querySelector("input");
-    assert.equal(input.style.display, "block");
+    const input = w.querySelector("input[type=text]");
+    assert.equal(input.hidden, false);
     // Typing commits once, on change (D1): no update (or undo step) per keystroke.
     setValue(s.win, input, "https://x/y", ["input"]);
     setValue(s.win, input, "https://x/y.png", ["input"]);
@@ -1415,7 +1425,7 @@ test("image source picker lists template images and supports custom URLs", async
     const custom = s.E.buildImageSrcPicker("https://elsewhere", () => {});
     assert.equal(custom.querySelector("select").value, "__custom__");
     s.E.state.assetSnapshot = null;
-    assert.equal(s.E.buildImageSrcPicker(null, () => {}).querySelector("option").textContent, "(no images in assets — use custom URL)");
+    assert.equal(s.E.buildImageSrcPicker(null, () => {}).querySelector("option").textContent, "No pictures yet");
 });
 
 test("image defaults and counter-range image source section", async () => {
@@ -1505,6 +1515,7 @@ test("timer section: mode, start/limit, format presets and custom format, previe
     setValue(s.win, auto, false, ["change"]);
     assert.equal(t.props.auto_start, false);
     // the preview buttons play the canvas copy only: no model change, no undo step, not dirty
+    s.clock.tick(300);
     s.E.setDirty(false);
     const histPreview = s.E.state.history.length;
     const before = JSON.stringify(t);
@@ -1623,6 +1634,7 @@ test("counter section: id rename rewrites references, bounds, progressive goals,
     setValue(s.win, control(pane(s), "DB path"), " zz/my ", ["change"]);
     setValue(s.win, control(pane(s), "DB key"), " k ", ["change"]);
     assert.deepEqual([c.counter.persist, c.counter.database_path, c.counter.database_key], [true, "zz/my", "k"]);
+    assert.match(pane(s).querySelector('[data-hint="other-computer"]').textContent, /only while the overlay runs on this computer/);
 });
 
 test("data display section and value animation section", async () => {

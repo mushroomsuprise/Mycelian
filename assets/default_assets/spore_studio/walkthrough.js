@@ -168,7 +168,7 @@
             mode: "templates",
             sels: ["#ss-dirty-indicator", "#ss-btn-preview", "#ss-btn-save"],
             title: "Preview and save",
-            body: "Preview plays your template with test alerts and chat. Save (" + KEY_SAVE + ") keeps your work; \u201cSaved\u201d turns into \u201cUnsaved changes\u201d when you edit. The \u22ef menu has New template, Reload and this tour."
+            body: "Preview plays your template with test alerts and chat. Save (" + KEY_SAVE + ") keeps your work; \u201cSaved\u201d turns into \u201cUnsaved changes\u201d when you edit. Reload opens the saved version. The \u22ef menu has this tour."
         },
         {
             id: "search",

@@ -36,6 +36,7 @@ from .hub_safe_lock import HubSafeLock
 logger = logging.getLogger(__name__)
 
 _OBS_CONFIG_FILENAMES = ("user.ini", "global.ini")
+_STREAMLABS_STEMS = frozenset({"streamlabs desktop", "streamlabs obs"})
 _OBS_PROCESS_STEMS = frozenset({"obs", "obs64", "obs32", "obsstudio", "obs-studio", "obs studio"})
 _DOCK_BOOT_FILENAME = "obs_dock_boot.html"
 _OBS_EXIT_FLUSH_SEC = 3.0
@@ -638,6 +639,28 @@ def obs_process_is_running() -> bool:
         return False
     _last_negative_scan_at = now
     return False
+
+
+def obs_running_since() -> Optional[float]:
+    """When the OBS (or Streamlabs Desktop) that runs now was started, in seconds since 1970.
+
+    None when none runs on this computer, or when that can't be seen.
+    """
+    try:
+        import psutil
+
+        started = []
+        for proc in psutil.process_iter(["name"]):
+            name = str(proc.info.get("name") or "")
+            if _is_obs_main_process_name(name) or Path(name).stem.lower() in _STREAMLABS_STEMS:
+                try:
+                    started.append(float(proc.create_time()))
+                except psutil.Error:
+                    continue
+        return min(started, default=None)
+    except Exception as e:
+        logger.debug("OBS could not be looked up: %s", e)
+        return None
 
 
 def obs_appears_running() -> bool:

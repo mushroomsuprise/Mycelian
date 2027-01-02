@@ -1420,6 +1420,7 @@ class StatisticsManager:
         end_time: float,
         event_type: Optional[str] = None,
         limit: int = 10,
+        without: Sequence[str] = (),
     ) -> List[Dict[str, Any]]:
         """Get top contributors in a date range.
 
@@ -1428,6 +1429,7 @@ class StatisticsManager:
             end_time: End of range (unix timestamp).
             event_type: Filter by event type. None for all types.
             limit: Maximum number of users to return.
+            without: Names of viewers to leave out.
 
         Returns:
             List of dicts with username, event_count, and total_amount.
@@ -1445,7 +1447,9 @@ class StatisticsManager:
             if event_type:
                 where, order = where + " AND event_type = ?", "total DESC, n DESC"
                 params.append(event_type)
-            cursor.execute(f"SELECT username, n, total FROM {by_viewer(where)} ORDER BY {order} LIMIT ?", (*params, limit))
+            keep, excluded = without_viewers(self.viewers, without)
+            cursor.execute(f"SELECT username, n, total FROM {by_viewer(where)} WHERE {keep} ORDER BY {order} LIMIT ?",
+                           (*params, *excluded, limit))
             return [
                 {
                     "username": row[0],
@@ -1459,6 +1463,29 @@ class StatisticsManager:
             return []
         finally:
             self._return_stats_db_connection(conn)
+
+    def get_latest_event(self, event_types: Sequence[str]) -> Optional[Dict[str, Any]]:
+        """The newest event of these types: ``{username, amount, unit, timestamp}``, or None.
+
+        The name is the viewer's own one of today. Raises when the statistics can't be read.
+        """
+        if not self._stats_db_initialized or not event_types:
+            return None
+        conn = self._get_stats_db_connection()
+        if conn is None:
+            raise RuntimeError("The statistics database is not available")
+        try:
+            marks = ",".join("?" * len(event_types))
+            row = conn.execute(
+                "SELECT COALESCE(c.label, e.username), e.amount, e.unit, e.timestamp FROM user_events e "
+                "LEFT JOIN viewers v ON v.id = e.viewer LEFT JOIN viewers c ON c.id = v.canon "
+                f"WHERE e.event_type IN ({marks}) AND COALESCE(e.username_lower, lower(e.username), '') != ? "
+                "ORDER BY e.timestamp DESC, e.id DESC LIMIT 1",
+                (*event_types, self._STATS_SYSTEM_USERNAME),
+            ).fetchone()
+        finally:
+            self._return_stats_db_connection(conn)
+        return None if row is None else {"username": row[0], "amount": row[1], "unit": row[2], "timestamp": row[3]}
 
     def _compute_highlights_from_user_events(
         self,

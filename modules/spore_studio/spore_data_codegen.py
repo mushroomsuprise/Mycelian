@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .data_source_registry import ALERT_PAYLOAD_KEYS, CHAT_PAYLOAD_KEYS
 from .behavior_blocks import _compile_twitch_emit_iife, _js_string, _js_value
+from .block_style import SLIDE_DISTANCES, SLIDE_SIDES
 from .data_feed_registry import (
     effective_feeds,
     runtime_output_table,
@@ -28,9 +29,30 @@ _DATA_RUNTIME_END = "// SPORE_STUDIO:data-runtime-end"
 
 def load_feed_core_js() -> str:
     """The shared feed core (formulas, filters, text) the editor also loads."""
+    return _load_shared_js("spore_feed_core.js")
+
+
+def load_time_core_js() -> str:
+    """The shared time core (clock and timer text, countdown targets) the editor also loads."""
+    return _load_shared_js("spore_time_core.js")
+
+
+def _load_shared_js(name: str) -> str:
     from ..path_utils import get_assets_path
 
-    path = os.path.join(get_assets_path(), "default_assets", "spore_studio", "spore_feed_core.js")
+    path = os.path.join(get_assets_path(), "default_assets", "spore_studio", name)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def load_block_style_js() -> str:
+    """Style settings of blocks (long texts, number formats, slides) the editor also loads."""
+    from ..path_utils import get_assets_path
+
+    path = os.path.join(get_assets_path(), "default_assets", "spore_studio", "block_style.js")
     try:
         with open(path, "r", encoding="utf-8") as fh:
             return fh.read().strip()
@@ -39,7 +61,7 @@ def load_feed_core_js() -> str:
 
 
 def load_data_runtime_js() -> str:
-    """The overlay runtime: the shared feed core followed by the boilerplate data runtime."""
+    """The overlay runtime: the scripts shared with the editor, then the boilerplate data runtime."""
     from ..path_utils import get_template_path
 
     path = os.path.join(get_template_path("_boilerplates"), "spore_data_runtime.js")
@@ -48,8 +70,8 @@ def load_data_runtime_js() -> str:
             runtime = fh.read().strip()
     except OSError:
         return ""
-    core = load_feed_core_js()
-    return (core + "\n" + runtime) if core else runtime
+    parts = (load_feed_core_js(), load_time_core_js(), load_block_style_js(), runtime)
+    return "\n".join(part for part in parts if part)
 
 
 # Saved overlays keep their own copy of the boilerplate helpers (outside the
@@ -159,9 +181,13 @@ def upgrade_boilerplate_helpers(html: str) -> str:
 def inject_data_runtime_block(html: str) -> str:
     """Ensure boilerplate contains the shared data-runtime script block.
 
-    Also upgrades the overlay's copied boilerplate helpers (upgrade_boilerplate_helpers).
+    Also brings the rest of the overlay's copy of the boilerplate up to date: the whole shell
+    (upgrade_shell), then single helpers in a shell that was changed too much for that.
     """
-    html = upgrade_boilerplate_helpers(html)
+    from .shell_upgrade import upgrade_shell
+    from .template_codegen import html_alert_system
+
+    html = upgrade_boilerplate_helpers(upgrade_shell(html, html_alert_system(html)))
     runtime = load_data_runtime_js()
     if not runtime:
         return html
@@ -217,6 +243,25 @@ def progress_bar_max_kind_config_id(element_id: str) -> str:
     return f"{_slugify_id(element_id)}_max_kind"
 
 
+# Settings a Timer got later. They are written only for a timer that has them, so an overlay
+# saved before compiles to the page it always was.
+TIMER_EXTRA_KEYS = ("until_time", "until_date", "stay_hours", "at_zero", "zero_text", "remember")
+TIMER_MODES = ("count_down", "count_up", "to_time", "to_date")
+
+
+def timer_extra_default(props: Dict[str, Any], key: str) -> Any:
+    """A later Timer setting as the overlay reads it."""
+    value = props.get(key)
+    if key == "remember":
+        return bool(value)
+    if key == "stay_hours":
+        return min(23, _nonneg_int(value, 4))
+    text = str(value if value is not None else "")
+    if key == "at_zero":
+        return text if text in ("text", "hide") else "stay"
+    return text if key == "zero_text" else text.strip()
+
+
 def timer_config_ids(element_id: str) -> Dict[str, str]:
     """Public JSON / Jinja ids and socket suffixes for one timer element."""
     slug = _slugify_id(element_id)
@@ -226,6 +271,7 @@ def timer_config_ids(element_id: str) -> Dict[str, str]:
         "limit_seconds": f"{slug}_limit_seconds",
         "auto_start": f"{slug}_auto_start",
         "end_scene": f"{slug}_end_scene",
+        **{key: f"{slug}_{key}" for key in TIMER_EXTRA_KEYS},
         "format": counter_format_config_id(slug),
     }
 
@@ -308,9 +354,15 @@ def _nonneg_int(value: Any, default: int) -> int:
         return default
 
 
+def clock_timezone(props: Dict[str, Any] | None) -> str:
+    """Whose time a clock shows: this computer's, UTC (with an offset) or a named zone's."""
+    zone = str((props or {}).get("timezone") or "local").strip().lower()
+    return zone if zone in ("local", "utc", "offset", "named") else "local"
+
+
 def timer_mode(props: Dict[str, Any] | None) -> str:
     mode = str((props or {}).get("mode") or "count_down").strip().lower()
-    if mode not in ("count_up", "count_down"):
+    if mode not in TIMER_MODES:
         return "count_down"
     return mode
 
@@ -632,13 +684,18 @@ def _value_animation_meta(el: Dict[str, Any]) -> Dict[str, Any] | None:
     atype = str(va.get("type") or "fade-in").strip()
     if atype not in ("tick_up", "fade-in", "slide-in", "bounce"):
         atype = "fade-in"
-    return {
+    meta: Dict[str, Any] = {
         "enabled": True,
         "type": atype,
         "duration_ms": dur,
         "easing": str(va.get("easing") or "ease-out"),
         "pulse": bool(va.get("pulse")),
     }
+    side, distance = str(va.get("side") or ""), str(va.get("distance") or "")
+    if atype == "slide-in" and (side in SLIDE_SIDES or distance in ("long", "off")):
+        meta["side"] = side if side in SLIDE_SIDES else ""
+        meta["distance"] = distance if distance in SLIDE_DISTANCES else "short"
+    return meta
 
 
 def _counter_ids_unique(elements: List[Dict[str, Any]]) -> Dict[str, str]:
@@ -880,6 +937,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
             "elementId": eid,
             "source": src,
             "default_text": str(cfg.get("default_text") if cfg.get("default_text") is not None else "—"),
+            "refresh_on": [str(ev) for ev in cfg.get("refresh_on") or [] if ev],
         }
         if driven_by_feed:
             spec["feed"] = True
@@ -895,9 +953,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
         )
         if driven_by_feed:
             continue
-        for ev in cfg.get("refresh_on") or []:
-            if ev:
-                display_events.add(str(ev))
+        display_events.update(spec["refresh_on"])
 
     if display_events:
         for ev in sorted(display_events):
@@ -906,8 +962,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
                 f"    var __ev = {_js_string(ev)};\n"
                 f"    if (typeof socket !== 'undefined' && socket && socket.on) {{\n"
                 f"        socket.on(__ev, function (data) {{\n"
-                f"            window.__sporeLastPayload.event = data || {{}};\n"
-                f"            sporeRefreshAllDataDisplays();\n"
+                f"            sporeDataDisplayEvent(__ev, data);\n"
                 f"        }});\n"
                 f"    }}\n"
                 f"}})();"
@@ -932,7 +987,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
     lines.append("        sporeRefreshAllDataDisplays();")
     lines.append("    });")
     lines.append("    socket.on('twitch-api-response', function (data) {")
-    lines.append("        if (data && data.requestId) {")
+    lines.append("        if (data && data.requestId && !sporeTwitchNotReady(data)) {")
     lines.append("            window.__sporeTwitchCache[data.requestId] = data; }")
     lines.append("        sporeRefreshAllDataDisplays();")
     lines.append("    });")
@@ -1000,9 +1055,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
             props = el.get("props") if isinstance(el.get("props"), dict) else {}
             fmt_default = str(props.get("format") or "HH:mm:ss")
             fmt_var = counter_format_config_id(eid_slug)
-            tz = str(props.get("timezone") or "local").strip().lower()
-            if tz not in ("local", "utc", "offset"):
-                tz = "local"
+            tz = clock_timezone(props)
             try:
                 off = int(float(props.get("timezone_offset_minutes", 0)))
             except (TypeError, ValueError, OverflowError):
@@ -1013,7 +1066,12 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
                 f'"format": {_jinja_tojson_default(fmt_var, fmt_default)}, '
                 f'"timezone": {_js_string(tz)}, '
                 f'"timezone_offset_minutes": {off}'
-                "});"
+                + "".join(
+                    f', "{key}": {_jinja_tojson_default(f"{eid_slug}_{key}", str(props[key]).strip())}'
+                    for key in ("timezone_name", "language")
+                    if props.get(key)
+                )
+                + "});"
             )
 
     timers = _collect_timers(elements)
@@ -1037,7 +1095,12 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
                 f'"duration_seconds": {_jinja_tojson_default(ids["start_seconds"], start)}, '
                 f'"auto_start": {_jinja_tojson_default(ids["auto_start"], auto)}, '
                 f'"format": {_jinja_tojson_default(ids["format"], fmt_default)}, '
-                f'"running": false, "elapsed": 0, "started_at": null'
+                + "".join(
+                    f'"{key}": {_jinja_tojson_default(ids[key], timer_extra_default(props, key))}, '
+                    for key in TIMER_EXTRA_KEYS
+                    if key in props
+                )
+                + '"running": false, "elapsed": 0, "started_at": null'
                 "};"
             )
             slug_start = f"{template_name}_{timer_control_event(eid, 'start')}"

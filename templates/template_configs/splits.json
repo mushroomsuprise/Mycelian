@@ -74,6 +74,7 @@
             "value": "Arial",
             "description": "Font Family for 'splits1'.",
             "options_from": "fonts",
+            "own_fonts": true,
             "options": []
         },
         {
@@ -144,7 +145,12 @@
                 "2",
                 "1",
                 "0"
-            ]
+            ],
+            "option_labels": {
+                "2": "Hundredths (12:34.56)",
+                "1": "Tenths (12:34.5)",
+                "0": "Whole seconds (12:34)"
+            }
         },
         {
             "type": "checkbox",

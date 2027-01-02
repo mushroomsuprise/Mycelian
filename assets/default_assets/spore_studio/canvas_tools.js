@@ -91,6 +91,9 @@
         // The edge (or the middle) that isn't dragged stays put.
         if (s.w) { x = ox + ow - w; } else if (s.e) { x = ox; } else { x = Math.round(ox + (ow - w) / 2); }
         if (s.n) { y = oy + oh - h; } else if (s.s) { y = oy; } else { y = Math.round(oy + (oh - h) / 2); }
+        // Growing around the middle stops at a bound and goes on to the other side.
+        if (bounds && !horiz && bounds.x != null) { x = Math.max(bounds.x, x); }
+        if (bounds && !vert && bounds.y != null) { y = Math.max(bounds.y, y); }
         return { x: Math.round(x), y: Math.round(y), w: w, h: h };
     }
 
@@ -317,7 +320,9 @@
         "thickness", "gap", "row_gap", "row_padding", "row_radius", "result_font_size", "label_font_size",
         "heading_size", "scroll_speed", "emote_size", "particle_size", "bar_height", "bar_radius",
         "frame_width", "frame_radius", "ap_row_padding", "ap_row_gap", "ap_row_radius", "ap_separator_width",
-        "sch_radius", "cpl_radius", "bng_gap", "bng_radius", "avt_size", "avt_ring"
+        "sch_radius", "cpl_radius", "bng_gap", "bng_radius", "avt_size", "avt_ring", "sld_gap", "sld_radius", "cb_gap", "cb_pad", "cb_radius",
+        "text_effect_strength", "shadow_strength",
+        "stack_gap", "stack_padding", "stack_max_width"
     ];
     /* CSS written by hand, like "0 2px 4px #000". */
     var SCALE_CSS_PROPS = ["box_shadow", "text_shadow"];
@@ -340,23 +345,80 @@
         return v;
     }
 
+    /*
+     * Rounding and the smallest sizes lose something on the way down, and 100% has to bring the
+     * block back as it was made. el.ui_exact holds, for each number that couldn't be written
+     * exactly, [the exact value, what was written]; the next scaling goes on from the exact one,
+     * unless the setting was changed by hand since. Empty again at 100%.
+     * keys(name): which entries this keeper replaces; the others stay.
+     */
+    function exactKeeper(el, keys) {
+        var old = el.ui_exact && typeof el.ui_exact === "object" ? el.ui_exact : {};
+        var kept = {};
+        Object.keys(old).forEach(function (key) { if (!keys(key)) { kept[key] = old[key]; } });
+        function exactOf(key, cur) {
+            var rec = old[key];
+            return Array.isArray(rec) && rec[1] === cur ? rec : null;
+        }
+        return {
+            /* cur times k, written as write(exact value) gives it. */
+            number: function (key, cur, k, write) {
+                var rec = exactOf(key, cur);
+                var exact = Math.round(Number(rec ? rec[0] : cur) * k * 1e9) / 1e9;
+                var shown = write(exact);
+                if (Math.abs(Number(shown) - exact) > 1e-6) { kept[key] = [exact, shown]; }
+                return shown;
+            },
+            /* The same for a piece of CSS: [the CSS it was, what was written, times what]. */
+            css: function (key, cur, k) {
+                var rec = exactOf(key, cur);
+                var from = rec ? rec[0] : cur;
+                var by = (rec ? rec[2] : 1) * k;
+                if (Math.abs(by - 1) < 1e-6) { return from; }
+                var shown = scaleCssPx(from, by);
+                if (shown !== from) { kept[key] = [from, shown, by]; }
+                return shown;
+            },
+            done: function () {
+                if (Object.keys(kept).length) { el.ui_exact = kept; } else { delete el.ui_exact; }
+            }
+        };
+    }
+
+    function isNumeric(v) {
+        return typeof v === "number" ? isFinite(v) : typeof v === "string" && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(v);
+    }
+
+    /* scaleValue, through a keeper (see exactKeeper) when there is one. */
+    function scaleKept(keep, key, v, k) {
+        if (!keep || !isNumeric(v)) { return scaleValue(v, k); }
+        return keep.number(key, v, k, function (exact) { return typeof v === "string" ? String(round2(exact)) : round2(exact); });
+    }
+
     /* A copy of a block's settings, scaled. limits {key: {min, max}}: what the inspector allows. */
-    function scaleProps(type, props, k, limits) {
+    function scaleProps(type, props, k, limits, keep) {
         var out = Object.assign({}, props || {});
         function put(key) {
-            if (out[key] == null || out[key] === "") { return; }
-            var v = scaleValue(out[key], k);
+            var was = out[key];
+            if (was == null || was === "") { return; }
             var lim = limits && limits[key];
-            if (lim && typeof v === "number") {
-                /* A value that was already past a limit is left where it was. */
-                if (lim.max != null && v > lim.max) { v = Math.max(lim.max, Math.min(v, out[key])); }
-                if (lim.min != null && v < lim.min) { v = Math.min(lim.min, Math.max(v, out[key])); }
+            if (!lim || typeof was !== "number" || !isFinite(was)) {
+                out[key] = scaleKept(keep, "props." + key, was, k);
+                return;
             }
-            out[key] = v;
+            var write = function (exact) {
+                var v = round2(exact);
+                /* A value that was already past a limit is left where it was. */
+                if (lim.max != null && v > lim.max) { v = Math.max(lim.max, Math.min(v, was)); }
+                if (lim.min != null && v < lim.min) { v = Math.min(lim.min, Math.max(v, was)); }
+                return v;
+            };
+            out[key] = keep ? keep.number("props." + key, was, k, write) : write(was * k);
         }
         SCALE_PROPS.forEach(put);
         SCALE_CSS_PROPS.forEach(function (key) {
-            if (typeof out[key] === "string") { out[key] = scaleCssPx(out[key], k); }
+            if (typeof out[key] !== "string") { return; }
+            out[key] = keep ? keep.css("props." + key, out[key], k) : scaleCssPx(out[key], k);
         });
         if (type === "embed") {
             if (out.scale == null || out.scale === "") { out.scale = 1; }
@@ -366,30 +428,31 @@
     }
 
     /* "Move X / Move Y from a live value" rules: the distance is in pixels. */
-    function scaleTransforms(rules, k) {
-        (Array.isArray(rules) ? rules : []).forEach(function (r) {
+    function scaleTransforms(rules, k, keep) {
+        (Array.isArray(rules) ? rules : []).forEach(function (r, i) {
             if (!r || (r.property !== "translate_x" && r.property !== "translate_y")) { return; }
-            r.out_min = scaleValue(r.out_min, k);
-            r.out_max = scaleValue(r.out_max, k);
+            r.out_min = scaleKept(keep, "transforms." + i + ".out_min", r.out_min, k);
+            r.out_max = scaleKept(keep, "transforms." + i + ".out_max", r.out_max, k);
         });
     }
 
     /* Rule actions that set a size or move the block. canvas: the canvas scales too, so places on it do. */
-    function scaleActions(el, k, canvas) {
-        (Array.isArray(el.data_feed) ? el.data_feed : []).forEach(function (feed) {
-            (feed && Array.isArray(feed.actions) ? feed.actions : []).forEach(function (a) {
+    function scaleActions(el, k, canvas, keep) {
+        (Array.isArray(el.data_feed) ? el.data_feed : []).forEach(function (feed, f) {
+            (feed && Array.isArray(feed.actions) ? feed.actions : []).forEach(function (a, n) {
                 var o = a && a.options;
                 if (!o || typeof o !== "object") { return; }
-                if (a.target === "set_style" && o.property === "font_size") { o.fixed = scaleValue(o.fixed, k); }
+                function put(key) { o[key] = scaleKept(keep, "rules." + f + "." + n + "." + key, o[key], k); }
+                if (a.target === "set_style" && o.property === "font_size") { put("fixed"); }
                 if (a.target === "set_transform") {
-                    o.translate_x = scaleValue(o.translate_x, k);
-                    o.translate_y = scaleValue(o.translate_y, k);
+                    put("translate_x");
+                    put("translate_y");
                 }
-                if (a.target === "transform_jitter") { o.translate_range = scaleValue(o.translate_range, k); }
+                if (a.target === "transform_jitter") { put("translate_range"); }
                 if (a.target === "randomize_position" && canvas) {
                     /* -1 means "keep it on the canvas". */
                     ["x_min", "x_max", "y_min", "y_max"].forEach(function (key) {
-                        if (Number(o[key]) > 0) { o[key] = scaleValue(o[key], k); }
+                        if (Number(o[key]) > 0) { put(key); }
                     });
                 }
             });
@@ -399,31 +462,45 @@
     /*
      * Scale one block in place, except where it sits.
      * opts.min {w, h}: smallest box. opts.limits: see scaleProps. opts.canvas: see scaleActions.
+     * opts.box {w, h}: the size to end up with (dragged by hand), instead of the worked out one.
      */
     function scaleElement(el, k, opts) {
         opts = opts || {};
         var min = opts.min || {};
-        if (el.size) {
-            el.size = {
-                w: Math.max(num(min.w, 1), Math.round(num(el.size.w, 0) * k)),
-                h: Math.max(num(min.h, 1), Math.round(num(el.size.h, 0) * k))
-            };
+        var keep = exactKeeper(el, function (key) { return PLACE_KEYS.indexOf(key) < 0; });
+        function side(key) {
+            return keep.number("size." + key, num(el.size[key], 0), k, function (exact) {
+                return opts.box ? opts.box[key] : Math.max(num(min[key], 1), Math.round(exact));
+            });
         }
-        el.props = scaleProps(el.type, el.props, k, opts.limits);
-        scaleTransforms(el.transforms, k);
-        scaleActions(el, k, !!opts.canvas);
-        el.ui_scale = Math.round(num(el.ui_scale, 1) * k * 10000) / 10000;
+        if (el.size) { el.size = { w: side("w"), h: side("h") }; }
+        el.props = scaleProps(el.type, el.props, k, opts.limits, keep);
+        scaleTransforms(el.transforms, k, keep);
+        scaleActions(el, k, !!opts.canvas, keep);
+        keep.done();
+        el.ui_scale = scaleAfter(el, k);
         return el;
     }
+
+    /* A block's total scale once it is scaled by k, as it is stored. */
+    function scaleAfter(el, k) { return Math.round(num(el.ui_scale, 1) * k * 10000) / 10000; }
+
+    var PLACE_KEYS = ["position.x", "position.y", "placement.offset_x", "placement.offset_y"];
 
     /* Where a block sits, scaled from the corner of what it sits in. */
     function scalePlace(el, k) {
         var p = el.position || {};
-        el.position = { x: Math.round(num(p.x, 0) * k), y: Math.round(num(p.y, 0) * k) };
-        if (el.placement && typeof el.placement === "object") {
-            el.placement.offset_x = Math.round(num(el.placement.offset_x, 0) * k);
-            el.placement.offset_y = Math.round(num(el.placement.offset_y, 0) * k);
+        var keep = exactKeeper(el, function (key) { return PLACE_KEYS.indexOf(key) >= 0; });
+        el.position = {
+            x: keep.number("position.x", num(p.x, 0), k, Math.round),
+            y: keep.number("position.y", num(p.y, 0), k, Math.round)
+        };
+        var pl = el.placement;
+        if (pl && typeof pl === "object") {
+            pl.offset_x = keep.number("placement.offset_x", num(pl.offset_x, 0), k, Math.round);
+            pl.offset_y = keep.number("placement.offset_y", num(pl.offset_y, 0), k, Math.round);
         }
+        keep.done();
     }
 
     /* The box around all boxes, or null. */
@@ -466,6 +543,7 @@
         scaleProps: scaleProps,
         scaleTransforms: scaleTransforms,
         scaleElement: scaleElement,
+        scaleAfter: scaleAfter,
         scalePlace: scalePlace,
         boundsOf: boundsOf,
         scaleShift: scaleShift,

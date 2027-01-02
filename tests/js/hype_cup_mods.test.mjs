@@ -261,6 +261,36 @@ test("drop styles: a meteor and a cannon ball land in the cup, a portal opens in
     assert.equal(c.sim.marbles.length, 4, "no clones of clones");
 });
 
+test("black hole: taken away while it pulls, it lets its marbles go and drops go on", () => {
+    const { cup: c } = cupWith([mod([{ if: "kind", kinds: "tip" }], [{ at: "rest", do: "blackhole", n: 10 }])], { hc_full: "spill" });
+    for (let i = 0; i < 12; i++) { c.queueMarble({ size: 40, weight: 1, art: [] }, ""); }
+    const run = (n) => { for (let i = 0; i < n; i++) { c.tick(); } };
+    run(900);
+    c.drop({ type: "donation", donation_amount: 30, username: "Ann", alert_id: "t1" });
+    const s = c.sim;
+    for (let i = 0; i < 2000 && !s.marbles.some((m) => m.sucked); i++) { c.tick(); }
+    const held = s.marbles.filter((m) => m.sucked), hole = held[0].sucked;
+    assert.ok(held.length > 1);
+    assert.equal(c.snapshot().marbles.some((row) => (row[9] || {}).g === 0), false, "a refresh doesn't keep them floating");
+    c.mods.remove(hole);
+    run(600);
+    held.forEach((m) => { assert.ok(!m.sucked && m.g === undefined); });
+    c.queueMarble({ size: 40, weight: 1, art: [] }, "");
+    run(300);
+    assert.equal(s.queue.length, 0);
+});
+
+test("a marble that hangs still at the top doesn't hold up the drops after it", () => {
+    const { cup: c } = cupWith([mod([{ if: "kind", kinds: "follow" }], [{ at: "drop", do: "gravity", x: 0 }])], {});
+    const run = (n) => { for (let i = 0; i < n; i++) { c.tick(); } };
+    c.drop({ type: "follow", username: "Ann", alert_id: "f1" });
+    run(5);
+    c.sim.marbles.forEach((m) => { m.vx = m.vy = 0; });
+    for (let i = 0; i < 5; i++) { c.queueMarble({ size: 40, weight: 1, art: [] }, ""); }
+    run(1500);
+    assert.equal(c.sim.queue.length, 0);
+});
+
 test("black hole: swallows the nearest marbles, then pops; magnet pulls marbles in", () => {
     const t = cupWith([mod([{ if: "kind", kinds: "tip" }], [{ at: "rest", do: "blackhole", n: 5 }])]);
     t.cup.fill(20);
@@ -441,4 +471,82 @@ test("a saved reward finds its modifiers by name, also names with a comma", () =
     assert.deepEqual(find("gone, Glow", ["Glow"]), [0]);
     assert.deepEqual(find("a/b", ["a|b"]), [0], "a reward stores | as /");
     assert.deepEqual(find("", ["Glow"]), []);
+});
+
+/* ------------------------------------------------------------------ after a refresh, and names */
+
+/* A cup saved and loaded again after secs seconds away. */
+function reload(mods, first, secs, props) {
+    let saved = null;
+    const a = cupWith(mods, props, { save: (doc) => { saved = JSON.parse(JSON.stringify(doc)); } });
+    a.cup.restore(null);
+    first(a);
+    saved = JSON.parse(JSON.stringify(a.cup.snapshot()));
+    a.cup.destroy();
+    const b = cupWith(mods, props);
+    const late = b.own ? (b.win.Date || Date).now() : 0;
+    const moved = a.win.Date.now() - late + secs * 1000;
+    const shift = (rows, extra) => rows.forEach((r) => { r[5] -= moved; if (r[extra] && r[extra].t) { r[extra].t -= moved; } });
+    shift(saved.marbles, 9);
+    shift(saved.waiting, 7);
+    saved.saved -= moved;
+    b.cup.restore(saved);
+    b.cup.wake();
+    return { a, b, saved };
+}
+
+test("'some seconds later' goes on after a refresh, once, and falling in isn't done again (KITCUP-7)", () => {
+    const pop = [mod([], [{ at: "drop", do: "size", x: 1.5 }, { at: "after", secs: 20, do: "pop" }])];
+    const drop = (t) => { t.cup.drop(BITS(1)); t.tick(5000); };
+    const soon = reload(pop, drop, 0).b;
+    soon.tick(10000);
+    assert.equal(soon.sim.marbles.length, 1, "not yet: 15 of its 20 seconds");
+    soon.tick(8000);
+    assert.equal(soon.sim.marbles.length, 0, "on time");
+    const late = reload(pop, (t) => { for (let i = 0; i < 60; i++) { t.cup.drop(BITS(1)); } t.tick(19000); }, 600).b;
+    late.tick(45000);
+    assert.equal(late.sim.marbles.length, 0, "all that were due while it was away");
+    const size = reload([mod([], [{ at: "drop", do: "size", x: 1.5 }])], drop, 0);
+    size.saved.shape = "another";
+    const other = cupWith([mod([], [{ at: "drop", do: "size", x: 1.5 }])]);
+    other.cup.restore(size.saved);
+    other.cup.wake();
+    other.tick(5000);
+    assert.ok(Math.abs(other.sim.marbles[0].r - size.a.sim.marbles[0].r) < 0.2, "not half as big again");
+    const once = reload([mod([], [{ at: "after", secs: 2, do: "glow", c: "#ff0000" }])], drop, 5);
+    assert.deepEqual(once.saved.marbles[0][9].d, ["0:0"]);
+    assert.equal(once.b.cup.mods.timers.length, 0, "done before the refresh");
+});
+
+test("a cup saved by an older version: its balloons still pop (KITCUP-7)", () => {
+    const pop = [mod([], [{ at: "after", secs: 20, do: "pop" }])];
+    const r = reload(pop, (t) => { t.cup.drop(BITS(1)); t.tick(5000); }, 0);
+    delete r.saved.marbles[0][9].t;
+    delete r.saved.nth;
+    const old = cupWith(pop);
+    old.cup.restore(r.saved);
+    old.tick(30000);
+    assert.equal(old.sim.marbles.length, 0);
+    assert.equal(old.cup.mods.nth, 0);
+});
+
+test("every Nth alert goes on counting after a refresh (KITCUP-8)", () => {
+    const third = [mod([{ if: "nth", n: 3 }], [{ at: "drop", do: "glow", c: "#ff0000" }])];
+    const { b } = reload(third, (t) => { for (let i = 0; i < 5; i++) { t.cup.drop(BITS(1)); } t.tick(8000); }, 10);
+    b.cup.drop(BITS(1));
+    b.tick(4000);
+    assert.equal(b.sim.marbles.filter((m) => m.look && m.look.glow).length, 2, "the 3rd and the 6th");
+});
+
+test("modifiers never share a name, so a reward runs the one it says (KITCUP-23)", () => {
+    const names = (list) => P(JSON.stringify(list.map((name) => ({ name, then: [] })))).map((m) => m.name);
+    assert.deepEqual(names(["Glow", "glow ", "Glow 2", "Glow"]), ["Glow", "glow 3", "Glow 2", "Glow 4"], "a name that was fine stays");
+    const long = "x".repeat(60);
+    assert.deepEqual(names([long, long]).map((n) => n.length), [60, 60]);
+    assert.notEqual(...names([long, long]));
+    const glow = (c) => mod([{ if: "chance", n: 0 }], [{ at: "drop", do: "glow", c }], { name: "Glow" });
+    const t = cupWith([glow("#ff0000"), glow("#00ff00")], { hc_rewards: "One | r1 | mod | Glow\nTwo | r2 | mod | Glow 2" });
+    t.cup.drop({ type: "points", alert_name: "Two", twitch_reward_id: "r2", username: "Ann", alert_id: "p" });
+    t.tick(3000);
+    assert.equal(t.sim.marbles[0].look.glow, "#00ff00");
 });

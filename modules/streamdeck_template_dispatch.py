@@ -76,6 +76,21 @@ def resolve_streamdeck_options_action(
     return None, None
 
 
+def action_was_removed(template_config: Any, template_name: str, action_name: str) -> bool:
+    """True when the template lists its Stream Deck keys and ``action_name`` isn't one of them (anymore).
+
+    Names of the template's own controls and connector actions count too: a press may use those.
+    """
+    options = template_config.get("streamdeck_options") if isinstance(template_config, dict) else None
+    actions = options.get("actions") if isinstance(options, dict) else None
+    if not isinstance(actions, dict) or resolve_streamdeck_options_action(actions, action_name)[0] is not None:
+        return False
+    from .overlay_names import own_events
+
+    known = own_events(template_config, template_name, template_name)
+    return action_name not in known and f"{template_name}_{action_name}" not in known
+
+
 def plan_streamdeck_template_action_emit(
     *,
     template_name: str,

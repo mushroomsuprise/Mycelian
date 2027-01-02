@@ -33,6 +33,14 @@
     var EVENT_WORDS = {
         next_alert: "An alert plays",
         instant_alert: "An alert plays right away",
+        stream_started: "Your stream starts",
+        stream_ended: "Your stream ends",
+        stream_platform_change: "You go live or offline on one platform",
+        obs_scene_changed: "OBS switches to another scene",
+        obs_recording_started: "OBS starts recording",
+        obs_recording_stopped: "OBS stops recording",
+        obs_mute_changed: "A microphone is muted or unmuted in OBS",
+        timer_tick: "Every few minutes",
         giveaway_start: "A giveaway opens",
         giveaway_entry: "Someone enters the giveaway",
         giveaway_stop: "Giveaway entries close",
@@ -139,6 +147,14 @@
     var EVENT_HINTS = {
         next_alert: "An alert from the alert queue: follows, subs, cheers, raids, donations and more. Alerts play one at a time.",
         instant_alert: "An alert that plays right away without waiting its turn: follows, subs, cheers, raids, donations and more.",
+        stream_started: "You go live on Twitch, YouTube or Kick. Coming back within 10 minutes of a drop isn't a new stream.",
+        stream_ended: "You are no longer live on any platform.",
+        stream_platform_change: "Each time Twitch, YouTube or Kick goes live or offline, with which one it was.",
+        obs_scene_changed: "OBS shows another scene. You can pick one scene below.",
+        obs_recording_started: "A recording starts in OBS.",
+        obs_recording_stopped: "A recording stops in OBS.",
+        obs_mute_changed: "An audio source in OBS, like your microphone, is muted or unmuted.",
+        timer_tick: "Again and again, as often as you set below.",
         giveaway_start: "Giveaway entries open. The keyword is what viewers type to enter.",
         giveaway_entry: "A viewer joins the giveaway.",
         giveaway_stop: "Giveaway entries close. The entries stay until a new giveaway starts.",
@@ -177,11 +193,15 @@
     };
 
     /* Groups for the event picker, in the order they are listed. */
-    var EVENT_GROUP_ORDER = ["Alerts", "Giveaway", "Polls & predictions", "Chat", "Twitch", "Games, music & more",
+    var EVENT_GROUP_ORDER = ["Alerts", "Your stream, OBS & timer", "Giveaway", "Polls & predictions", "Chat", "Twitch", "Games, music & more",
         "Your other templates", "Other"];
     var EVENT_GROUPS = {
         next_alert: "Alerts", instant_alert: "Alerts", hype_train_active: "Alerts", "refresh-alerts": "Alerts",
         alerts_paused: "Alerts", alerts_resumed: "Alerts", pause_status_update: "Alerts",
+        stream_started: "Your stream, OBS & timer", stream_ended: "Your stream, OBS & timer",
+        stream_platform_change: "Your stream, OBS & timer", timer_tick: "Your stream, OBS & timer",
+        obs_scene_changed: "Your stream, OBS & timer", obs_recording_started: "Your stream, OBS & timer",
+        obs_recording_stopped: "Your stream, OBS & timer", obs_mute_changed: "Your stream, OBS & timer",
         giveaway_start: "Giveaway", giveaway_entry: "Giveaway", giveaway_stop: "Giveaway", giveaway_clear: "Giveaway",
         giveaway_sync: "Giveaway", giveaway_winner: "Giveaway",
         poll_state: "Polls & predictions", poll_ended: "Polls & predictions", prediction_state: "Polls & predictions",
@@ -886,6 +906,8 @@
                 return { event: alertEvent, filter: { alert_type: alertType }, action: action, args: a, chain: [] };
             };
         }
+        /* "Someone subscribes" is a new sub, a resub or gifted subs. */
+        var anySub = ["sub", "resub", "giftsub"];
         var list = [];
         /* Starters that only make sense for this kind of block come first. */
         if (type === "timer") {
@@ -902,7 +924,7 @@
             list.push({ id: "list_follow", icon: "list", label: "Add each follower",
                 description: "Adds a row with the name of everyone who follows.", build: alertRule("follow", "list_add") });
             list.push({ id: "list_sub", icon: "list", label: "Add each sub",
-                description: "Adds a row with the name of everyone who subscribes.", build: alertRule("sub", "list_add") });
+                description: "Adds a row with the name of everyone who subscribes, resubscribes or gifts subs.", build: alertRule(anySub, "list_add") });
         } else if (type === "counter" && !isBlank(ctx.counterId)) {
             var cid = str(ctx.counterId).trim();
             list.push({ id: "count_follow", icon: "hash", label: "Count follows",
@@ -917,7 +939,7 @@
             list.push({ id: "confetti_follow", icon: "sparkles", label: "Confetti on follow",
                 description: "Bursts confetti when someone follows.", build: alertRule("follow", "confetti_burst") });
             list.push({ id: "confetti_sub", icon: "sparkles", label: "Confetti on sub",
-                description: "Bursts confetti when someone subscribes.", build: alertRule("sub", "confetti_burst") });
+                description: "Bursts confetti when someone subscribes, resubscribes or gifts subs.", build: alertRule(anySub, "confetti_burst") });
             list.push({ id: "confetti_raid", icon: "sparkles", label: "Confetti on raid",
                 description: "Bursts confetti when someone raids.", build: alertRule("raid", "confetti_burst") });
             list.push({ id: "confetti_cheer", icon: "sparkles", label: "Confetti on cheer",
@@ -925,6 +947,8 @@
         } else if (media) {
             list.push({ id: "play_follow", icon: "volume", label: "Play on follow",
                 description: "Plays this when someone follows.", build: alertRule("follow", "play_audio") });
+            list.push({ id: "play_sub", icon: "volume", label: "Play on sub",
+                description: "Plays this when someone subscribes, resubscribes or gifts subs.", build: alertRule(anySub, "play_audio") });
             list.push({ id: "play_cheer", icon: "volume", label: "Play on cheer",
                 description: "Plays this when someone cheers bits.", build: alertRule("bit", "play_audio") });
             list.push({ id: "play_raid", icon: "volume", label: "Play on raid",
@@ -934,8 +958,8 @@
                 description: "Shows this for 5 seconds when someone follows.",
                 build: alertRule("follow", "show_for", { seconds: 5 }) });
             list.push({ id: "show_sub", icon: "eye", label: "Show on sub",
-                description: "Shows this for 5 seconds when someone subscribes.",
-                build: alertRule("sub", "show_for", { seconds: 5 }) });
+                description: "Shows this for 5 seconds when someone subscribes, resubscribes or gifts subs.",
+                build: alertRule(anySub, "show_for", { seconds: 5 }) });
             list.push({ id: "show_cheer", icon: "eye", label: "Show on cheer",
                 description: "Shows this for 5 seconds when someone cheers bits.",
                 build: alertRule("bit", "show_for", { seconds: 5 }) });
@@ -1021,7 +1045,7 @@
                 feed: {
                     label: p.label,
                     source: source,
-                    filters: { alert_types: kind ? [kind] : [], rules: [] },
+                    filters: { alert_types: kind ? [].concat(kind) : [], rules: [] },
                     value: value,
                     actions: action.target ? [action] : []
                 }

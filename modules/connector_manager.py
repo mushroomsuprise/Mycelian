@@ -1073,6 +1073,19 @@ class ConnectorManager:
                         changed = True
             return self.save_connectors() if changed else True
 
+    def rename_scene(self, old: str, new: str) -> bool:
+        """Actions that show or hide a box follow their scene's new address. False when that couldn't be saved."""
+        if self._load_failed and not self._recover_after_failed_load():
+            return False
+        with self._lock:
+            changed = False
+            for connector in self.connectors.values():
+                for action in connector.actions or []:
+                    if action.action_type == ActionType.SCENE_BOX and action.scene == old:
+                        action.scene = new
+                        changed = True
+            return self.save_connectors() if changed else True
+
     def remove_connector(self, connector_id: str) -> bool:
         """Remove a connector"""
         try:

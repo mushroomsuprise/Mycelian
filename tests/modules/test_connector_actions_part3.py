@@ -583,6 +583,26 @@ def test_clear_banner(monkeypatch, slot):
     assert exec_action(make("clear_banner"))[0] is False and "couldn't be cleared" in slot["reason"]
 
 
+def test_scene_box(monkeypatch, slot):
+    from modules import web_engine
+    from modules.spore_studio import scene_live
+
+    calls = []
+    engine = types.SimpleNamespace(safe_emit=lambda *a, **k: True)
+    monkeypatch.setattr(web_engine, "web_engine_instance", engine)
+    monkeypatch.setattr(scene_live, "set_box", lambda *a: calls.append(a) or True)
+    action = make("scene_box", scene="main", box="cam", operation="hide")
+    assert exec_action(action)[0] and calls == [("main", "cam", "hide", engine.safe_emit)]
+
+    def gone(*_a):
+        raise scene_live.SceneBoxError("The scene “main” wasn't found.")
+
+    monkeypatch.setattr(scene_live, "set_box", gone)
+    assert exec_action(action)[0] is False and "wasn't found" in slot["reason"]
+    monkeypatch.setattr(web_engine, "web_engine_instance", None)
+    assert exec_action(action)[0] is False and "couldn't be changed" in slot["reason"]
+
+
 class FakeGiveaway:
     def __init__(self):
         self.calls = []

@@ -454,10 +454,30 @@ def test_summary_falls_back_to_label(monkeypatch):
     assert S.summarize("brand_new", {}) == "Brand new"
 
 
+def test_scene_box_options(monkeypatch):
+    from modules.spore_studio import containers
+
+    def box(box_id, name=""):
+        return {"id": box_id, "name": name, "template": "chat"}
+
+    models = [{"route": "main", "name": "Main", "slots": [box("a"), box("b"), box("c", "Camera")]},
+              {"route": "empty", "name": "Empty", "slots": []}]
+    monkeypatch.setattr(containers, "list_container_models", lambda: models)
+    monkeypatch.setattr(containers, "load_container", lambda r: models[0] if r == "main" else None)
+    fields = {f.key: f for f in S.spec_for("scene_box").fields}
+    assert fields["scene"].option_map({}) == {"main": "Main"}
+    assert fields["box"].option_map({"scene": "main"}) == {"a": "chat (1)", "b": "chat (2)", "c": "Camera"}
+    assert fields["box"].option_map({}) == {}
+    assert S.config_problems("scene_box", {"scene": "", "box": ""})
+    assert S.summarize("scene_box", {"scene": "main", "box": "c", "operation": "hide"}) == "Hide Camera in Main"
+    assert S.summarize("scene_box", {"scene": "gone", "box": "x"}) == "Show / hide x in gone"
+    assert S.summarize("scene_box", {}) == "Choose a scene and a box"
+
+
 def test_new_action_specs_and_checks(monkeypatch):
     for kind in ("delete_variable", "run_connector", "set_connector_enabled", "alert_control", "clear_banner",
                  "giveaway_control", "viewer_queue_control", "qa_control", "minigame_control",
-                 "song_request_control", "twitch_run_ad", "twitch_chat_mode", "twitch_set_role"):
+                 "scene_box", "song_request_control", "twitch_run_ad", "twitch_chat_mode", "twitch_set_role"):
         spec = S.spec_for(kind)
         assert spec is not None and spec.group in [g for g, _ in S.ACTION_GROUPS]
         cfg = S.apply_defaults(spec, {})

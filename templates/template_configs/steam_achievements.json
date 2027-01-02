@@ -40,14 +40,14 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
@@ -104,18 +104,29 @@
             "description": "Color for 'game_title'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "game_title_font_family",
             "label": "game_title font family",
             "value": "Renogare.ttf",
-            "description": "Font Family for 'game_title'."
+            "description": "Font Family for 'game_title'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "game_title_font_weight",
             "label": "game_title font weight",
             "value": "normal",
-            "description": "Font Weight for 'game_title'."
+            "description": "Font Weight for 'game_title'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
             "type": "number",
@@ -145,18 +156,29 @@
             "description": "Color for 'ach_message'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "ach_message_font_family",
             "label": "ach_message font family",
             "value": "Renogare.ttf",
-            "description": "Font Family for 'ach_message'."
+            "description": "Font Family for 'ach_message'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "ach_message_font_weight",
             "label": "ach_message font weight",
             "value": "normal",
-            "description": "Font Weight for 'ach_message'."
+            "description": "Font Weight for 'ach_message'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
             "type": "number",
@@ -186,18 +208,29 @@
             "description": "Color for 'level_info'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "level_info_font_family",
             "label": "level_info font family",
             "value": "Renogare.ttf",
-            "description": "Font Family for 'level_info'."
+            "description": "Font Family for 'level_info'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "level_info_font_weight",
             "label": "level_info font weight",
             "value": "normal",
-            "description": "Font Weight for 'level_info'."
+            "description": "Font Weight for 'level_info'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
             "type": "number",
@@ -219,28 +252,62 @@
             "value": 100,
             "min": 0,
             "max": 9999999999,
-            "description": "Goal value (100% fill) for progress bar 'progress' when max kind is fixed."
+            "description": "Goal value (100% fill) for progress bar 'progress' when 100% comes from a number you set ('fixed')."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "progress_max_kind",
-            "label": "progress max kind",
+            "label": "progress: where 100% comes from",
             "value": "fixed",
-            "description": "Max kind for 'progress': 'fixed' or 'counter'."
+            "options": [
+                "fixed",
+                "counter"
+            ],
+            "description": "Where 100% of 'progress' comes from: A number I set ('progress max'), or Another counter (full at that counter's value).",
+            "option_labels": {
+                "fixed": "A number I set",
+                "counter": "Another counter"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
+            "options": [
+                "ease",
+                "ease-in",
+                "ease-out",
+                "ease-in-out",
+                "linear"
+            ],
             "id": "progress_fill_animation_easing",
-            "label": "progress fill animation easing",
+            "label": "progress: how the fill moves",
             "value": "ease-out",
-            "description": "CSS easing for fill width transitions on 'progress'."
+            "description": "How the fill of 'progress' speeds up and slows down.",
+            "option_labels": {
+                "ease": "Smooth",
+                "ease-in": "Slow start",
+                "ease-out": "Slow finish",
+                "ease-in-out": "Slow start and finish",
+                "linear": "Steady"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
+            "options": [
+                "none",
+                "pulse",
+                "shimmer",
+                "scroll"
+            ],
             "id": "progress_near_goal_effect",
             "label": "progress near-goal effect",
             "value": "none",
-            "description": "Animation when near goal for 'progress': none, pulse, shimmer, or scroll."
+            "description": "How 'progress' moves when it is almost full.",
+            "option_labels": {
+                "none": "None",
+                "pulse": "Pulse",
+                "shimmer": "Shimmer",
+                "scroll": "Moving stripes"
+            }
         },
         {
             "type": "color",
@@ -280,8 +347,8 @@
             "label": "progress fill animation duration ms",
             "value": 800,
             "min": 0,
-            "max": 4096,
-            "description": "Fill Animation Duration Ms for 'progress' (pixels)."
+            "max": 60000,
+            "description": "Fill Animation Duration Ms for 'progress' (milliseconds)."
         },
         {
             "type": "color",
@@ -305,25 +372,46 @@
             "description": "Color for 'progress_label'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "progress_label_font_family",
             "label": "progress_label font family",
             "value": "Renogare.ttf",
-            "description": "Font Family for 'progress_label'."
+            "description": "Font Family for 'progress_label'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "progress_label_font_weight",
             "label": "progress_label font weight",
             "value": "normal",
-            "description": "Font Weight for 'progress_label'."
+            "description": "Font Weight for 'progress_label'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "progress_label_text_align",
             "label": "progress_label text align",
             "value": "center",
-            "description": "Text Align for 'progress_label'."
+            "description": "Text Align for 'progress_label'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -364,25 +452,46 @@
             "description": "Color for 'ach_change'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "ach_change_font_family",
             "label": "ach_change font family",
             "value": "Renogare.ttf",
-            "description": "Font Family for 'ach_change'."
+            "description": "Font Family for 'ach_change'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "ach_change_font_weight",
             "label": "ach_change font weight",
             "value": "bold",
-            "description": "Font Weight for 'ach_change'."
+            "description": "Font Weight for 'ach_change'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "ach_change_text_align",
             "label": "ach_change text align",
             "value": "right",
-            "description": "Text Align for 'ach_change'."
+            "description": "Text Align for 'ach_change'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",

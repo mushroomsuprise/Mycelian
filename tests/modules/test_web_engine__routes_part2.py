@@ -615,6 +615,18 @@ def test_giveaway_and_poll_state(engine, sio, monkeypatch):
     assert call(sio, "poll_request_state", {}) == {}
 
 
+def test_hype_train_state(engine, sio, monkeypatch):
+    assert call(sio, "hype_train_request_state") == {"active": False, "ended": False}
+    engine.hype_train_status_update(True, {"level": 2, "event_type": "start"})
+    assert call(sio, "hype_train_request_state")["level"] == 2
+    flush(engine)
+    events = {e["name"]: e["args"][0] for e in sio.get_received()}
+    assert events["hype_train_active"]["window_seconds"] == 300
+    assert events["hype_train_sync"]["active"] is True and events["hype_train_sync"]["seconds_left"] > 290
+    monkeypatch.setattr(engine, "_hype_train", None)
+    assert call(sio, "hype_train_request_state") == {}
+
+
 def test_archipelago_backlog_replay(engine, sio, monkeypatch):
     from modules import archipelago_service
 
@@ -1017,15 +1029,18 @@ def test_twitch_schedule_and_clips_go_to_the_overlay_that_asked(engine, sio, sio
     from modules import alert_images, twitch_overlay_data as tod
 
     monkeypatch.setattr(alert_images, "viewer_pictures", lambda platform, names: {names[0]: f"https://{platform}"})
-    monkeypatch.setattr(tod, "schedule", lambda: {"ok": True, "segments": []})
+    monkeypatch.setattr(alert_images, "chat_badges", lambda: {"vip": {"1": "https://b"}})
+    monkeypatch.setattr(tod, "schedule", lambda fresh=False: {"ok": True, "segments": [fresh]})
     monkeypatch.setattr(tod, "clips", lambda options: {"ok": True, "clips": [options["order"]]})
     monkeypatch.setattr(tod, "video_url", lambda clip: f"https://v/{clip}")
     for event, data, answer, wanted in (
-        ("stream_schedule_request", None, "stream_schedule_update", {"ok": True, "segments": [], "request_id": ""}),
+        ("stream_schedule_request", None, "stream_schedule_update", {"ok": True, "segments": [False], "request_id": ""}),
+        ("stream_schedule_request", {"fresh": True}, "stream_schedule_update", {"ok": True, "segments": [True], "request_id": ""}),
         ("clip_list_request", {"order": "new", "request_id": "r1"}, "clip_list", {"ok": True, "clips": ["new"], "request_id": "r1"}),
         ("clip_video_request", {"clip_id": "C", "request_id": "r2"}, "clip_video", {"url": "https://v/C", "request_id": "r2"}),
         ("viewer_pictures_request", {"platform": "Kick", "names": ["ann"]}, "viewer_pictures",
          {"platform": "kick", "pictures": {"ann": "https://kick"}, "request_id": ""}),
+        ("chat_badges_request", None, "chat_badges", {"badges": {"vip": {"1": "https://b"}}, "request_id": ""}),
     ):
         call(sio, event, data)
         for thread in [t for t in threading.enumerate() if t.name == "OverlayTwitchData"]:
@@ -1033,6 +1048,61 @@ def test_twitch_schedule_and_clips_go_to_the_overlay_that_asked(engine, sio, sio
         flush(engine)
         assert received(sio, answer) == [wanted]
     assert sio2.get_received() == []
+
+
+def test_chat_session_answers_the_overlay_that_asked(engine, sio, sio2, monkeypatch):
+    from modules import chat_session
+
+    monkeypatch.setattr(chat_session, "_session", chat_session.ChatSession(lambda: None))
+    engine.new_message({"id": "m0", "username": "Ann", "message": "hi"})
+    engine.remove_messages(["m0"])
+    engine.clear_chat("twitch")
+    flush(engine)
+    sio.get_received(), sio2.get_received()
+    call(sio, "chat_session_request", {"session": "", "alive": False})
+    for thread in [t for t in threading.enumerate() if t.name == "ChatSessionAnswer"]:
+        thread.join(5)
+    flush(engine)
+    (answer,) = received(sio, "chat_session")
+    assert answer["session"] and answer["sessions"] == [answer["session"]]
+    assert [(r["event"], r["data"]) for r in answer["removed"]] == [("remove-messages", ["m0"]), ("clear-chat", {"platform": "twitch"})]
+    assert sio2.get_received() == []
+
+
+def test_live_values_go_to_the_overlay_that_asked(engine, sio, sio2, monkeypatch):
+    from modules import overlay_numbers, stream_state
+
+    monkeypatch.setattr(stream_state, "answer", lambda data: {"live": True, "asked": data})
+    monkeypatch.setattr(overlay_numbers, "get_channel_numbers", lambda: SimpleNamespace(request=lambda names: {"names": names}))
+    monkeypatch.setattr(overlay_numbers, "variables", lambda data: {"values": {"deaths": 3}})
+    monkeypatch.setattr(overlay_numbers, "about", lambda: {"accounts": ["twitch"]})
+    for event, data, answer, wanted in (
+        ("stream_state_request", {"inputs": ["Mic"]}, "stream_state", {"live": True, "asked": {"inputs": ["Mic"]}}),
+        ("channel_numbers_request", {"names": ["followers"]}, "channel_numbers", {"names": ["followers"]}),
+        ("channel_numbers_request", "junk", "channel_numbers", {"names": None}),
+        ("overlay_variables_request", {"names": ["deaths"]}, "overlay_variables", {"values": {"deaths": 3}}),
+    ):
+        call(sio, event, data)
+        flush(engine)
+        assert received(sio, answer) == [wanted]
+    assert sio2.get_received() == []
+    assert engine.app.test_client().get("/api/spore-studio/live-info").get_json() == {"accounts": ["twitch"]}
+
+
+def test_test_alerts_with_your_own_details(engine, monkeypatch):
+    http = engine.app.test_client()
+    for event, queued in (("instant_alert", False), ("next_alert", True)):
+        body = {"event": event, "alert": {"kind": "raid", "name": "Ann", "amount": 40}}
+        made = http.post("/api/spore-studio/test-alert", json=body).get_json()["payload"]
+        assert (made["username"], made["raider_count"], "queue_seq" in made) == ("Ann", 40, queued)
+    assert http.post("/api/spore-studio/test-alert").get_json()["payload"]["username"]
+    sent = []
+    monkeypatch.setattr(engine, "_preview_iframe_sid_list", lambda token: ["sid"])
+    monkeypatch.setattr(engine, "safe_emit", lambda event, body, to=None: sent.append((event, body, to)))
+    body = {"token": "t", "event": "next_alert", "alert": {"kind": "sub", "name": "Ann", "tier": "2"}}
+    assert http.post("/api/spore-studio/preview/emit", json=body).get_json() == {"ok": True, "event": "next_alert"}
+    event, alert, to = sent[0]
+    assert (event, to, alert["username"], alert["tier"]) == ("next_alert", "sid", "Ann", 2)
 
 
 def test_now_playing_art(engine, monkeypatch):

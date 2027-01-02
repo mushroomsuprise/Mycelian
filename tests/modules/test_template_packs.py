@@ -314,10 +314,13 @@ def test_renaming_bar_leaves_sub_bar_alone():
 
 
 def test_a_failed_install_leaves_nothing(env, monkeypatch):
-    from modules.spore_studio import template_parser_back as back
+    from modules.spore_studio import save_pipeline
 
     path = one_template(env, [block("text")], {"a.png": "x"})
-    monkeypatch.setattr(back, "save_sidecar", lambda *a: False)
+    def full(files):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(save_pipeline, "_write_together", full)
     with pytest.raises(tp.BundleError):
         tp.install_pack(path)
     assert [str(p) for p in Path(env.tmp).rglob("nice*")] == []

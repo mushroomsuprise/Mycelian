@@ -42,6 +42,7 @@ SAMPLE_S = 300.0          # spacing of the viewer chart's points
 SAVE_S = 300.0
 MAX_HISTORY = 300
 MAX_ITEMS = 200           # changes, clips and markers per stream
+START_NEWS_S = 600.0      # a stream that began longer ago was already running: no "stream started"
 
 
 def _clean_history(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -151,6 +152,12 @@ class StreamSessions:
         self.wake = threading.Event()
         # Called on the service thread with a finished stream when its report is ready.
         self.on_finished: List[Callable[[Dict[str, Any]], None]] = []
+        # Called when a platform goes live or offline: {"platform", "live"}, and "first" (a new
+        # stream began) or "last" (nothing is live any more) with its "seconds".
+        self.on_live: List[Callable[[Dict[str, Any]], None]] = []
+        self._maybe_new = ""         # a stream that looks new, until the running one was read
+        # platform -> (when, viewers): the newest count, for overlays.
+        self.viewers_now: Dict[str, Tuple[float, int]] = {}
 
     # ----- live state ---------------------------------------------------------------------
 
@@ -166,10 +173,42 @@ class StreamSessions:
         self._dirty = True
         self.wake.set()
 
-    def platform_live(self, platform: str, started: float = 0.0) -> None:
-        """*started* is the platform's own start time when it is known."""
+    def _tell(self, change: Dict[str, Any]) -> None:
+        for callback in list(self.on_live):
+            try:
+                callback(change)
+            except Exception:
+                logger.warning("Live change: a listener failed", exc_info=True)
+
+    def platform_live(self, platform: str, started: float = 0.0, *, known: bool = False) -> None:
+        """*started* is the platform's own start time when it is known. *known*: the stream was
+        already running when Mycelian started."""
         if platform not in PLATFORMS:
             return
+        with self._lock:
+            before = self.current
+            was_live = bool(before and platform in before["live"])
+        self._platform_live(platform, started)
+        if was_live:
+            return
+        with self._lock:
+            cur, first = self.current, False
+            if cur is not None and cur is not before and not known and self._clock() - cur["started"] < START_NEWS_S:
+                if self._loaded:
+                    first = True
+                else:
+                    self._maybe_new = platform  # it can turn out to be the one from before a restart
+        self._tell({"platform": platform, "live": True, "first": first})
+
+    def _settle_new(self) -> None:
+        """The running stream was read, or can't be: what looked new is new."""
+        with self._lock:
+            platform, self._maybe_new = self._maybe_new, ""
+            live = bool(self.current and self.current["live"])
+        if platform and live:
+            self._tell({"platform": platform, "live": True, "first": True, "again": True})
+
+    def _platform_live(self, platform: str, started: float) -> None:
         with self._lock:
             now = self._clock()
             started = min(started, now) if started > 0 else now
@@ -207,11 +246,15 @@ class StreamSessions:
             if cur is None or platform not in cur["live"]:
                 return
             cur["live"].remove(platform)
+            self.viewers_now.pop(platform, None)
+            change = {"platform": platform, "live": False, "last": not cur["live"],
+                      "seconds": self._clock() - cur["started"]}
             if not cur["live"]:
                 cur["ended"] = cur["last_seen"] = self._clock()
                 cur["reported"] = False
                 logger.info("Stream ended")
             self._changed()
+        self._tell(change)
 
     # ----- things that happen during a stream -----------------------------------------------
 
@@ -255,6 +298,7 @@ class StreamSessions:
 
     def note_viewers(self, count: int, platform: str = "twitch") -> None:
         with self._lock:
+            self.viewers_now[platform] = (self._clock(), count)
             cur = self.current
             if cur is None or cur["ended"]:
                 return
@@ -279,8 +323,11 @@ class StreamSessions:
             if self._loaded:
                 return
         data, ok = database_manager.get_data_checked(CURRENT_PATH)
-        if not ok:
-            return
+        if ok:
+            self._take_up(data)
+        self._settle_new()
+
+    def _take_up(self, data: Any) -> None:
         with self._lock:
             self._loaded = True
             if not isinstance(data, dict) or not data.get("started"):
@@ -301,6 +348,7 @@ class StreamSessions:
             # A platform said it is live before this was read. The same rule as in platform_live.
             if self._created - cur["ended"] < RESUME_S or new["started"] < cur["ended"]:
                 self.current = _continued(cur, new)
+                self._maybe_new = ""
             else:
                 self._to_keep.append((cur, not cur.get("reported")))
             self._dirty = True
@@ -563,10 +611,12 @@ def start_stream_sessions() -> None:
     global _thread
     if _thread is not None and _thread.is_alive():
         return
-    from . import stream_report
+    from . import stream_report, stream_state
 
     if stream_report.announce not in _sessions.on_finished:
         _sessions.on_finished.append(stream_report.announce)
+    if stream_state.live_changed not in _sessions.on_live:
+        _sessions.on_live.append(stream_state.live_changed)
     _stop.clear()
     _thread = threading.Thread(target=_loop, name="StreamSessions", daemon=True)
     _thread.start()

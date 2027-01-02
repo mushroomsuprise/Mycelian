@@ -170,6 +170,10 @@ class Simulator:
             return True
         return sid in self._held
 
+    def pretend_pages(self) -> Optional[set]:
+        """The pages ignores_save is true for; None when that is every page."""
+        return None if self._ignoring else set(self._held)
+
     def page_gone(self, sid: str) -> None:
         self._held.discard(sid)
 
@@ -379,7 +383,7 @@ class Simulator:
                         return ""
                     progress = int(goal * share)
                     self._send({"type": "hype_train_progress", "level": level, "progress": progress, "goal": goal,
-                                "timestamp": time.time(), "simulated": True})
+                                "total": progress, "timestamp": time.time(), "simulated": True})
                     engine.hype_train_status_update(True, {"level": level, "progress": progress, "goal": goal,
                                                            "event_type": "progress", "expires_at": expires})
         finally:
@@ -446,4 +450,5 @@ def stop_simulator() -> None:
 
 
 ignores_save: Callable[[str], bool] = _simulator.ignores_save
+pretend_pages: Callable[[], Optional[set]] = _simulator.pretend_pages
 page_gone: Callable[[str], None] = _simulator.page_gone

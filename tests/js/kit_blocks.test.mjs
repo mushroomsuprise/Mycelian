@@ -9,7 +9,7 @@ import { loadScript, makeIo, makeWindow, plain } from "./helpers/env.mjs";
 import { setupRuntime } from "./helpers/spore_runtime.mjs";
 
 const DIR = "assets/default_assets/spore_studio/kit/";
-const TYPES = ["emote_combo", "stream_schedule", "clip_player", "bingo_card", "chat_avatars", "splits"];
+const TYPES = ["emote_combo", "stream_schedule", "clip_player", "bingo_card", "chat_avatars", "splits", "chat_box", "slideshow"];
 
 /* One mounted block: attrs are settings by key. */
 function block(type, attrs = {}, opts = {}) {
@@ -49,6 +49,47 @@ test("chat messages become text and pictures, counted in characters", () => {
     assert.deepEqual(parts.map((p) => p.text), ["😀 ", "Kappa", " hi"]);
     assert.match(parts[1].url, /\/25\//);
     assert.equal(plain(kit.chatParts({ message: "x", fragments: [{ type: "emote", emote_id: "9", text: "LUL" }] }))[0].text, "LUL");
+});
+
+test("chat messages: the other services' emotes are pictures only when switched on and from their own addresses", () => {
+    const { kit } = block("emote_combo");
+    const raw = {
+        message: "Kappa KEKW x y", fragments: [{ type: "emote", emote_id: "25", text: "Kappa" }, { type: "text", text: " KEKW x y" }],
+        emote_parts: [{ text: "Kappa", url: "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0", service: "twitch" }, { text: " " },
+            { text: "KEKW", url: "https://cdn.7tv.app/emote/1/2x.webp", service: "7tv", over: true }, { text: " " },
+            { text: "x", url: "https://evil.test/a.png", service: "7tv" }, { text: " " },
+            { text: "y", url: "https://cdn.betterttv.net/emote/1/2x", service: "bttv" }]
+    };
+    assert.deepEqual(plain(kit.messageParts(raw, {})), plain(kit.chatParts(raw)));
+    const parts = plain(kit.messageParts(raw, { "7tv": true }));
+    assert.deepEqual(parts.map((p) => p.text), ["Kappa", " ", "KEKW", " x y"]);
+    assert.match(parts[0].url, /\/3\.0$/);
+    assert.equal(parts[2].over, true);
+    assert.equal(parts[3].url, undefined);
+    for (const bad of ["http://cdn.7tv.app/x", "https://cdn.7tv.app.evil.test/x", "javascript:alert(1)", "https://evil.test/https://cdn.7tv.app/", null]) {
+        assert.equal(kit.emoteHost(bad), false, String(bad));
+    }
+});
+
+test("emote combo and avatars: a 7TV emote is a picture when the block is set to it, else the word it was", () => {
+    const url = "https://cdn.7tv.app/emote/1/2x.webp";
+    const say = { username: "Mossling", message: "peepoHappy", platform: "twitch", emote_parts: [{ text: "peepoHappy", url, service: "7tv" }] };
+    const combo = (attrs) => {
+        const b = block("emote_combo", { ec_min: 2, ...attrs });
+        b.on("new-message", say);
+        b.on("chat_combo", { text: "peepoHappy", recent_ages: [1], viewers: 2, emote: false });
+        return b.el.querySelectorAll("img").map((i) => i.src || i.getAttribute("src")).filter(Boolean);
+    };
+    assert.deepEqual(combo({}), []);
+    assert.deepEqual(combo({ ec_7tv: "true" }), [url]);
+    const avatar = (attrs) => {
+        const b = block("chat_avatars", attrs);
+        b.on("new-message", say);
+        b.clock.tick(100);
+        return b.el.querySelectorAll("img").map((i) => i.src || i.getAttribute("src")).filter((u) => u === url).length;
+    };
+    assert.equal(avatar({}), 0);
+    assert.equal(avatar({ avt_emotes: "true" }), 1);
 });
 
 test("every block draws its sample for the editor", () => {
@@ -313,9 +354,176 @@ test("clip player: a wrong link goes back to the usual clips", () => {
     b.on("clip_list", { request_id: list()[0].request_id, clips: [c] });
     b.made.action("clips_play_one", { text: "nonsense" });
     b.on("clip_list", { request_id: list()[1].request_id, clips: [] });
-    assert.equal(list().length, 3);
-    b.on("clip_list", { request_id: list()[2].request_id, clips: [c] });
+    assert.equal(list().length, 2, "the list it had goes on");
     assert.equal(b.made.player.playing, true);
+    assert.equal(b.made.player.single, false);
+});
+
+test("clip player: playing one clip goes back to where the usual clips were, also when a rule started them (KITCUP-24)", () => {
+    const clip = (id) => ({ id, title: id, duration: 5, embed_url: "https://c/e?clip=" + id, own: false });
+    for (const auto of ["true", "false"]) {
+        const b = block("clip_player", { cpl_autoplay: auto }), list = () => asked(b, "clip_list_request"), started = () => b.out.filter((e) => e[0] === "clip_started").map((e) => e[1].title);
+        if (auto === "false") { b.made.action("clips_play"); }
+        b.on("clip_list", { request_id: list()[0].request_id, clips: ["A", "B", "C"].map(clip) });
+        b.clock.tick(8000);
+        assert.deepEqual(started(), ["A", "B"]);
+        b.made.action("clips_play_one", { text: "X" });
+        b.on("clip_list", { request_id: list()[1].request_id, clips: [clip("X")] });
+        b.clock.tick(16000);
+        assert.deepEqual(started(), ["A", "B", "X", "B", "C"], "start by itself: " + auto);
+        b.made.action("clips_stop");
+        assert.equal(b.made.player.playing, false);
+    }
+    const b = block("clip_player", { cpl_autoplay: "false" }), list = () => asked(b, "clip_list_request");
+    b.made.action("clips_play");
+    b.on("clip_list", { request_id: list()[0].request_id, clips: [clip("A")] });
+    b.made.action("clips_stop");
+    b.made.action("clips_play_one", { text: "X" });
+    b.on("clip_list", { request_id: list()[1].request_id, clips: [clip("X")] });
+    b.clock.tick(20000);
+    assert.equal(b.made.player.playing, false, "stopped before: nothing to go back to");
+});
+
+test("clip player: keeps looking until something has played, also without Start over (KITCUP-6)", () => {
+    const b = block("clip_player", { cpl_loop: "false" }), list = () => asked(b, "clip_list_request");
+    b.on("clip_list", { request_id: list()[0].request_id, clips: [] });
+    b.clock.tick(61000);
+    assert.equal(list().length, 2, "asks again");
+    b.on("clip_list", { request_id: list()[1].request_id, clips: [{ id: "A", title: "A", duration: 5, own: false }] });
+    b.clock.tick(61000);
+    assert.equal(list().length, 3, "a clip that can't play isn't something that played");
+    b.on("clip_list", { request_id: list()[2].request_id, clips: [{ id: "A", title: "A", duration: 5, embed_url: "https://c/e?clip=A", own: false }] });
+    b.clock.tick(200000);
+    assert.equal(list().length, 3, "played once: done");
+});
+
+/* ----- sizes: the fake page has no layout, so these give their boxes a size ----- */
+
+const size = (node, props) => { for (const [k, get] of Object.entries(props)) { Object.defineProperty(node, k, { configurable: true, get }); } };
+
+test("avatars: a bubble or name near the edge moves in, its arrow stays over the avatar (KITCUP-9)", () => {
+    const b = block("chat_avatars"), g = b.made.garden;
+    g.width = () => 800;
+    b.on("new-message", { username: "Ann", message: "a long message", platform: "twitch" });
+    const a = g.list[0];
+    size(a.bubble, { offsetWidth: () => 200 });
+    size(a.label, { offsetWidth: () => 120 });
+    const at = (x) => { a.x = x; g.measure(a); g.place(a); return ["--avt-in", "--avt-arrow"].map((p) => parseFloat(a.bubble.style.getPropertyValue(p)) || 0); };
+    assert.deepEqual(at(400), [0, 0]);
+    assert.deepEqual(at(40), [60, 60]);
+    assert.equal(parseFloat(a.label.style.getPropertyValue("--avt-in")), 20);
+    assert.deepEqual(at(790), [-90, -84], "the arrow stays on the bubble");
+    size(a.bubble, { offsetWidth: () => 900 });
+    assert.equal(at(400)[0], 50, "wider than the block: its start shows");
+});
+
+test("avatars: a busy chat is measured once a frame, not once a message", () => {
+    const b = block("chat_avatars"), g = b.made.garden;
+    b.on("new-message", { username: "Ann", message: "hi", platform: "twitch" });
+    const a = g.list[0];
+    let reads = 0;
+    size(a.label, { offsetWidth: () => { reads++; return 120; } });
+    for (let i = 0; i < 20; i++) { b.on("new-message", { username: "Ann", message: "hi " + i, platform: "twitch" }); }
+    assert.equal(reads, 0);
+    g.tick(16);
+    g.tick(32);
+    assert.equal(reads, 1);
+});
+
+test("splits: fewer rows than asked for when they don't fit, so the current split shows (KITCUP-13)", () => {
+    const b = block("splits", { spl_rows: 14 });
+    const splits = Array.from({ length: 20 }, (_, i) => ({ name: "S" + i, pb_ms: i * 1000 }));
+    const proto = Object.getPrototypeOf(b.el);
+    size(proto, {
+        clientHeight() { return this.classList.contains("spore-spl-rows") ? 180 : 300; },
+        scrollHeight() { return this.children.length * 20; },
+    });
+    b.on("livesplit_state", { connected: true, phase: "Running", running: false, index: 12, splits });
+    const names = texts(b, ".spore-spl-name");
+    assert.equal(names.length, 9);
+    assert.ok(names.includes("S12") && names.includes("S19"), names.join());
+    assert.equal(b.el.querySelectorAll(".is-current").length, 1);
+});
+
+test("splits: LiveSplit closing during a run leaves the list where it was (KITCUP-14)", () => {
+    const splits = Array.from({ length: 20 }, (_, i) => ({ name: "S" + i, pb_ms: i * 1000 }));
+    const gone = { connected: false, phase: "NotRunning", last_phase: "Running", running: false, index: 12, splits };
+    for (const before of [true, false]) {
+        const b = block("splits", { spl_hide: "false" });
+        if (before) { b.on("livesplit_state", { connected: true, phase: "Running", running: true, index: 12, splits }); }
+        b.on(before ? "livesplit_update" : "livesplit_state", gone);
+        assert.equal(b.el.querySelector(".is-current .spore-spl-name").textContent, "S12", "loaded before: " + before);
+    }
+});
+
+test("bingo: a text too long for its square shrinks until it fits (KITCUP-15)", () => {
+    const b = block("bingo_card");
+    const proto = Object.getPrototypeOf(b.el);
+    size(proto, {
+        clientHeight() { return 100; },
+        offsetHeight() { const s = parseFloat(this.style.getPropertyValue("--bng-fit")) || 0.85; return this.textContent.length * 3 * s * s; },
+    });
+    b.on("bingo_state", { state: "open", size: 2, winners: [], squares: ["Raid!", "x".repeat(60), "y".repeat(400), "z"].map((text, i) => ({ n: i + 1, text })) });
+    const fit = b.el.querySelectorAll(".spore-bng-sq").map((sq) => parseFloat(sq.lastChild.style.getPropertyValue("--bng-fit")) || 0);
+    assert.equal(fit[0], 0);
+    assert.ok(fit[1] < 0.85 && fit[1] > 0.6, String(fit[1]));
+    assert.equal(fit[2], 0.4, "no smaller than this");
+});
+
+test("bingo: an overlay that loads after the round shows its last board when asked to (KITCUP-16)", () => {
+    const idle = { state: "idle", size: 0, squares: [], winners: [], last_board: { title: "Bingo", size: 1, squares: [{ n: 1, text: "S1", done: true }], winners: [{ name: "Ann" }] } };
+    const b = block("bingo_card", { bng_hide: "false" });
+    b.on("bingo_state", idle);
+    assert.match(b.el.textContent, /S1/);
+    assert.match(b.el.textContent, /BINGO! Ann/);
+    assert.ok(!b.el.classList.contains("spore-kit-away"));
+    const hidden = block("bingo_card");
+    hidden.on("bingo_state", idle);
+    assert.ok(hidden.el.classList.contains("spore-kit-away"));
+});
+
+test("emote combo: an equally big combo doesn't push out the one on screen (KITCUP-17)", () => {
+    const b = block("emote_combo", { ec_min: 2 }), combo = (text, n) => b.on("chat_combo", { text, recent_ages: Array.from({ length: n - 1 }, () => 1), emote: true });
+    combo("KEKW", 3);
+    combo("LUL", 3);
+    assert.match(b.el.textContent, /KEKW/);
+    combo("LUL", 4);
+    assert.match(b.el.textContent, /LUL/);
+});
+
+test("schedule: the action asks Twitch again, the timer doesn't (KITCUP-10)", () => {
+    const b = block("stream_schedule"), ask = () => asked(b, "stream_schedule_request").map((d) => plain(d));
+    b.made.action("schedule_refresh");
+    b.clock.tick(600000);
+    assert.deepEqual(ask(), [{}, { fresh: true }, {}]);
+});
+
+const soon = (b, h, more) => { const at = b.win.Date.now() + h * 3600000; return Object.assign({ start: new Date(at).toISOString(), end: new Date(at + 3600000).toISOString(), title: "T" + h }, more); };
+
+test("schedule: Only the next stream never shows a cancelled one (KITCUP-11)", () => {
+    const b = block("stream_schedule", { sch_layout: "next", sch_cancelled: "true" });
+    b.on("stream_schedule_update", { ok: true, segments: [soon(b, 2, { cancelled: true }), soon(b, 50)] });
+    assert.deepEqual(texts(b, ".spore-sch-what"), ["T50"]);
+});
+
+test("schedule: streams that don't fit are left out of the list, never cut in half (KITCUP-12)", () => {
+    const b = block("stream_schedule");
+    const proto = Object.getPrototypeOf(b.el);
+    size(proto, { clientHeight: () => 300, offsetHeight: () => 70, offsetTop() { return 40 + 80 * Array.from(this.parentNode.children).indexOf(this); } });
+    b.on("stream_schedule_update", { ok: true, segments: [1, 30, 60, 90, 120].map((h) => soon(b, h)) });
+    assert.deepEqual(Array.from(b.el.querySelectorAll(".spore-sch-row")).map((r) => r.classList.contains("is-cut")), [false, false, false, true, true]);
+});
+
+test("schedule: the words around the times are in the page's language (KITCUP-GAP-3)", () => {
+    const words = block("stream_schedule").kit.get("stream_schedule").words;
+    const en = words("en-US"), de = words("de-DE"), ja = words("ja-JP"), min = 60000;
+    assert.deepEqual([en.today, en.tomorrow, en.now, en.until(125 * min), en.until(5 * min), en.until(49 * 60 * min)],
+        ["Today", "Tomorrow", "now", "in 2 h 5 min", "in 5 min", "in 2 days"]);
+    assert.deepEqual([de.today, de.tomorrow, de.now], ["Heute", "Morgen", "jetzt"]);
+    assert.equal(de.until(125 * min).replace(/\s/g, " "), "in 2 Std. 5 Min.");
+    assert.equal(de.until(120 * min).replace(/\s/g, " "), "in 2 Std.");
+    assert.equal(de.until(49 * 60 * min), "in 2 Tagen");
+    assert.match(ja.until(125 * min), /^2\s?時間後$/, "where the unit isn't last: hours alone");
 });
 
 test("blocks with nothing to show take their background away too", () => {

@@ -149,3 +149,8 @@ def test_asked_and_shown_fire_connector_triggers(qa, monkeypatch):
     count = len(seen)
     qa.next()  # nothing left: nothing shown
     assert len(seen) == count
+
+
+def test_overlays_know_the_command(qa):
+    qa.settings.command = "vraag"
+    assert qa.overlay_state()["command"] == "!vraag"

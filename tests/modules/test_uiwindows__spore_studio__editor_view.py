@@ -180,6 +180,15 @@ def test_editor_host_reload_and_open_external(monkeypatch, isolate):
     ev.on_editor_host(SimpleNamespace(args={"action": "ready"}))
 
 
+def test_editor_host_import_opens_the_file_question(monkeypatch):
+    from modules.uiwindows import packs_ui
+
+    asked = []
+    monkeypatch.setattr(packs_ui, "import_pack", lambda *a: asked.append(a))
+    ev.on_editor_host(SimpleNamespace(args={"action": "import"}))
+    assert asked == [()]
+
+
 def test_editor_host_export_to_asks_for_a_folder(monkeypatch):
     from modules.uiwindows import template_bundle_ui
 
@@ -414,3 +423,22 @@ def test_open_guide_in_a_loaded_editor_keeps_unsaved_edits(monkeypatch):
     state["ready"] = False  # still loading: the guide goes with the next load
     ev.open_guide("subathon")
     assert reloads == ["subathon"] and len(scripts) == 1
+
+
+# ---------------------------------------------------------------- news for an open editor
+
+def test_an_open_editor_hears_about_renamed_and_deleted_templates():
+    ev.tell_template_renamed("a", "b")  # no editor open: nothing to tell
+    sent = []
+    frame = SimpleNamespace(client=SimpleNamespace(run_javascript=sent.append))
+    ev._live_state["current"] = {"iframe": frame, "ready": True}
+    ev.tell_template_renamed('a"b', "c")
+    ev.tell_template_deleted("d")
+    assert '{"source": "mycelian-host", "type": "spore_template_renamed", "old": "a\\"b", "new": "c"}' in sent[0]
+    assert '{"source": "mycelian-host", "type": "spore_template_deleted", "name": "d"}' in sent[1]
+
+    def closed(_code):
+        raise RuntimeError("the window is gone")
+
+    ev._live_state["current"] = {"iframe": SimpleNamespace(client=SimpleNamespace(run_javascript=closed)), "ready": True}
+    ev.tell_template_deleted("d")

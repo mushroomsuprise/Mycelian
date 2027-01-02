@@ -113,3 +113,10 @@ def test_queue_plumbing_fields_are_tagged(no_outputs):
     for ev in er.get_event_registry()["events"]:
         for field in ev.get("payload") or []:
             assert bool(field.get("plumbing")) == (field["key"] in er.PLUMBING_FIELDS), (ev["event"], field["key"])
+
+
+def test_names_and_texts_are_marked_as_open_values():
+    rows = {row["event"]: {f["key"]: f for f in row["payload"]} for row in er.get_event_registry()["events"]}
+    for key in ("sender", "receiver", "item", "location", "text"):
+        assert rows["archipelago_message"][key]["open_values"] is True
+    assert "open_values" not in rows["poll_state"]["status"]

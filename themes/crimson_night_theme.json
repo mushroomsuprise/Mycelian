@@ -11,7 +11,7 @@
   "bg_overlay": "rgba(0, 0, 0, 0.6)",
   "text_primary": "rgb(240, 230, 230)",
   "text_secondary": "rgba(240, 230, 230, 0.8)",
-  "text_muted": "rgba(200, 180, 180, 0.6)",
+  "text_muted": "rgba(200, 180, 180, 0.7)",
   "text_inverse": "rgb(12, 12, 12)",
   "border_default": "rgba(255, 255, 255, 0.08)",
   "border_subtle": "rgba(255, 255, 255, 0.04)",

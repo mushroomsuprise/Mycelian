@@ -5,6 +5,7 @@
 (function () {
     var Layout = window.MycelianContainerLayout;
     var Measure = window.MycelianContainerMeasure;
+    var Tools = window.MycelianContainerTools;
     var UI = window.SporeUI;
     /* One colour per shared space, in the order the spaces first appear. */
     var SPACE_COLORS = ["#4fc3f7", "#ffb74d", "#ba68c8", "#81c784", "#f06292", "#ffd54f"];
@@ -35,6 +36,10 @@
         explicit: Measure ? Measure.createExplicitSizes() : null,
         flagged: [],
         dragging: false,
+        // The bar between two boxes that is being dragged ({space, index}): the boxes keep sharing.
+        gapDragging: null,
+        // The box Ctrl+C copied, as JSON (this editor only).
+        copied: null,
         known: {},
         splitPadding: {},
         // Unit (px / pct) picked for a min or max that has no value yet: "slotId:min" -> unit.
@@ -95,6 +100,11 @@
         boxes: paletteBoxes,
         selectBox: paletteSelectBox,
         openSection: paletteOpenSection,
+        /* For All templates (studio_home_scenes.js): copy or delete any scene, open or not. */
+        duplicateScene: function (route, name) { return duplicateContainer({ route: route, name: name }); },
+        deleteScene: function (route) { return deleteContainer(route); },
+        newScene: function () { createContainer(); },
+        addToObs: function () { addSceneToObs(); },
         /* Switch modes ("templates" | "containers"), asking about unsaved scene edits first.
            Resolves true once switched and (for scenes) a scene is loaded, false when the user keeps
            editing the scene. ``route``: the scene to open. */
@@ -153,6 +163,7 @@
                     var serverText = body && body.error ? String(body.error) : "";
                     var err = new Error(serverText || ("Request failed (" + response.status + ")"));
                     err.status = response.status;
+                    err.changed = !!(body && body.changed);
                     err.userText = response.status < 500 ? serverText : "";
                     err.details = [url, "HTTP " + response.status, serverText].filter(function (s) { return !!s; }).join(" | ");
                     throw err;
@@ -199,16 +210,37 @@
         return { w: Math.max(80, snapValue(width / 2)), h: Math.max(80, snapValue(height / 3)) };
     }
 
+    function newSlotId() {
+        return "slot" + Math.random().toString(36).slice(2, 8);
+    }
+
+    /* A Z-order above every box there is. */
+    function topOfStack() {
+        var slots = state.model.slots || [];
+        var top = slots.reduce(function (most, slot) { return Math.max(most, Number(slot.z) || 0); }, 0);
+        if (top < LIMITS.z[1]) { return top + 1; }
+        slots.slice().sort(function (a, b) {
+            return (a.z - b.z) || (slots.indexOf(a) - slots.indexOf(b));
+        }).forEach(function (slot, i) { slot.z = i + 1; });
+        return slots.length + 1;
+    }
+
+    /* What a box is called: its own name, else its template. */
+    function boxLabel(slot) {
+        return slot.name || slot.template;
+    }
+
     function blankSlot(template, x, y) {
         var size = newBoxSize(template);
         return {
-            id: "slot" + Math.random().toString(36).slice(2, 8),
+            id: newSlotId(),
+            name: "",
             template: template,
             x: Math.round(x),
             y: Math.round(y),
             w: size.w,
             h: size.h,
-            z: (state.model.slots || []).length + 1,
+            z: topOfStack(),
             opacity: 100,
             visible: true,
             locked_position: false,
@@ -239,7 +271,27 @@
             el.classList.toggle("is-saved", !state.dirty && !!state.model);
         }
         updateToolbar();
+        if (unsavedWork) { if (state.dirty) { unsavedWork.changed(); } else { unsavedWork.clean(); } }
     }
+
+    /* Keeps a copy of unsaved scene edits for after a crash (unsaved_work.js). */
+    var unsavedWork = window.SporeUnsavedWork ? window.SporeUnsavedWork.track("scene", {
+        name: openRouteNow,
+        title: function () { return state.model ? state.model.name || "/" + openRouteNow() : ""; },
+        model: function () { return state.model; },
+        busy: function () { return state.dirty; },
+        put: function (model) {
+            commitInspectorField();
+            endNudge();
+            // Undo goes back to the scene as it was saved.
+            pushHistory();
+            state.model = model;
+            state.selectedId = null;
+            markDirty();
+            renderAll();
+            notify({ type: "success", title: "Your unsaved scene changes are back", message: "Click Save to keep them." });
+        }
+    }) : null;
 
     /* Returns true when it added an undo step (false: no scene, or the same as the last step). */
     function pushHistory() {
@@ -306,7 +358,7 @@
     function updateToolbar() {
         var has = !!state.model;
         var had = document.activeElement;
-        [["mc-btn-duplicate", has], ["mc-btn-delete", has], ["mc-btn-save", has], ["mc-btn-preview", has],
+        [["mc-btn-duplicate", has], ["mc-btn-delete", has], ["mc-btn-save", has], ["mc-btn-preview", has], ["mc-btn-obs", has],
             ["mc-btn-undo", has && state.history.length > 0], ["mc-btn-redo", has && state.future.length > 0]
         ].forEach(function (item) {
             var button = $(item[0]);
@@ -444,18 +496,17 @@
             Math.abs((ev.clientY || 0) - (press.y || 0)) >= DRAG_START_PX;
     }
 
+    /* Previews make no sound and change nothing outside their page: the scene may be live in OBS. */
     function embedSrc(slot) {
-        var volume = slot.audio && slot.audio.muted ? 0 : (slot.audio ? slot.audio.volume : 100);
-        var muted = (slot.audio && slot.audio.muted) || volume <= 0 ? "1" : "0";
         return "/" + encodeURIComponent(slot.template) +
-            "?mycelian_embed=1&mycelian_volume=" + volume + "&mycelian_muted=" + muted;
+            "?mycelian_embed=1&mycelian_volume=0&mycelian_muted=1&mycelian_pretend=1";
     }
 
     /* Same measuring as the live container page (container_measure.js). */
     function measureFrame(iframe) {
         if (!Measure) { return null; }
         var id = iframe.getAttribute("data-slot");
-        var reported = state.explicit ? state.explicit.get(id) : null;
+        var reported = state.explicit ? state.explicit.get(id, iframe) : null;
         return reported || Measure.measure(iframe);
     }
 
@@ -472,7 +523,7 @@
     }
 
     function runMeasure() {
-        if (!state.model || state.placeholders || state.dragging) { return; }
+        if (!state.model || state.placeholders || state.dragging || state.mode !== "containers") { return; }
         var next = {};
         var origins = {};
         var frames = document.querySelectorAll("#mc-canvas iframe[data-slot]");
@@ -531,6 +582,8 @@
         canvas.style.transform = "scale(" + scale + ")";
         // Indicator labels divide by this so they stay readable at any zoom.
         canvas.style.setProperty("--mc-zoom", String(scale));
+        // The snap lines (canvas_tools.js) are drawn for the template canvas's zoom variable.
+        canvas.style.setProperty("--ss-zoom", String(scale));
         canvas.style.marginRight = (state.model.width * (scale - 1)) + "px";
         canvas.style.marginBottom = (state.model.height * (scale - 1)) + "px";
         var grid = state.model.snap || 0;
@@ -648,7 +701,8 @@
 
     function renderWarnings(layout) {
         var host = $("mc-warnings");
-        if (!host) { return; }
+        // The bar is above the canvas: coming or going during a drag would move the canvas under the pointer.
+        if (!host || state.dragging || state.gapDragging) { return; }
         var items = (layout.warnings || []).map(function (item) {
             return { message: item.message, slots: item.slots || [] };
         });
@@ -657,6 +711,13 @@
                 items.push({
                     message: "“" + slot.template + "” was not found. Its box will stay empty in OBS.",
                     slots: [slot.id]
+                });
+            }
+            if (slot.visible && Tools.outside(slot, state.model)) {
+                items.push({
+                    message: "“" + boxLabel(slot) + "” is outside the scene, so nobody sees it.",
+                    slots: [slot.id],
+                    action: { label: "Bring it back", run: function () { bringBack(slot.id); } }
                 });
             }
         });
@@ -684,6 +745,14 @@
                 show.addEventListener("click", function () { flagSlots(item.slots); });
                 row.appendChild(show);
             }
+            if (item.action) {
+                var fix = document.createElement("button");
+                fix.type = "button";
+                fix.className = "ss-btn ss-btn--ghost mc-warning__show";
+                fix.textContent = item.action.label;
+                fix.addEventListener("click", item.action.run);
+                row.appendChild(fix);
+            }
             host.appendChild(row);
         });
     }
@@ -696,10 +765,11 @@
     function renderCanvas() {
         var canvas = $("mc-canvas");
         updateToolbar();
-        if (!canvas) { return; }
+        // Out of sight nothing may run: the templates in it would count down and play on.
+        if (!canvas || state.mode !== "containers") { return; }
         if (!state.model) {
             // No container (the last one was deleted): nothing may stay drawn.
-            canvas.textContent = "";
+            emptyCanvas();
             canvas.style.width = "0px";
             canvas.style.height = "0px";
             canvas.style.margin = "0";
@@ -738,7 +808,7 @@
         var tags = {};
         Array.prototype.slice.call(tagLayer.children).forEach(function (tag) { tags[tag.getAttribute("data-slot")] = tag; });
         var live = {};
-        layout.slots.forEach(function (slot) {
+        layout.slots.forEach(function (slot, at) {
             live[slot.id] = true;
             var el = existing[slot.id];
             if (!el) {
@@ -752,8 +822,12 @@
                 el.addEventListener("mouseleave", function () { peekTag(el.dataset.slot, false); });
                 el.addEventListener("focus", function () { peekTag(el.dataset.slot, true); });
                 el.addEventListener("blur", function () { peekTag(el.dataset.slot, false); });
-                canvas.insertBefore(el, tagLayer);
+                // In the scene's own order, which decides between boxes with the same Z-order.
+                var after = layout.slots.slice(at + 1).filter(function (later) { return !!existing[later.id]; })[0];
+                canvas.insertBefore(el, after ? existing[after.id] : tagLayer);
             }
+            var drawnSlot = slotById(slot.id);
+            var label = drawnSlot ? boxLabel(drawnSlot) : slot.template;
             var collapsed = slot.w < 2 || slot.h < 2;
             // Small on screen: its middle must stay free of resize handles so it can be moved.
             var zoom = currentZoom();
@@ -764,7 +838,7 @@
                 (slot.w * zoom < COMPACT_HANDLE_PX ? " is-narrow" : "") +
                 (slot.h * zoom < THIN_HANDLE_PX ? " is-flat" : "") +
                 (slot.w * zoom < THIN_HANDLE_PX ? " is-slim" : "");
-            el.setAttribute("aria-label", slot.template + " box");
+            el.setAttribute("aria-label", label + " box");
             el.style.left = slot.x + "px";
             el.style.top = slot.y + "px";
             el.style.width = slot.w + "px";
@@ -778,14 +852,14 @@
             var holder = el.querySelector(".mc-placeholder");
             var clip = el.querySelector(".mc-clip");
             if (state.placeholders || !slot.visible || !state.known[slot.template]) {
-                if (clip) { clip.remove(); }
+                if (clip) { dropFrames(clip); }
                 if (state.placeholders || !slot.visible) {
                     if (!holder) {
                         holder = document.createElement("div");
                         holder.className = "mc-placeholder";
                         el.appendChild(holder);
                     }
-                    holder.textContent = slot.template;
+                    holder.textContent = label;
                 } else if (holder) {
                     holder.remove();
                 }
@@ -803,13 +877,12 @@
                 var src = embedSrc(slot);
                 var frame = clip.querySelector("iframe[data-slot]");
                 if (!frame || frame.getAttribute("data-src") !== src) {
-                    if (frame) { frame.remove(); }
+                    if (frame) { dropFrames(frame); }
                     frame = createSlotFrame(slot.id, src);
                     clip.appendChild(frame);
                 }
                 applyFrame(frame, slot);
             }
-            var drawnSlot = slotById(slot.id);
             var locked = !!(drawnSlot && drawnSlot.locked_position);
             el.classList.toggle("is-locked", locked);
             el.classList.toggle("is-flagged", state.flagged.indexOf(slot.id) !== -1);
@@ -826,7 +899,7 @@
             renderTag(tag, slot, drawnSlot, locked);
         });
         Object.keys(existing).forEach(function (id) {
-            if (!live[id]) { existing[id].remove(); }
+            if (!live[id]) { dropFrames(existing[id]); }
         });
         Object.keys(tags).forEach(function (id) { removeWithTip(tags[id]); });
         addGutters(canvas, layout);
@@ -834,6 +907,25 @@
         // After the space drawings: the tags make room for the shared-space labels.
         declutterTags(tagLayer);
         renderSimulateControls();
+    }
+
+    /* Take out a part of the canvas, and stop measuring the template pages in it. */
+    function dropFrames(node) {
+        var frames = node.tagName === "IFRAME" ? [node] : Array.prototype.slice.call(node.querySelectorAll("iframe"));
+        frames.forEach(function (frame) {
+            if (frame._mcWatch) { frame._mcWatch.stop(); }
+            frame._mcWatch = null;
+        });
+        node.remove();
+    }
+
+    /* Nothing drawn and no template page left running (leaving Scenes, or no scene to show). */
+    function emptyCanvas() {
+        var canvas = $("mc-canvas");
+        if (!canvas) { return; }
+        Array.prototype.slice.call(canvas.children).forEach(dropFrames);
+        state.used = {};
+        state.origins = {};
     }
 
     /* A box's name tag: sizing icon, template name, then the sizing word (and any pretend size). */
@@ -908,7 +1000,7 @@
             roleIcon.setAttribute("data-icon", iconName);
         }
         tag.querySelector(".mc-slot__label").textContent =
-            slot.template + (known ? "" : " (missing)") + (locked ? " · locked" : "");
+            (model ? boxLabel(model) : slot.template) + (known ? "" : " (missing)") + (locked ? " · locked" : "");
         // Pretend sizes only count for "Fits its content" boxes.
         var pretend = role === "fit" ? state.simulate[slot.id] : null;
         var badge = tag.querySelector(".mc-badge");
@@ -1021,7 +1113,7 @@
         // Tab moves between the boxes, not into the previews inside them.
         frame.tabIndex = -1;
         if (Measure) {
-            Measure.watch(frame, scheduleMeasure);
+            frame._mcWatch = Measure.watch(frame, scheduleMeasure);
         }
         return frame;
     }
@@ -1100,20 +1192,36 @@
                     gutter.style.left = (members[i].x + members[i].w - (state.model.spacing ? 0 : 4)) + "px";
                     gutter.style.width = gapH + "px";
                 }
-                gutter.addEventListener("mousedown", function (ev) {
-                    ev.stopPropagation();
-                    startGutter(ev, axis);
-                });
-                var a = members[i];
-                var b = members[i + 1];
-                var giver = a.role === "locked" ? a : (b.role === "locked" ? b : null);
+                bindGutter(gutter, axis, id, i);
+                var a = slotById(members[i].id);
+                var b = slotById(members[i + 1].id);
+                var roles = [members[i].role, members[i + 1].role];
+                var giver = roles[0] === "locked" ? a : (roles[1] === "locked" ? b : null);
                 var taker = giver === a ? b : a;
-                bindTip(gutter, (giver
-                    ? "“" + taker.template + "” gets the room “" + giver.template + "” isn't using. "
-                    : "These boxes share the leftover space. ") + "Drag to change the gap between them.");
+                // While dragging, the size on the bar says enough.
+                if (!state.gapDragging) {
+                    bindTip(gutter, (giver
+                        ? "“" + boxLabel(taker) + "” gets the room “" + boxLabel(giver) + "” isn't using. "
+                        : "These boxes share the leftover space. ") + "Drag to change the gap between them.");
+                }
                 canvas.appendChild(gutter);
             }
         });
+    }
+
+    function bindGutter(gutter, axis, spaceId, index) {
+        gutter.addEventListener("mousedown", function (ev) {
+            ev.stopPropagation();
+            startGutter(ev, axis, { space: spaceId, index: index });
+        });
+        var dragged = state.gapDragging;
+        if (dragged && dragged.space === spaceId && dragged.index === index) {
+            gutter.classList.add("is-dragging");
+            var size = document.createElement("span");
+            size.className = "mc-gutter__size";
+            size.textContent = (state.model.spacing || 0) + " px";
+            gutter.appendChild(size);
+        }
     }
 
     /* Enter (or Space) on a focused box selects it. */
@@ -1151,21 +1259,22 @@
         var origin = { x: slot.x, y: slot.y };
         var step = editStep();
         var press = { x: ev.clientX, y: ev.clientY };
+        var targets = snapTargets(slot);
         function move(e) {
             // A click with a little pointer jitter is still a click, not a move.
             if (!state.dragging && !pastDragStart(press, e)) { return; }
             state.dragging = true;
             var pt = canvasPoint(e);
-            var x = snapValue(origin.x + pt.x - start.x);
-            var y = snapValue(origin.y + pt.y - start.y);
-            if (x !== slot.x || y !== slot.y) {
+            var to = snapMoved({ x: origin.x + pt.x - start.x, y: origin.y + pt.y - start.y, w: slot.w, h: slot.h }, targets, e.altKey);
+            if (to.x !== slot.x || to.y !== slot.y) {
                 step.change();
-                slot.x = x;
-                slot.y = y;
+                slot.x = to.x;
+                slot.y = to.y;
                 clampSlot(slot);
                 markDirty();
             }
             renderCanvas();
+            drawGuides(to.guides);
         }
         function up() {
             state.dragging = false;
@@ -1177,6 +1286,38 @@
         }
         document.addEventListener("mousemove", move);
         document.addEventListener("mouseup", up);
+    }
+
+    /* Lines a dragged box can snap to: the scene's edges and middle, and the other boxes' (null: no helper). */
+    function snapTargets(slot) {
+        var C = window.SporeCanvasTools;
+        if (!C || !C.snapTargets) { return null; }
+        return C.snapTargets({ x: 0, y: 0, w: state.model.width, h: state.model.height, kind: "canvas" },
+            state.model.slots.filter(function (other) { return other !== slot && other.visible; }));
+    }
+
+    function snapDistance() {
+        return (window.SporeCanvasTools.SNAP_SCREEN_PX || 6) / canvasScale();
+    }
+
+    function hasLine(guides, axis) {
+        return !!(guides && guides.lines.some(function (line) { return line.axis === axis; }));
+    }
+
+    /* Where a moved box ends up: on a nearby line, else on the grid; with Alt exactly under the pointer. */
+    function snapMoved(box, targets, free) {
+        if (free) { return { x: Math.round(box.x), y: Math.round(box.y), guides: null }; }
+        var near = targets ? window.SporeCanvasTools.snapMove(box, targets, snapDistance()) : null;
+        return {
+            x: near && hasLine(near.guides, "x") ? near.x : snapValue(box.x),
+            y: near && hasLine(near.guides, "y") ? near.y : snapValue(box.y),
+            guides: near && near.guides
+        };
+    }
+
+    /* After renderCanvas(), which clears them. */
+    function drawGuides(guides) {
+        if (guides && window.SporeCanvasTools) { window.SporeCanvasTools.renderGuides($("mc-canvas"), guides); }
     }
 
     /* Dragging a locked box does nothing; say why once the mouse actually moves. */
@@ -1213,6 +1354,7 @@
         // once it has moved sideways), and a box already under 20px isn't pushed up to 20px.
         var minW = Math.min(20, origin.w);
         var minH = Math.min(20, origin.h);
+        var targets = snapTargets(slot);
         var sideways = false;
         var upDown = false;
         function move(e) {
@@ -1224,17 +1366,27 @@
             var dx = pt.x - start.x;
             var dy = pt.y - start.y;
             var next = { x: slot.x, y: slot.y, w: slot.w, h: slot.h };
-            if (sideways && dir.indexOf("e") !== -1) { next.w = Math.max(minW, snapValue(origin.w + dx)); }
-            if (upDown && dir.indexOf("s") !== -1) { next.h = Math.max(minH, snapValue(origin.h + dy)); }
+            // Alt: exactly under the pointer, without the grid and the other boxes' lines.
+            var toGrid = e.altKey ? Math.round : snapValue;
+            if (sideways && dir.indexOf("e") !== -1) { next.w = Math.max(minW, toGrid(origin.w + dx)); }
+            if (upDown && dir.indexOf("s") !== -1) { next.h = Math.max(minH, toGrid(origin.h + dy)); }
             if (sideways && dir.indexOf("w") !== -1) {
-                var width = Math.max(minW, snapValue(origin.w - dx));
+                var width = Math.max(minW, toGrid(origin.w - dx));
                 next.x = origin.x + (origin.w - width);
                 next.w = width;
             }
             if (upDown && dir.indexOf("n") !== -1) {
-                var height = Math.max(minH, snapValue(origin.h - dy));
+                var height = Math.max(minH, toGrid(origin.h - dy));
                 next.y = origin.y + (origin.h - height);
                 next.h = height;
+            }
+            var guides = null;
+            if (targets && !e.altKey) {
+                var near = window.SporeCanvasTools.snapResize(origin, dir, sideways ? dx : 0, upDown ? dy : 0,
+                    { min: { w: minW, h: minH } }, targets, snapDistance());
+                guides = { lines: near.guides.lines.filter(function (line) { return line.axis === "x" ? sideways : upDown; }), labels: [] };
+                if (hasLine(guides, "x")) { next.x = near.box.x; next.w = near.box.w; }
+                if (hasLine(guides, "y")) { next.y = near.box.y; next.h = near.box.h; }
             }
             if (next.x !== slot.x || next.y !== slot.y || next.w !== slot.w || next.h !== slot.h) {
                 step.change();
@@ -1243,6 +1395,7 @@
                 markDirty();
             }
             renderCanvas();
+            drawGuides(guides);
         }
         function up() {
             state.dragging = false;
@@ -1257,15 +1410,15 @@
         document.addEventListener("mouseup", up);
     }
 
-    function startGutter(ev, axis) {
+    function startGutter(ev, axis, bar) {
         ev.preventDefault();
         var start = canvasPoint(ev);
         var origin = state.model.spacing || 0;
         var step = editStep();
         var press = { x: ev.clientX, y: ev.clientY };
         function move(e) {
-            if (!state.dragging && !pastDragStart(press, e)) { return; }
-            state.dragging = true;
+            if (!state.gapDragging && !pastDragStart(press, e)) { return; }
+            state.gapDragging = bar;
             var pt = canvasPoint(e);
             var delta = axis === "vertical" ? pt.y - start.y : pt.x - start.x;
             var spacing = clamp(Math.round(origin + delta), 0, 200);
@@ -1277,7 +1430,7 @@
             renderCanvas();
         }
         function up() {
-            state.dragging = false;
+            state.gapDragging = null;
             document.removeEventListener("mousemove", move);
             document.removeEventListener("mouseup", up);
             step.end();
@@ -1687,7 +1840,7 @@
             var detail = document.createElement("div");
             detail.className = "mc-space-card__detail";
             detail.textContent = space.members.map(function (slot) {
-                return slot.template + " (" + (roleOf(slot) === "fit" ? "fits content" : "fills leftover") + ")";
+                return boxLabel(slot) + " (" + (roleOf(slot) === "fit" ? "fits content" : "fills leftover") + ")";
             }).join(" → ") + " · " + directionText(space.axis);
             card.appendChild(detail);
             var actions = document.createElement("div");
@@ -1777,7 +1930,14 @@
             });
             url.appendChild(copy);
             body.appendChild(url);
-            helpLine(body, "Add this address as a browser source in OBS. Save the scene first so OBS gets your changes.");
+            var toObs = document.createElement("button");
+            toObs.type = "button";
+            toObs.className = "ss-btn ss-btn--block mc-obs-add";
+            toObs.innerHTML = UI.icon("plus") + "<span>Add to OBS</span>";
+            bindTip(toObs, "Put this scene into one of your OBS scenes as a browser source.");
+            toObs.addEventListener("click", addSceneToObs);
+            body.appendChild(toObs);
+            helpLine(body, "Or add this address as a browser source in OBS yourself. Save the scene first so OBS gets your changes.");
 
             addCheck(body, "Scene is on (its address works and it is listed on the About page)", state.model.enabled, function (checked) {
                 state.model.enabled = checked;
@@ -1785,6 +1945,9 @@
         });
 
         var sums = sceneSummaries();
+        if (boxes) {
+            inspectorSection(host, "boxes", "layers", "Boxes", sums.boxes, renderBoxList);
+        }
         inspectorSection(host, "canvas", "frame", "Canvas", sums.canvas, function (body) {
             var preset = document.createElement("select");
             [
@@ -1806,12 +1969,8 @@
                 var parts = preset.value.split("x");
                 var w = Number(parts[0]);
                 var h = Number(parts[1]);
-                if (!w || !h) { return; }
-                commit(function () {
-                    state.model.width = w;
-                    state.model.height = h;
-                });
-                renderInspector();
+                if (!w || !h || (w === state.model.width && h === state.model.height)) { return; }
+                pickResolution(w, h);
             });
             fieldRow(body, "Resolution").appendChild(preset);
 
@@ -1919,6 +2078,7 @@
         var list = spaces();
         return {
             general: "/" + (state.model.route || ""),
+            boxes: plural(state.model.slots.length, "box", "boxes"),
             canvas: state.model.width + "×" + state.model.height + " · " +
                 (state.model.background === "transparent" ? "Transparent" : state.model.background),
             spaces: list.length ? plural(list.length, "space", "spaces") : "None"
@@ -1938,7 +2098,11 @@
             var node = host.querySelector('[data-mc-section="' + key + '"] .ss-collapse__sum');
             if (node) { node.textContent = sums[key]; }
         });
-        if (slot) { return; }
+        if (slot) {
+            var boxName = host.querySelector(".mc-head .ss-elhead__id");
+            if (boxName) { boxName.textContent = boxLabel(slot); }
+            return;
+        }
         var id = host.querySelector(".mc-head .ss-elhead__id");
         var path = host.querySelector(".mc-head .ss-elhead__path");
         var chip = host.querySelector(".mc-head .ss-chip");
@@ -1988,7 +2152,7 @@
     function renderSlotInspector(host, slot) {
         var kind = templateKind(slot.template);
         // The kind shows in the library; the header only flags a template that is gone.
-        var card = headerCard(host, "file", slot.template,
+        var card = headerCard(host, "file", boxLabel(slot),
             ["Box in ", { bold: state.model.name || "this scene" }],
             kind ? "" : "Missing");
         bindTip(card.querySelector(".ss-elhead__text"), kind
@@ -2022,12 +2186,25 @@
                 picker.appendChild(missing);
             }
             picker.addEventListener("change", function () {
-                commit(function () { slot.template = picker.value; });
+                commit(function () { swapTemplate(slot, picker.value); });
                 renderInspector();
             });
             var templateRow = fieldRow(body, "Template");
             templateRow.title = "The template this box shows. Pick another to swap it; the box keeps its place and size.";
             templateRow.appendChild(picker);
+
+            var boxName = document.createElement("input");
+            boxName.type = "text";
+            boxName.maxLength = 60;
+            boxName.value = slot.name || "";
+            boxName.placeholder = slot.template;
+            boxName.addEventListener("change", function () {
+                commit(function () { slot.name = boxName.value.replace(/\s+/g, " ").trim(); });
+                boxName.value = slot.name;
+            });
+            var nameRow = fieldRow(body, "Box name");
+            nameRow.title = "Optional. Tells two boxes with the same template apart, here and in connectors.";
+            nameRow.appendChild(boxName);
 
             addCheck(body, "Visible", slot.visible, function (checked) { slot.visible = checked; });
             addNumber(body, "Opacity %", slot.opacity, function (value) {
@@ -2044,7 +2221,14 @@
                 fit.appendChild(opt);
             });
             fit.addEventListener("change", function () {
-                commit(function () { slot.fit = fit.value; });
+                commit(function () {
+                    slot.fit = fit.value;
+                    var size = state.sizes[slot.template];
+                    if (slot.fit === "scale" && size && !slot.design_width && !slot.design_height) {
+                        slot.design_width = size.w;
+                        slot.design_height = size.h;
+                    }
+                });
                 renderInspector();
             });
             var fitRow = fieldRow(body, "Fit");
@@ -2106,6 +2290,24 @@
             if (roleOf(slot) !== "fixed") {
                 helpLine(body, "W and H are the size you drew. In a shared space the box can end up smaller while the scene runs.");
             }
+            var place = document.createElement("div");
+            place.className = "mc-inline mc-actions";
+            body.appendChild(place);
+            var fill = actionButton("Fill scene", function () {
+                slot.x = 0;
+                slot.y = 0;
+                slot.w = state.model.width;
+                slot.h = state.model.height;
+            });
+            bindTip(fill, "Makes the box as big as the scene, for example for a background.");
+            place.appendChild(fill);
+            var center = actionButton("Center", function () {
+                var spot = Tools.centered(slot, state.model);
+                slot.x = spot.x;
+                slot.y = spot.y;
+            });
+            bindTip(center, "Moves the box to the middle of the scene.");
+            place.appendChild(center);
 
             var z = addNumber(body, "Z-order", slot.z, function (value) {
                 slot.z = limited("z", value, slot.z);
@@ -2175,6 +2377,13 @@
             helpLine(body, "Padding is empty space inside the box, around the template.");
         });
 
+        var copyBox = document.createElement("button");
+        copyBox.type = "button";
+        copyBox.className = "ss-btn ss-btn--block mc-duplicate";
+        copyBox.innerHTML = UI.icon("copy") + "<span>Duplicate box</span>";
+        bindTip(copyBox, "Makes a second box with the same settings. (" + UI.shortcut("Ctrl+D") + ")");
+        copyBox.addEventListener("click", function () { duplicateBox(slot); });
+        host.appendChild(copyBox);
         var remove = actionButton("Remove from scene", function () {
             state.model.slots = state.model.slots.filter(function (item) { return item.id !== slot.id; });
             state.selectedId = null;
@@ -2184,6 +2393,228 @@
         remove.insertAdjacentHTML("afterbegin", UI.icon("trash"));
         bindTip(remove, "Takes the box out of this scene. The template itself is not deleted. (Delete)");
         host.appendChild(remove);
+    }
+
+    /* ---------------------------------------------------------------- boxes */
+
+    /* Another template in the box. "Scale from design size" follows the new one's size, unless the user typed a size. */
+    function swapTemplate(slot, name) {
+        var was = state.sizes[slot.template];
+        var size = state.sizes[name];
+        if (slot.fit === "scale" && size && was && slot.design_width === was.w && slot.design_height === was.h) {
+            slot.design_width = size.w;
+            slot.design_height = size.h;
+        }
+        slot.template = name;
+    }
+
+    function removeBox(slot) {
+        commit(function () {
+            state.model.slots = state.model.slots.filter(function (item) { return item.id !== slot.id; });
+            if (state.selectedId === slot.id) { state.selectedId = null; }
+        });
+        renderInspector();
+        focusCanvasIfLost();
+    }
+
+    /*
+     * A new box with the settings of ``source`` (a box, maybe of another scene), a little to the
+     * lower right and on top. It starts as Fixed size: in the same shared space it would take
+     * room away from the box it was copied from.
+     */
+    function addCopy(source) {
+        var copy = JSON.parse(JSON.stringify(source));
+        var shift = Math.max(20, snapValue(20));
+        copy.id = newSlotId();
+        copy.link = null;
+        copy.locked_position = false;
+        copy.x += shift;
+        copy.y += shift;
+        var spot = Tools.inside(copy, state.model);
+        copy.x = spot.x;
+        copy.y = spot.y;
+        commit(function () {
+            copy.z = topOfStack();
+            state.model.slots.push(copy);
+            state.selectedId = copy.id;
+        });
+        renderInspector();
+        var el = slotElement(copy.id);
+        if (el) { try { el.focus({ preventScroll: true }); } catch (err) { /* old webviews */ } }
+        return copy;
+    }
+
+    function duplicateBox(slot) {
+        commitInspectorField();
+        return addCopy(slotById(slot.id) || slot);
+    }
+
+    function copyBoxToClip(slot) {
+        commitInspectorField();
+        state.copied = JSON.stringify(slotById(slot.id) || slot);
+    }
+
+    function pasteBox() {
+        if (!state.copied || !state.model) { return; }
+        // The next paste goes a step further, not on top of this one.
+        state.copied = JSON.stringify(addCopy(JSON.parse(state.copied)));
+    }
+
+    function bringBack(id) {
+        var slot = slotById(id);
+        if (!slot) { return; }
+        commit(function () {
+            var spot = Tools.inside(slot, state.model);
+            slot.x = spot.x;
+            slot.y = spot.y;
+            state.selectedId = id;
+        });
+        renderInspector();
+    }
+
+    /* Right-click, the menu key or Shift+F10 on a box (or its name tag). */
+    function openBoxMenu(ev, id) {
+        var S = window.SporeStudioShell;
+        var slot = slotById(id);
+        if (!S || !S.menu || !slot || state.dragging || state.gapDragging) { return; }
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (state.selectedId !== id) {
+            commitInspectorField();
+            state.selectedId = id;
+            renderInspector();
+            renderCanvas();
+        }
+        var at = { x: ev.clientX, y: ev.clientY };
+        if (!at.x && !at.y) {
+            // Opened with the keyboard: on the box itself.
+            var rect = (slotElement(id) || ev.currentTarget).getBoundingClientRect();
+            at = { x: rect.left + Math.min(24, rect.width / 2), y: rect.top + Math.min(24, rect.height / 2) };
+        }
+        function change(fn) {
+            return function () {
+                commit(fn);
+                renderInspector();
+            };
+        }
+        S.menu(at, [
+            { label: "Duplicate", icon: "copy", shortcut: "Ctrl+D", onSelect: function () { duplicateBox(slot); } },
+            { label: "Copy", shortcut: "Ctrl+C", onSelect: function () { copyBoxToClip(slot); } },
+            { label: "Paste", shortcut: "Ctrl+V", disabled: !state.copied, onSelect: pasteBox },
+            "-",
+            { label: "Bring forward", icon: "layer_up", onSelect: change(function () { moveInStack(slot, 1); }) },
+            { label: "Send backward", icon: "layer_down", onSelect: change(function () { moveInStack(slot, -1); }) },
+            "-",
+            slot.locked_position
+                ? { label: "Unlock position", icon: "unlock", onSelect: change(function () { slot.locked_position = false; }) }
+                : { label: "Lock position", icon: "lock", onSelect: change(function () { slot.locked_position = true; }) },
+            slot.visible
+                ? { label: "Hide", icon: "eye_off", onSelect: change(function () { slot.visible = false; }) }
+                : { label: "Show", icon: "eye", onSelect: change(function () { slot.visible = true; }) },
+            "-",
+            { label: "Remove from scene", icon: "trash", danger: true, shortcut: "Del", onSelect: function () { removeBox(slot); } }
+        ], { label: "Box “" + boxLabel(slot) + "”" });
+    }
+
+    /* Right-click on the scene itself: only when there is something to paste. */
+    function openCanvasMenu(ev) {
+        var S = window.SporeStudioShell;
+        if (!S || !S.menu || !state.model || !state.copied) { return; }
+        ev.preventDefault();
+        S.menu({ x: ev.clientX, y: ev.clientY }, [
+            { label: "Paste", icon: "copy", shortcut: "Ctrl+V", onSelect: pasteBox }
+        ], { label: "Scene" });
+    }
+
+    /* Of two boxes with the same number, the later one is in front. */
+    function frontFirst() {
+        var slots = state.model.slots;
+        return slots.slice().sort(function (a, b) {
+            return ((b.z || 0) - (a.z || 0)) || (slots.indexOf(b) - slots.indexOf(a));
+        });
+    }
+
+    /* The scene's boxes, front first: pick, hide, lock or reorder one, also when it can't be clicked on the canvas. */
+    function renderBoxList(host) {
+        var list = document.createElement("ul");
+        list.className = "mc-boxes";
+        var order = frontFirst();
+        function toggle(row, slot, on, icon, offIcon, text, fn) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "ss-icon-btn mc-boxes__btn" + (on ? " is-on" : "");
+            button.innerHTML = UI.icon(on ? icon : offIcon);
+            // The same after a click, so the keyboard stays on this button.
+            button.setAttribute("data-value", icon + ":" + slot.id);
+            button.setAttribute("aria-label", text + " " + boxLabel(slot));
+            bindTip(button, text);
+            button.addEventListener("click", function () {
+                commit(fn);
+                renderInspector();
+            });
+            row.appendChild(button);
+            return button;
+        }
+        order.forEach(function (slot, at) {
+            var row = document.createElement("li");
+            row.className = "mc-boxes__row" + (slot.visible ? "" : " is-hidden");
+            var pick = document.createElement("button");
+            pick.type = "button";
+            pick.className = "mc-boxes__pick";
+            pick.setAttribute("data-value", "pick:" + slot.id);
+            var name = document.createElement("span");
+            name.className = "mc-boxes__name";
+            name.textContent = boxLabel(slot);
+            pick.appendChild(name);
+            var meta = document.createElement("span");
+            meta.className = "mc-boxes__meta";
+            meta.textContent = (slot.name ? slot.template + " · " : "") + slot.w + "×" + slot.h +
+                (slot.visible ? "" : " · hidden") + (Tools.outside(slot, state.model) ? " · outside the scene" : "");
+            pick.appendChild(meta);
+            pick.setAttribute("aria-label", "Select " + boxLabel(slot) + ", " + meta.textContent);
+            pick.addEventListener("click", function () { paletteSelectBox(slot.id); });
+            row.appendChild(pick);
+            toggle(row, slot, slot.visible, "eye", "eye_off", slot.visible ? "Hide" : "Show", function () { slot.visible = !slot.visible; });
+            toggle(row, slot, slot.locked_position, "lock", "unlock", slot.locked_position ? "Unlock position" : "Lock position",
+                function () { slot.locked_position = !slot.locked_position; });
+            toggle(row, slot, false, "layer_up", "layer_up", "Bring forward", function () { moveInStack(slot, 1); }).disabled = at === 0;
+            toggle(row, slot, false, "layer_down", "layer_down", "Send backward", function () { moveInStack(slot, -1); })
+                .disabled = at === order.length - 1;
+            list.appendChild(row);
+        });
+        host.appendChild(list);
+        helpLine(host, "The first box is in front. Right-click a box on the canvas for more.");
+    }
+
+    /* A resolution picked from the list. With boxes in the scene, ask whether they go along. */
+    function pickResolution(width, height) {
+        function apply(scale) {
+            commit(function () {
+                if (scale) {
+                    Tools.resizeScene(state.model, width, height);
+                    state.model.slots.forEach(clampSlot);
+                } else {
+                    state.model.width = width;
+                    state.model.height = height;
+                }
+            });
+            renderInspector();
+        }
+        if (!state.model.slots.length) { apply(false); return; }
+        var scene = state.model;
+        UI.confirm({
+            icon: "frame",
+            title: "Scale the boxes too?",
+            message: "The scene goes from " + scene.width + "×" + scene.height + " to " + width + "×" + height +
+                ". Scale its boxes along, or keep them at their place and size?",
+            ok: "Scale the boxes",
+            cancel: "Keep them as they are",
+            dismiss: null
+        }).then(function (answer) {
+            if (state.model !== scene) { return; }
+            // Closed without an answer: nothing changes, and the list shows the old resolution again.
+            if (answer === null) { renderInspector(); } else { apply(answer); }
+        });
     }
 
     /* ---------------------------------------------------------------- shared spaces */
@@ -2241,7 +2672,7 @@
     }
 
     function namesOf(slots) {
-        var names = slots.map(function (slot) { return "“" + slot.template + "”"; });
+        var names = slots.map(function (slot) { return "“" + boxLabel(slot) + "”"; });
         if (names.length <= 1) { return names.join(""); }
         return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
     }
@@ -2249,7 +2680,7 @@
     /** One plain sentence saying what will happen to this box. */
     function sizingSummary(slot) {
         var role = roleOf(slot);
-        var name = "“" + slot.template + "”";
+        var name = "“" + boxLabel(slot) + "”";
         if (role === "fixed") {
             return name + " stays exactly where and how big you drew it.";
         }
@@ -2297,7 +2728,8 @@
 
     /**
      * The box this one most likely stacks with: the nearest box above/below it in the
-     * same column, or left/right of it in the same row.
+     * same column, or left/right of it in the same row. Boxes lying on each other (a
+     * full-screen background) aren't next to each other, and don't stand in between either.
      */
     function stackNeighbour(slot) {
         var best = null;
@@ -2319,14 +2751,14 @@
             var g1 = vertical ? second.y : second.x;
             if (g1 <= g0) { return false; }
             return slots.some(function (t) {
-                if (t === a || t === b) { return false; }
+                if (t === a || t === b || Tools.onTopOfEachOther(t, a) || Tools.onTopOfEachOther(t, b)) { return false; }
                 var along = vertical ? overlap(t.y, t.y + t.h, g0, g1) : overlap(t.x, t.x + t.w, g0, g1);
                 var across = vertical ? overlap(t.x, t.x + t.w, c0, c1) : overlap(t.y, t.y + t.h, c0, c1);
                 return along > 0 && across > 0;
             });
         }
         slots.forEach(function (other) {
-            if (other === slot) { return; }
+            if (other === slot || Tools.onTopOfEachOther(other, slot)) { return; }
             var colOverlap = overlap(slot.x, slot.x + slot.w, other.x, other.x + other.w);
             var rowOverlap = overlap(slot.y, slot.y + slot.h, other.y, other.y + other.h);
             var candidates = [];
@@ -2388,7 +2820,7 @@
                 var id = freshSpaceId();
                 slot.link = newLink(id, near.axis, linkRole);
                 near.other.link = newLink(id, near.axis, linkRole === "locked" ? "flexible" : "locked");
-                note = "“" + near.other.template + "” joined this shared space as “" +
+                note = "“" + boxLabel(near.other) + "” joined this shared space as “" +
                     (linkRole === "locked" ? "Fills leftover space" : "Fits its content") + "”.";
             } else {
                 slot.link = newLink(freshSpaceId(), "vertical", linkRole);
@@ -2620,7 +3052,7 @@
             var opt = document.createElement("option");
             opt.value = space.id;
             var others = space.members.filter(function (item) { return item !== slot; })
-                .map(function (item) { return item.template; });
+                .map(boxLabel);
             opt.textContent = "● " + space.id + (others.length ? " – " + others.join(", ") : " (just this box)");
             opt.style.color = space.color;
             opt.selected = space.id === slot.link.id;
@@ -2784,7 +3216,7 @@
             if (label) {
                 var names = Object.keys(state.simulate).map(function (id) {
                     var slot = slotById(id);
-                    return slot ? slot.template + ": " + SIMULATE_LABELS[state.simulate[id]] : "";
+                    return slot ? boxLabel(slot) + ": " + SIMULATE_LABELS[state.simulate[id]] : "";
                 }).filter(function (s) { return !!s; });
                 label.textContent = "Previewing pretend sizes (" + names.join(", ") + ") – not saved";
             }
@@ -2886,7 +3318,7 @@
                     arrow.textContent = vertical ? "↕" : "↔";
                     // The marker lets clicks through to the gap bar under it; the bar carries the tip.
                     arrow.setAttribute("aria-label", giver
-                        ? "“" + taker.template + "” gets the room “" + giver.template + "” isn't using."
+                        ? "“" + boxLabel(taker) + "” gets the room “" + boxLabel(giver) + "” isn't using."
                         : "These boxes share the leftover space.");
                 }
             });
@@ -3183,7 +3615,7 @@
         // A scene shows the saved template: unsaved changes don't count.
         if (open && !(E.dirty && E.dirty())) { rememberTemplate(open); }
         if (sizesLoading) { return; }
-        var todo = state.templates.spore.filter(function (name) { return !(name in state.sizes); });
+        var todo = allTemplateNames().filter(function (name) { return !(name in state.sizes); });
         if (!todo.length) { return; }
         sizesLoading = true;
         function next() {
@@ -3252,25 +3684,105 @@
         });
     }
 
+    /* Counts the scenes put on the canvas, so an answer about an earlier one isn't used for this one. */
+    var sceneTurn = 0;
+    var loadTurn = 0;
+
+    function fetchScene(route) {
+        return api("/api/spore-studio/containers/" + encodeURIComponent(route));
+    }
+
     function loadContainer(route) {
-        return api("/api/spore-studio/containers/" + encodeURIComponent(route)).then(function (model) {
-            state.model = model;
-            state.savedRoute = model.route;
-            state.selectedId = null;
-            state.dirty = false;
-            state.used = {};
-            state.origins = {};
-            clearSimulate();
-            // Each scene opens fitted to the window.
-            state.zoom = null;
-            state.savedSnap = JSON.stringify(model);
-            endNudge();
-            state.history = [];
-            state.future = [];
-            updateDirty();
-            fillSelect();
+        var turn = ++loadTurn;
+        return fetchScene(route).then(function (model) {
+            // Another scene was asked for meanwhile: that one counts.
+            if (turn === loadTurn) { putScene(model); }
+        });
+    }
+
+    function putScene(model) {
+        sceneTurn += 1;
+        state.model = model;
+        state.savedRoute = model.route;
+        state.selectedId = null;
+        state.dirty = false;
+        state.used = {};
+        state.origins = {};
+        clearSimulate();
+        // Each scene opens fitted to the window.
+        state.zoom = null;
+        state.savedSnap = JSON.stringify(model);
+        endNudge();
+        state.history = [];
+        state.future = [];
+        updateDirty();
+        fillSelect();
+        renderAll();
+        if (unsavedWork) { unsavedWork.offer(); }
+    }
+
+    /* No scene is open any more (it was deleted). */
+    function dropScene() {
+        sceneTurn += 1;
+        loadTurn += 1;
+        state.model = null;
+        state.savedRoute = null;
+        state.savedSnap = null;
+        state.dirty = false;
+        state.selectedId = null;
+        state.history = [];
+        state.future = [];
+        clearSimulate();
+        updateDirty();
+    }
+
+    function openFirstScene() {
+        if (!state.model && state.list.length) { return loadContainer(state.list[0].route); }
+        renderAll();
+        return Promise.resolve();
+    }
+
+    /* Back in Scenes without unsaved changes: show the scene as it is now (another window, or a rename, changed it). */
+    function refreshScene() {
+        var turn = sceneTurn;
+        return fetchScene(state.savedRoute).then(function (model) {
+            if (turn !== sceneTurn || state.dirty || JSON.stringify(model) === state.savedSnap) { renderAll(); } else { putScene(model); }
+        }, function (err) {
+            if (err && err.status === 404 && turn === sceneTurn && !state.dirty) {
+                dropScene();
+                return openFirstScene();
+            }
             renderAll();
         });
+    }
+
+    /* A template got another name (its scenes' files follow on the server): the open scene and its undo steps too. */
+    function templateRenamed(from, to) {
+        if (!from || !to || from === to) { return; }
+        function follow(snap) {
+            var model = JSON.parse(snap);
+            var hit = false;
+            model.slots.forEach(function (slot) { if (slot.template === from) { slot.template = to; hit = true; } });
+            return hit ? JSON.stringify(model) : snap;
+        }
+        [state.sizes, state.alerts].forEach(function (known) {
+            if (from in known) { known[to] = known[from]; delete known[from]; }
+        });
+        if (state.copied) { state.copied = JSON.stringify(Object.assign(JSON.parse(state.copied), JSON.parse(state.copied).template === from ? { template: to } : {})); }
+        if (state.model) {
+            state.model.slots.forEach(function (slot) { if (slot.template === from) { slot.template = to; } });
+            if (state.savedSnap) { state.savedSnap = follow(state.savedSnap); }
+            state.history = state.history.map(follow);
+            state.future = state.future.map(follow);
+            markDirty();
+        }
+        templatesChanged();
+    }
+
+    /* The list of templates changed: the library, and boxes whose template is gone. */
+    function templatesChanged() {
+        if (state.mode !== "containers") { return; }
+        refreshLists().then(renderAll, function () { /* the next visit asks again */ });
     }
 
     /* A scene got a new web address: whoever follows it (guide_engine.js) has to know. */
@@ -3280,9 +3792,42 @@
         try { document.dispatchEvent(new CustomEvent("spore-studio:scene-renamed", { detail: { from: String(from), to: to } })); } catch (err) { /* no listener then */ }
     }
 
+    /* One save at a time (a double click); changes made meanwhile are saved right after it. Resolves true when saved. */
+    var saving = null;
+    var saveAgain = false;
     function saveCurrent() {
-        if (!state.model) { return Promise.resolve(); }
-        var route = state.model.route || state.savedRoute || "";
+        if (!state.model) { return Promise.resolve(false); }
+        if (saving) {
+            saveAgain = true;
+            return saving;
+        }
+        saving = saveOnce(false).then(function (ok) {
+            var again = ok && saveAgain && state.dirty;
+            saving = null;
+            saveAgain = false;
+            return again ? saveCurrent() : ok;
+        });
+        return saving;
+    }
+
+    /* The scene's file isn't what this editor loaded. Resolves true once replaced. */
+    function confirmReplace(err) {
+        return UI.confirm({
+            danger: true,
+            icon: "alert",
+            title: "Replace the newer version?",
+            message: err.userText || String(err.message || ""),
+            detail: "Saving now replaces that version with what you see in the editor.",
+            ok: "Save anyway",
+            cancel: "Keep editing"
+        }).then(function (ok) { return ok ? saveOnce(true) : false; });
+    }
+
+    function saveOnce(force) {
+        if (!state.model) { return Promise.resolve(false); }
+        var turn = sceneTurn;
+        var from = state.savedRoute;
+        var route = state.model.route || from || "";
         var saved = false;
         var sent = JSON.stringify(state.model);
         return api("/api/spore-studio/containers/save", {
@@ -3290,10 +3835,19 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 container: state.model,
-                previous_route: state.savedRoute
+                previous_route: from,
+                // What this editor loaded: the server asks back when the file holds something else by now.
+                base: state.savedSnap ? JSON.parse(state.savedSnap) : null,
+                force: !!force,
+                draft_owner: window.SporeUnsavedWork ? window.SporeUnsavedWork.owner : ""
             })
         }).then(function (body) {
-            tellRenamed(state.savedRoute, String(body.container.route));
+            tellRenamed(from, String(body.container.route));
+            saved = true;
+            notify({ type: "success", title: "Saved scene “/" + body.container.route + "”" });
+            if (from && from !== body.container.route) { followInObs(from, body.container.route); }
+            // Another scene was opened meanwhile: only the list changes.
+            if (turn !== sceneTurn) { return refreshLists(); }
             state.savedRoute = body.container.route;
             state.savedSnap = JSON.stringify(body.container);
             if (JSON.stringify(state.model) === sent) {
@@ -3310,14 +3864,13 @@
             }
             // The inspector held the old slot objects; redraw so later edits reach the model.
             renderAll();
-            saved = true;
-            notify({ type: "success", title: "Saved scene “/" + body.container.route + "”" });
             return refreshLists();
-        }).catch(function (err) {
+        }).then(function () { return true; }).catch(function (err) {
             if (saved) {
                 notifyListFailed(err);
-                return;
+                return true;
             }
+            if (err && err.changed) { return confirmReplace(err); }
             notify({
                 type: "error",
                 title: "Couldn't save scene “/" + route + "”",
@@ -3325,7 +3878,61 @@
                 hint: err && err.userText ? "Fix the problem, then click Save again." : failHint(err),
                 details: errorDetails(err)
             });
+            return false;
         });
+    }
+
+    /* ---------------------------------------------------------------- OBS */
+
+    function addSceneToObs() {
+        if (!state.model || !window.SporeObsDialog) { return; }
+        commitInspectorField();
+        window.SporeObsDialog.open({
+            title: state.model.name,
+            name: function () { return state.savedRoute || state.model.route; },
+            width: state.model.width,
+            height: state.model.height,
+            dirty: function () { return state.dirty; },
+            save: saveCurrent
+        });
+    }
+
+    /* The scene has a new address, but OBS still opens the old one: offer to change it there. */
+    function followInObs(from, to) {
+        var url = location.origin + "/" + to;
+        function ask(apply) {
+            return api("/api/spore-studio/obs-link", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ op: "move", from: from, name: to, apply: apply })
+            });
+        }
+        function byHand() {
+            notify({
+                type: "info",
+                title: "The scene's address is now /" + to,
+                message: "If OBS shows this scene, open its browser source there and change the address to " + url + ".",
+                dedupe: "container_obs_address"
+            });
+        }
+        return ask(false).then(function (found) {
+            if (!found.connected) { byHand(); return; }
+            var names = (found.sources || []).map(function (name) { return "“" + name + "”"; });
+            if (!names.length) { return; }
+            return UI.confirm({
+                icon: "link",
+                title: "Change the address in OBS too?",
+                message: "In OBS, " + names.join(", ") + " still " + (names.length > 1 ? "open" : "opens") + " the old address /" + from +
+                    ", which shows nothing now. Change it to /" + to + "?",
+                ok: "Change it in OBS",
+                cancel: "Not now"
+            }).then(function (ok) {
+                if (!ok) { return; }
+                return ask(true).then(function () {
+                    notify({ type: "success", title: "OBS opens /" + to + " now" });
+                });
+            });
+        }).catch(byHand);
     }
 
     function notifyListFailed(err) {
@@ -3512,9 +4119,12 @@
         return false;
     }
 
-    function duplicateContainer() {
-        if (!state.model) { return; }
-        if (state.dirty) {
+    function duplicateContainer(other) {
+        // From All templates a scene is copied without opening it ({route, name}); the ⋯ menu copies the open one.
+        var stay = !!(other && other.route);
+        if (!stay && !state.model) { return; }
+        var source = stay ? other : { route: state.savedRoute, name: state.model.name, address: state.model.route };
+        if (state.dirty && source.route === state.savedRoute) {
             notify({
                 type: "warning",
                 title: "Save this scene first",
@@ -3524,22 +4134,24 @@
             return;
         }
         openForm("Duplicate scene", [
-            { id: "name", label: "Name", value: state.model.name + " copy" },
-            { id: "route", label: "Web address", value: suggestRoute(state.model.route + "_copy") }
+            { id: "name", label: "Name", value: source.name + " copy" },
+            { id: "route", label: "Web address", value: suggestRoute((source.address || source.route) + "_copy") }
         ], function (values, setError) {
             var copied = false;
             return api("/api/spore-studio/containers/duplicate", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    route: state.savedRoute,
+                    route: source.route,
                     name: values.name,
                     new_route: values.route || suggestRoute(values.name)
                 })
             }).then(function (body) {
                 copied = true;
                 notify({ type: "success", title: "Duplicated as “/" + body.container.route + "”" });
-                return refreshLists().then(function () { return loadContainer(body.container.route); });
+                return refreshLists().then(function () {
+                    if (stay) { scenesChanged(); } else { return loadContainer(body.container.route); }
+                });
             }).catch(function (err) {
                 if (copied) {
                     notifyListFailed(err);
@@ -3550,46 +4162,49 @@
         }, { icon: "layers", ok: "Duplicate", okIcon: "layers", sub: "Copies the saved version of this scene to a new web address." });
     }
 
-    function deleteContainer() {
-        if (!state.model) { return; }
-        UI.confirm({
+    /* All templates lists the scenes too. */
+    function scenesChanged() {
+        try { document.dispatchEvent(new CustomEvent("spore-studio:scenes-changed")); } catch (err) { /* no listener then */ }
+    }
+
+    function openRouteNow() {
+        return state.model ? String(state.savedRoute || state.model.route || "") : "";
+    }
+
+    /* ``route``: the scene to delete; the open one when left out. Resolves true when it is gone. */
+    function deleteContainer(route) {
+        route = typeof route === "string" ? route : openRouteNow();
+        if (!route) { return Promise.resolve(false); }
+        return UI.confirm({
             danger: true,
-            title: "Delete scene /" + state.model.route + "?",
-            message: "Its web address stops working in OBS. The templates inside it are not deleted.",
+            title: "Delete scene /" + route + "?",
+            message: "Its web address stops working in OBS. The templates inside it are not deleted. You can restore the scene from All templates for 30 days.",
+            detail: window.SporeTemplateUses ? window.SporeTemplateUses.text("scene", { name: route }) : "",
             ok: "Delete scene"
         }).then(function (ok) {
-            if (ok) { deleteContainerNow(); }
+            return ok ? deleteContainerNow(route) : false;
         });
     }
 
-    function deleteContainerNow() {
-        if (!state.model) { return; }
-        var route = state.savedRoute || state.model.route;
+    function deleteContainerNow(route) {
         var deleted = false;
-        api("/api/spore-studio/containers/delete", {
+        return api("/api/spore-studio/containers/delete", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ route: route })
         }).then(function () {
             deleted = true;
-            notify({ type: "success", title: "Deleted scene “/" + route + "”" });
-            state.model = null;
-            state.savedRoute = null;
-            state.savedSnap = null;
-            state.dirty = false;
-            state.selectedId = null;
-            state.history = [];
-            state.future = [];
-            clearSimulate();
-            updateDirty();
+            notify({ type: "success", title: "Deleted scene “/" + route + "”", message: "It's in the bin on All templates for 30 days." });
+            if (window.SporeHomeBin) { window.SporeHomeBin.refresh(); }
+            if (openRouteNow() === route) { dropScene(); }
             return refreshLists();
         }).then(function () {
-            if (state.list.length) { return loadContainer(state.list[0].route); }
-            renderAll();
-        }).catch(function (err) {
+            scenesChanged();
+            return state.mode === "containers" ? openFirstScene() : null;
+        }).then(function () { return true; }).catch(function (err) {
             if (deleted) {
                 notifyListFailed(err);
-                return;
+                return true;
             }
             notify({
                 type: "error",
@@ -3598,6 +4213,7 @@
                 hint: failHint(err),
                 details: errorDetails(err)
             });
+            return false;
         });
     }
 
@@ -3711,10 +4327,11 @@
                         state.list.some(function (item) { return item.route === want; })) {
                     return loadContainer(want);
                 }
-                if (!state.model && state.list.length) { return loadContainer(state.list[0].route); }
-                renderAll();
+                if (state.model && state.savedRoute && !state.dirty) { return refreshScene(); }
+                return openFirstScene();
             }).catch(notifyListFailed);
         }
+        emptyCanvas();
     }
 
     function embeddedInApp() {
@@ -3771,7 +4388,10 @@
 
     /* The editor's keys are off while a dialog or the tour is open. */
     function keysBlocked() {
+        var S = window.SporeStudioShell;
         return (UI && UI.modalOpen && UI.modalOpen()) ||
+            // All templates covers the scene: nothing may change behind it.
+            !!(S && S.homeVisible && S.homeVisible()) ||
             !!(document.body && document.body.classList.contains("ss-tour-running")) ||
             !!document.querySelector(".ss-menu");
     }
@@ -3784,9 +4404,8 @@
     }
 
     /*
-     * Arrow keys move the selected box 1px (Shift: 10px). With a snap grid the box goes to
-     * the next grid line in that direction instead, so it stays on the grid. One undo step
-     * per burst of presses.
+     * Arrow keys move the selected box 1px; with Shift to the next grid line in that direction
+     * (10px without a snap grid). One undo step per burst of presses.
      */
     function nudgeSelected(key, shiftKey) {
         var slot = selectedSlot();
@@ -3794,13 +4413,12 @@
         var dx = key === "ArrowLeft" ? -1 : (key === "ArrowRight" ? 1 : 0);
         var dy = key === "ArrowUp" ? -1 : (key === "ArrowDown" ? 1 : 0);
         if (!dx && !dy) { return false; }
-        var step = shiftKey ? 10 : 1;
         var grid = state.model.snap || 0;
         function moved(value, dir) {
             if (!dir) { return value; }
-            var next = value + dir * step;
-            if (!grid) { return next; }
-            return dir > 0 ? Math.ceil(next / grid) * grid : Math.floor(next / grid) * grid;
+            if (!shiftKey) { return value + dir; }
+            if (!grid) { return value + dir * 10; }
+            return dir > 0 ? (Math.floor(value / grid) + 1) * grid : (Math.ceil(value / grid) - 1) * grid;
         }
         if (!nudgeTimer) { pushHistory(); }
         clearTimeout(nudgeTimer);
@@ -3838,6 +4456,7 @@
             return;
         }
         if (meta && !ev.altKey && zoomKey(ev, letter)) { return; }
+        if (meta && !ev.altKey && !ev.shiftKey && boxKey(ev, letter)) { return; }
         if (meta || ev.altKey || isFormField(target)) { return; }
         // Library cards and the bottom bar have keys of their own (Enter adds, arrows pick a
         // pretend size): Delete or an arrow there never removes or moves the selected box.
@@ -3853,12 +4472,7 @@
             var slot = selectedSlot();
             if (!slot) { return; }
             ev.preventDefault();
-            commit(function () {
-                state.model.slots = state.model.slots.filter(function (item) { return item.id !== slot.id; });
-                state.selectedId = null;
-            });
-            renderInspector();
-            focusCanvasIfLost();
+            removeBox(slot);
         } else if (ev.key && ev.key.indexOf("Arrow") === 0) {
             if (nudgeSelected(ev.key, ev.shiftKey)) { ev.preventDefault(); }
         } else if (ev.key === "Escape" && state.selectedId) {
@@ -3869,14 +4483,40 @@
         }
     }
 
+    /* Ctrl/⌘ + D duplicates the selected box, + C copies it, + V pastes it (also into another scene). */
+    function boxKey(ev, letter) {
+        if (isTextField(ev.target)) { return false; }
+        var slot = selectedSlot();
+        if (letter === "d") {
+            // Never the browser's "Add bookmark".
+            ev.preventDefault();
+            if (slot) { duplicateBox(slot); }
+            return true;
+        }
+        if (letter === "c" && slot) {
+            // Text selected on the page is copied as usual.
+            var text = window.getSelection ? String(window.getSelection()) : "";
+            if (text) { return false; }
+            ev.preventDefault();
+            copyBoxToClip(slot);
+            return true;
+        }
+        if (letter === "v" && state.copied && state.model) {
+            ev.preventDefault();
+            pasteBox();
+            return true;
+        }
+        return false;
+    }
+
     /* ---------------------------------------------------------------- ⌘K palette */
 
     /* The open scene's boxes, front first: {id, name, sizing, selected}; null without a scene. */
     function paletteBoxes() {
         if (state.mode !== "containers" || !state.model) { return null; }
         var words = { fixed: "Fixed size", fit: "Fits its content", fill: "Fills leftover space" };
-        return state.model.slots.slice().sort(function (a, b) { return (b.z || 0) - (a.z || 0); }).map(function (slot) {
-            return { id: slot.id, name: slot.template, sizing: words[roleOf(slot)] || "", selected: slot.id === state.selectedId };
+        return frontFirst().map(function (slot) {
+            return { id: slot.id, name: boxLabel(slot), sizing: words[roleOf(slot)] || "", selected: slot.id === state.selectedId };
         });
     }
 
@@ -3901,7 +4541,7 @@
      */
     function paletteOpenSection(key, field) {
         if (!state.model) { return false; }
-        var sceneKeys = { general: true, canvas: true, spaces: true };
+        var sceneKeys = { general: true, boxes: true, canvas: true, spaces: true };
         if (sceneKeys[key] && state.selectedId) {
             state.selectedId = null;
             renderCanvas();
@@ -4088,6 +4728,13 @@
         $("mc-btn-duplicate").addEventListener("click", duplicateContainer);
         $("mc-btn-delete").addEventListener("click", deleteContainer);
         $("mc-btn-save").addEventListener("click", saveCurrent);
+        if ($("mc-btn-obs")) { $("mc-btn-obs").addEventListener("click", addSceneToObs); }
+        // From the overlay server, through editor.js's connection: a template was renamed or deleted.
+        document.addEventListener("spore-studio:template-renamed", function (ev) {
+            var names = ev.detail || {};
+            templateRenamed(String(names["old"] || ""), String(names["new"] || ""));
+        });
+        document.addEventListener("spore-studio:template-deleted", templatesChanged);
         $("mc-btn-undo").addEventListener("click", undo);
         $("mc-btn-redo").addEventListener("click", redo);
         $("mc-btn-placeholders").addEventListener("click", function () {
@@ -4235,6 +4882,10 @@
         canvas.addEventListener("mousedown", function (ev) {
             if (ev.target !== canvas) { return; }
             deselect();
+        });
+        canvas.addEventListener("contextmenu", function (ev) {
+            var on = ev.target && ev.target.closest ? ev.target.closest(".mc-slot, .mc-slot__tag") : null;
+            if (on) { openBoxMenu(ev, on.getAttribute("data-slot")); } else { openCanvasMenu(ev); }
         });
         // The grey area around the canvas deselects too.
         var around = $("mc-canvas-scroll");

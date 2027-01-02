@@ -996,10 +996,11 @@ test("pop-out page: says hello, follows the Studio page, sends edits and handles
     ta.value = "let y = 2;";
     fire(win, ta, "input");
     win.__clock.tick(130);
-    assert.deepEqual(socket.relayed().at(-1), { type: "edit", text: "let y = 2;" });
+    assert.deepEqual(socket.relayed().at(-1), { type: "edit", text: "let y = 2;", template: "other", n: 1 });
     win.__clock.tick(700);
     assert.equal(socket.relayed().at(-1).type, "commit");
 
+    socket.fire("spore_js_relay", { channel: "abcdef123456", msg: { type: "got", n: 1 } });
     socket.fire("spore_js_relay", { channel: "abcdef123456", msg: { type: "text", text: "let z = 3;" } });
     assert.equal(ta.value, "let z = 3;");
     fire(win, ta, "keydown", { key: "Escape" });
@@ -1037,6 +1038,61 @@ test("pop-out page: Ctrl/Cmd+S sends the pending edit and asks Studio to save", 
     const again = fire(win, win.document.body, "keydown", { key: "S", ctrlKey: true });
     assert.equal(again.defaultPrevented, true);
     assert.equal(socket.relayed().at(-1).type, "save");
+});
+
+test("pop-out page: text typed while the connection was down is sent first, never replaced", () => {
+    const socket = fakeSocket();
+    const { win } = makeStudioWindow({
+        scripts: ["advanced_js_editor.js"], body: popoutBody(),
+        url: "http://127.0.0.1:5000/_spore_studio_js_editor?channel=abcdef123456&template=t",
+    });
+    win.io = { connect: () => socket };
+    win.document.body.setAttribute("data-ss-js-popout", "1");
+    fireDomReady(win);
+    const ta = win.document.getElementById("ss-js-input");
+    const say = (msg) => socket.fire("spore_js_relay", { channel: "abcdef123456", msg });
+    say({ type: "state", text: "old", template: "t" });
+    ta.value = "old + offline";
+    fire(win, ta, "input");
+    win.__clock.tick(130); // sent into the void: nobody answers
+    say({ type: "state", text: "old", template: "t" });
+    assert.equal(ta.value, "old + offline");
+    socket.emitted.length = 0;
+    socket.fire("connect");
+    const sent = socket.relayed();
+    assert.deepEqual(sent.slice(-2).map((m) => m.type), ["edit", "hello"], "the edit goes out before it asks for the text");
+    assert.equal(sent.at(-2).text, "old + offline");
+    win.__clock.tick(5000);
+    assert.equal(socket.relayed().filter((m) => m.type === "edit").length, 2, "and again until it is answered");
+    say({ type: "got", n: sent.at(-2).n });
+    say({ type: "text", text: "stale" });
+    assert.equal(ta.value, "old + offline", "an older answer doesn't count");
+    say({ type: "got", n: socket.relayed().filter((m) => m.type === "edit").at(-1).n });
+    say({ type: "text", text: "undone in Studio" });
+    assert.equal(ta.value, "undone in Studio");
+    // Another template was opened meanwhile: its code is shown.
+    ta.value = "for t";
+    fire(win, ta, "input");
+    say({ type: "state", text: "code of u", template: "u" });
+    assert.equal(ta.value, "code of u");
+});
+
+test("Studio answers each edit and refuses one for another template", () => {
+    const s = setupFull("a");
+    allowPopups(s);
+    s.doc.getElementById("ss-js-popout").click();
+    const channel = s.socket.emitted.find((e) => e[0] === "spore_js_join")[1].channel;
+    s.socket.fire("spore_js_relay", { channel, msg: { type: "edit", text: "b", template: "my_tpl", n: 4 } });
+    assert.equal(s.store.text, "b");
+    assert.deepEqual(s.socket.relayed().at(-1), { type: "got", n: 4 });
+    s.socket.fire("spore_js_relay", { channel, msg: { type: "edit", text: "c", template: "other", n: 5 } });
+    assert.equal(s.store.text, "b");
+    assert.equal(s.socket.relayed().at(-1).type, "state");
+    // "Stay" on the browser's leave warning changes nothing; really leaving tells the pop-out.
+    fire(s.win, s.win, "beforeunload");
+    assert.notEqual(s.socket.relayed().at(-1).type, "closed");
+    fire(s.win, s.win, "pagehide");
+    assert.equal(s.socket.relayed().at(-1).type, "closed");
 });
 
 test("Studio saves when the pop-out asks", () => {

@@ -29,7 +29,7 @@ def test_registry_shape():
     reg = dsr.get_data_source_registry()
     json.dumps(reg)
     assert set(reg) == {"sources", "categories", "alert_payload_keys", "chat_payload_keys",
-                        "alert_types", "session_stat_keys"}
+                        "alert_types", "session_stat_keys", "top_periods"}
     ids = [s["id"] for s in reg["sources"]]
     assert len(ids) == len(set(ids)) == len(dsr._DATA_SOURCES)
     # categories are unique, in first-seen order
@@ -40,6 +40,17 @@ def test_registry_shape():
     assert reg["categories"] == expected
     assert reg["chat_payload_keys"]["chat.username"] == "username"
     assert [r["id"] for r in reg["alert_types"]][0] == "follow"
+
+
+def test_latest_and_top_supporters_are_live_values_to_show():
+    rows = {r["id"]: r for r in dsr.get_data_source_registry()["sources"]}
+    assert rows["latest.follow.username"]["label"] == "Latest follower"
+    assert "latest.follow.amount" not in rows  # a follow has no amount
+    assert rows["latest.donation.amount"]["value_type"] == "number"
+    assert rows["top.gift_subs.username"]["period"] is True
+    assert "period" not in rows["latest.bit.username"]
+    people = [r for r in rows.values() if r["category"] == dsr.PEOPLE_CATEGORY]
+    assert len(people) == 16 and all(r["display_only"] for r in people)
 
 
 def test_sources_annotated_with_alert_types():

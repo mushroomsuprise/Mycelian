@@ -40,14 +40,14 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
@@ -79,11 +79,14 @@
             "description": "Color for 'bit_counter'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "bit_counter_font_family",
             "label": "bit_counter font family",
             "value": "Renogare.ttf",
-            "description": "Font Family for 'bit_counter'."
+            "description": "Font Family for 'bit_counter'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
             "type": "number",
@@ -331,7 +334,7 @@
     "outputs": {
         "bit_counter_changed": {
             "event": "counter_changed",
-            "label": "bit_counter counter changed",
+            "label": "Counter changed (Bit counter)",
             "description": "The counter value changed.",
             "element_id": "bit_counter",
             "element_type": "counter",
@@ -343,7 +346,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {
@@ -369,7 +372,7 @@
         },
         "bit_counter_goal": {
             "event": "goal_reached",
-            "label": "bit_counter goal reached",
+            "label": "Goal reached (Bit counter)",
             "description": "The count reached one of its progressive goals.",
             "element_id": "bit_counter",
             "element_type": "counter",
@@ -381,7 +384,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {
@@ -411,7 +414,7 @@
                 },
                 {
                     "key": "max",
-                    "label": "Goal reached",
+                    "label": "Goal",
                     "type": "number"
                 }
             ],

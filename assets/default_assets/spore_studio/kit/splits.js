@@ -16,7 +16,7 @@
         { key: "spl_sub", label: "Second line", type: "text", default: "{category} \u00b7 Attempt {attempts}", tooltip: "Smaller line under the title. Same fields as the title." },
         { key: "spl_foot", label: "Line under the timer", type: "text", default: "Personal best {best_time}",
           tooltip: "{best_time} is your record, {sum_of_best} all your best splits added up, {last_split} how the last split went. Empty hides it." },
-        { key: "spl_rows", label: "Splits shown", type: "number", default: 8, min: 0, max: 60, tooltip: "The list moves along with your run. 0 shows no splits, only the timer." },
+        { key: "spl_rows", label: "Splits shown", type: "number", default: 8, min: 0, max: 60, tooltip: "The list moves along with your run, and shows fewer when they don't fit the block. 0 shows no splits, only the timer." },
         { key: "spl_last", label: "Keep the last split in view", type: "checkbox", default: true, tooltip: "The final split stays at the bottom of a list that moves" },
         { key: "spl_deltas", label: "Show ahead and behind", type: "checkbox", default: true, tooltip: "How far each split is from your personal best" },
         { key: "spl_timer", label: "Show the timer", type: "checkbox", default: true, tooltip: "The big running clock" },
@@ -132,7 +132,12 @@
             var off = !data || !data.splits || (data.connected === false && (cfg.spl_hide || !(data.splits.length || run)));
             K.hide(host, off);
             if (off) { return; }
-            if (data.connected === false && run && !data.splits.length) { data = Object.assign({}, run, { running: false, time_ms: now() }); }
+            if (data.connected === false && run && !data.splits.length) {
+                data = Object.assign({}, run, { running: false, time_ms: now() });
+            } else if (data.connected === false) {
+                /* LiveSplit is gone: its last run stays as it was, on the split it was on. */
+                data = Object.assign({}, data, { running: false, phase: data.last_phase || (run && run.phase) || data.phase });
+            }
             run = data;
             at = Date.now();
             timerNode = liveNode = null;
@@ -153,11 +158,18 @@
             }
             line("spore-spl-title", cfg.spl_title);
             line("spore-spl-sub", cfg.spl_sub);
-            var show = visible(splits.length, run.phase === "NotRunning" ? 0 : run.index, cfg.spl_rows, cfg.spl_last);
-            if (show.length) {
-                var list = K.make("div", "spore-spl-rows");
+            var list = null;
+            function fill(rows) {
+                var show = visible(splits.length, run.phase === "NotRunning" ? 0 : run.index, rows, cfg.spl_last);
+                liveNode = null;
+                K.clear(list);
                 show.forEach(function (i, n) { list.appendChild(row(i, n > 0 && i - show[n - 1] > 1)); });
+                return show.length;
+            }
+            if (splits.length && cfg.spl_rows > 0) {
+                list = K.make("div", "spore-spl-rows");
                 host.appendChild(list);
+                fill(cfg.spl_rows);
             }
             if (cfg.spl_timer) {
                 timerNode = K.make("div", "spore-spl-timer");
@@ -165,6 +177,12 @@
                 host.appendChild(timerNode);
             }
             line("spore-spl-foot", cfg.spl_foot);
+            K.refit(host, function () {
+                if (!list) { return; }
+                /* Fewer rows than asked for when the block is too low, so the current split stays in view. */
+                for (var n = fill(cfg.spl_rows); n > 1 && list.clientHeight && list.scrollHeight > list.clientHeight + 1; n = fill(n - 1)) { /* one less */ }
+                tick();
+            });
             tick();
             if (run.running && (timerNode || liveNode)) { ticking = root.setInterval(tick, TICK_MS); }
         }

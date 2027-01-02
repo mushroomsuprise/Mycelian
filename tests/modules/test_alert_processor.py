@@ -344,6 +344,13 @@ def test_process_alert_hype_train_level_carries_level_and_total(eng):
     assert "level" not in overlay.emitted[1]
 
 
+def test_process_alert_sends_the_names_rules_use(eng):
+    overlay = eng.web_engine_instance = FakeOverlay(ok=False)
+    ap.process_alert(_alert("T", alert_type="donation", donation_amount=5.0, currency="USD"))
+    ap.process_alert(_alert("R", alert_type="resub", resub_month=12))
+    assert overlay.emitted[0]["amount"] == 5.0 and overlay.emitted[1]["cumulative_months"] == 12
+
+
 def test_process_alert_all_holders_complete(eng, monkeypatch):
     infos = []
 

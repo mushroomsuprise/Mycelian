@@ -215,6 +215,38 @@ test("slots without markup or without a clip/iframe are skipped safely", () => {
     assert.equal(slotEl(doc, "a").style.width, "400px");
 });
 
+test("a connector shows and hides boxes: silent, out of the layout, and the page keeps running", () => {
+    const c = { route: "main", width: 800, height: 600, slots: [
+        slot("cam", { y: 0, h: 300, link: link("L"), audio: { muted: false, volume: 40 } }),
+        slot("chat", { y: 300, h: 300, link: link("L"), visible: false }),
+    ] };
+    const { win, doc, clock } = setup(c);
+    const levels = [];
+    const cam = frameEl(doc, "cam");
+    cam.contentWindow = { MycelianEmbedAudio: { setLevel: (v) => levels.push(v) } };
+    const chat = frameEl(doc, "chat");
+    chat.setAttribute("data-src", "/t_chat?x=1");
+    clock.tick(0);
+    assert.equal(slotEl(doc, "cam").style.height, "600px", "the hidden box takes no room");
+    let onBoxes;
+    win.MycelianScene.listen({ on: (event, fn) => { assert.equal(event, "spore_scene_boxes"); onBoxes = fn; } });
+    onBoxes({ scene: "other", boxes: { cam: false } });
+    assert.notEqual(slotEl(doc, "cam").style.visibility, "hidden");
+    onBoxes({ scene: "main", boxes: { cam: true, chat: true } });
+    assert.equal(chat.getAttribute("src"), "/t_chat?x=1", "its template loads the first time it shows");
+    clock.tick(0);
+    assert.deepEqual([slotEl(doc, "cam").style.height, slotEl(doc, "chat").style.height], ["300px", "300px"]);
+    onBoxes({ scene: "main", boxes: { cam: false, chat: true } });
+    clock.tick(0);
+    assert.equal(slotEl(doc, "cam").style.visibility, "hidden");
+    assert.equal(slotEl(doc, "cam").style.height, "300px", "its page isn't squeezed");
+    assert.equal(slotEl(doc, "chat").style.height, "600px");
+    onBoxes({ scene: "main", boxes: { cam: true, chat: true } });
+    assert.deepEqual(levels, [0, 0.4]);
+    cam.dispatchEvent(new win.Event("load"));
+    assert.equal(levels.at(-1), 0.4);
+});
+
 test("slotMeta finds slots by id; a container without slots is handled", () => {
     const { I } = setup({ width: 10, height: 10, slots: [slot("a")] });
     assert.equal(I.slotMeta("a").id, "a");

@@ -409,6 +409,8 @@ def test_compile_bindings_full():
     assert registered == ['"new-message"', '"pause_status_update"', '"twitch-api-response"']
     assert js.count("socket.emit('twitch-api-request'") == 1
     assert '"requestId": "spore_tw_tw_0"' in js
+    # Asked again, less and less often, while Mycelian is still signing in to Twitch.
+    assert "sporeTwitchNotReady(data)" in js and "setTimeout(__go, __wait);" in js
     assert _balanced(js)
     css = out["css"]
     assert bb.ANIMATION_CSS in css and bb.MARQUEE_CSS in css and bb.ACCENT_CSS in css
@@ -504,3 +506,23 @@ def test_widget_css_keeps_css_unicode_escapes():
     css = behavior_blocks.WIDGET_CSS
     assert "\\266A" in css and "\\25B6" in css and "\\1F3C6" in css
     assert not any(ord(ch) < 32 and ch not in "\n\t\r" for ch in css)
+
+
+def test_animations_keep_a_blocks_own_transform_and_opacity():
+    """A turned or see-through block stays turned and see-through while it animates."""
+    css = bb.ANIMATION_CSS + bb.VALUE_CHANGE_ANIMATION_CSS + bb.COUNTER_IMAGE_TRANSITION_CSS
+    moves = re.findall(r"[{;]\s*transform:\s*([^;]+);", css)
+    assert len(moves) > 50
+    assert [m for m in moves if not m.endswith("var(--spore-tf, scale(1))")] == []
+    assert not re.search(r"opacity: (1|0\.\d+);", css)
+    # Needs Chromium 104; the browser in OBS can be older.
+    assert not re.search(r"[{;]\s*(translate|rotate|scale):", css)
+    # Inherited by blocks in a turned container otherwise.
+    assert ".spore-element, .spore-counter-image-host { --spore-tf: initial; --spore-op: initial; }" in css
+
+
+def test_a_new_values_animation_plays_over_the_continuous_pulse():
+    css = bb.VALUE_CHANGE_ANIMATION_CSS
+    pulse = css.index(".spore-value-pulse {")
+    for name in ("fade-in", "fade-out", "slide-in", "bounce"):
+        assert css.index(".spore-value-" + name + " {") > pulse

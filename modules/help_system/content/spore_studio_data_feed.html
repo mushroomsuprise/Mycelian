@@ -35,7 +35,7 @@
     <button data-tab="tw">Twitch API</button>
   </div>
   <div class="hx-tab-panel" data-panel="ev">
-    <p>Events are grouped on the left: <strong>Alerts</strong>, <strong>Twitch</strong>, <strong>Chat</strong>, <strong>Spotify &amp; songs</strong>, <strong>Heart rate</strong>, <strong>Chatbot games &amp; Q&amp;A</strong>, <strong>Games tracker &amp; Steam</strong>, <strong>Stream &amp; alerts system</strong> and <strong>Other events</strong>. A group with picked events shows how many, such as <em>Chat (1)</em>. <strong>Search events</strong> looks through all of them. Click an event card to listen to it; click it again to stop.</p>
+    <p>Events are grouped on the left: <strong>Alerts</strong>, <strong>Twitch</strong>, <strong>Chat</strong>, <strong>Spotify &amp; songs</strong>, <strong>Heart rate</strong>, <strong>Chatbot games &amp; Q&amp;A</strong>, <strong>Games tracker &amp; Steam</strong>, <strong>Stream &amp; alerts system</strong> and <strong>Other events</strong>. A group with picked events shows how many, such as <em>Chat (1)</em>. <strong>Search events</strong> looks through all of them, and finds alerts too: type <em>cheer</em>, <em>tip</em> or <em>raid</em>. Click an event card to listen to it; click it again to stop.</p>
     <p><strong>Alerts</strong> shows alert kinds as cards: <strong>Any alert</strong>, <strong>Follow</strong>, <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>, <strong>Bits</strong>, <strong>Raid</strong>, <strong>Donation</strong>, <strong>Channel points</strong>, <strong>Hype train</strong> and <strong>Watch streak</strong>. Pick one or several; <strong>Any alert</strong> lets every kind through. <strong>React when</strong> then appears (see <a href="#hx-alerts-and-react-when">Alerts and “React when”</a>).</p>
     <p>Results your other templates send also appear here, under <strong>Other events</strong>, named like <em>Bitcounter – Counter changed (Bit counter)</em>. The <strong>Another template</strong> tab picks them more precisely.</p>
   </div>
@@ -49,6 +49,7 @@
       <li><strong>Re-read every</strong> … seconds: on a timer. <code>0</code> reads it only on the events below.</li>
       <li><strong>Re-read on events</strong>: <strong>Choose events</strong> opens a list to tick, such as <strong>Alert (instant)</strong>; <strong>Done</strong> closes it and <strong>Change</strong> opens it again.</li>
     </ul>
+    <p>A new live value starts with a re-read that fits it: every second, and on each alert or chat message. Values from the alert stay those of the alert on screen. An action that adds the value to a counter adds it once per alert, not again on every re-read.</p>
     <p>The value arrives as <code>{value}</code>. A live value rule only uses the Filter step's checks; alert kinds, tier, users and limits don't apply. Every live value is listed in <a href="help:spore_studio_data_sources">Data sources</a>.</p>
   </div>
   <div class="hx-tab-panel" data-panel="out">
@@ -73,7 +74,7 @@
 
 {{shot:spore_ruledepth_source_twitch|Twitch API: ask Twitch for the follower count and write it into a Text block.}}
 
-    <p>For power users. The overlay asks Twitch once when it connects, and Twitch's answer starts the rule.</p>
+    <p>For power users. The overlay asks Twitch once when it connects (and keeps trying while Mycelian is still signing in to Twitch), and Twitch's answer starts the rule.</p>
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
     <tbody>
@@ -152,7 +153,7 @@
 <tr><td><strong>Ignore these users</strong></td><td>Comma-separated names, such as bots.</td></tr>
 <tr><td><strong>Cooldown</strong></td><td>Seconds. Ignore events sooner than this after the last one that counted. <code>0</code> means no cooldown.</td></tr>
 <tr><td><strong>Max per minute</strong></td><td>Stop accepting events past this many per minute. <code>0</code> means no limit.</td></tr>
-<tr><td><strong>Ignore repeats for</strong></td><td>Seconds. Ignore an event exactly the same as one that came in within this time.</td></tr>
+<tr><td><strong>Ignore repeats for</strong></td><td>Seconds. Ignore an event that says the same as one that came in within this time: the same viewer with the same message or amount.</td></tr>
 <tr><td><strong>Skip the first</strong></td><td>Ignore this many events before reacting.</td></tr>
 </tbody>
 </table></div>
@@ -203,7 +204,7 @@
   <li><strong>Keep the result sensible (optional)</strong>.</li>
 </ol>
 
-<p>Type a formula, such as <code>{gift_qty} * 60</code>, or click chips to build it. Hover a field chip to see the name it adds. With no formula the box says <em>No formula: the action gets the event's own number (amount, quantity…).</em> A mistake shows <em>Problem at character …</em> instead of a result.</p>
+<p>Type a formula, such as <code>{gift_qty} * 60</code>, or click chips to build it. Hover a field chip to see the name it adds. With no formula the box says <em>No formula: the action gets the event's own number (bits, gifted subs, the tip). Events without one count as 1.</em> A follow, a sub, a raid or a channel point reward counts as 1. A mistake shows <em>Problem at character …</em> instead of a result.</p>
 
 <ul>
   <li><strong>Round to</strong>: <strong>As it is</strong>, <strong>Whole numbers</strong>, <strong>1 decimal</strong>, <strong>2 decimals</strong> or <strong>3 decimals</strong>.</li>
@@ -269,7 +270,7 @@
 <p><strong>Text</strong> is built from the event, such as <code>{username} gave {value|number}</code>. <code>{value}</code> is the formula result. Add a format after a pipe (see <a href="#hx-text-formats">Text formats</a>). <strong>Insert a field…</strong> (with <em>The formula result</em> first) and <strong>Insert a format…</strong> add them at the cursor. Empty text shows the name, or the number.</p>
 
 <ul>
-  <li><strong>Split into rows</strong> appears when the source sends a list, such as giveaway winners. Each entry runs the actions on its own, for example one list row per winner. <em>(keep as one item)</em> turns it off.</li>
+  <li><strong>Split into rows</strong> appears when the source sends a list, such as giveaway winners. Each entry runs the actions on its own, for example one list row per winner. Fields of the entries, such as a poll option's <em>Name</em> and <em>Votes</em>, are then offered too. <em>(keep as one item)</em> turns it off.</li>
   <li><strong>If it comes out empty</strong>: text used when the event has nothing to show.</li>
   <li><strong>Looks like:</strong> previews the text with the test event.</li>
 </ul>
@@ -314,7 +315,7 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Source</th><th>The test event is</th></tr></thead>
     <tbody>
-    <tr><td>Events</td><td>A sample of the event, with readable words (<em>StreamFan42</em>, <em>Great stream!</em>)</td></tr>
+    <tr><td>Events</td><td>A sample of the event, with readable words (<em>StreamFan42</em>, <em>Great stream!</em>). An alert has the fields of its own kind only, as on stream. Polls, giveaways and games are a running example.</td></tr>
     <tr><td>A live value</td><td><code>{"value": …}</code>, a number or a word</td></tr>
     <tr><td>Another template</td><td>The fields that output sends</td></tr>
     <tr><td>Stream Deck key</td><td>The data that key sends</td></tr>
@@ -357,6 +358,9 @@
 <thead><tr><th>Message</th><th>Fix</th></tr></thead>
 <tbody>
 <tr><td><em>No event is chosen.</em> / <em>No live value is chosen.</em> / <em>No template output is chosen.</em> / <em>No Stream Deck key is chosen.</em></td><td>Pick one on the Source step.</td></tr>
+<tr><td><em>This value is never read again. …</em></td><td>Pick an event under <strong>Re-read on events</strong>, or type a number of seconds.</td></tr>
+<tr><td><em>The counter this live value reads isn't in this template anymore. …</em> / <em>The Twitch API rule this live value reads isn't in this template anymore. …</em></td><td>Pick another counter or rule on the Source step.</td></tr>
+<tr><td><em>The block this waits for was deleted or renamed in … .</em></td><td>Pick its result again on the Source step.</td></tr>
 <tr><td><em>Its Stream Deck key was removed — pick another key.</em></td><td>Pick another key on the Source step, or use <strong>Add a Stream Deck key…</strong> to add one.</td></tr>
 <tr><td><em>No Twitch API address is entered.</em> / <em>The Twitch API address must start with https://api.twitch.tv/.</em> / <em>Parameters must be written like {"login": "name"}.</em></td><td>Correct the Twitch API fields.</td></tr>
 <tr><td><em>Check 1: type a number.</em> (and other check messages)</td><td>Correct that check on the Filter step.</td></tr>
@@ -400,6 +404,12 @@
 <tr><td>Credits roll</td><td><code>credits_finished</code></td><td>The credits end (not when looping)</td></tr>
 </tbody>
 </table></div>
+
+<ul>
+  <li>A result from <strong>Preview</strong> only reaches other previews. Overlays in OBS and your connectors don't get it, so a test never adds time to a real subathon timer.</li>
+  <li>When the same overlay is open more than once, its result counts once.</li>
+  <li>Two rules that set each other off stop after a few rounds.</li>
+</ul>
 
 <details class="hx-details">
   <summary>Outputs from templates not made in Spore Studio</summary>

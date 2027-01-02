@@ -46,12 +46,12 @@
         },
         clock: {
             description: "Shows the current time.",
-            tip: "A live 24-hour clock in your local time, UTC or another time zone. You choose hours, minutes and seconds.",
-            synonyms: ["time", "local time", "watch", "hour", "24 hour", "time zone"]
+            tip: "A live clock in 24 or 12 hours, with the weekday or date if you like. Your own time, or the time in another place.",
+            synonyms: ["time", "local time", "watch", "hour", "24 hour", "12 hour", "time zone", "date", "weekday"]
         },
         timer: {
             description: "A countdown or a stopwatch.",
-            tip: "Counts down or up. Start it from a Stream Deck key, a chat command or an alert. Handy for breaks and challenges.",
+            tip: "Counts down or up, or down to a clock time or a date. Start it from a Stream Deck key, a chat command or an alert. Handy for breaks and challenges.",
             synonyms: ["countdown", "count down", "stopwatch", "count up", "break", "starting soon", "brb", "time", "clock"]
         },
         subathon_timer: {
@@ -67,7 +67,7 @@
         emote_rain: {
             description: "Chat emotes falling down the screen.",
             tip: "Emotes from chat, or ones you pick, rain down the screen when messages or alerts arrive.",
-            synonyms: ["emotes", "emote", "rain", "falling", "chat emotes", "particles", "effect"]
+            synonyms: ["emotes", "emote", "rain", "falling", "chat emotes", "particles", "effect", "7tv", "bttv", "betterttv", "ffz", "frankerfacez", "kick"]
         },
         shoutout_card: {
             description: "A shoutout for a raider, with their clip.",
@@ -107,10 +107,20 @@
             synonyms: ["hype cup", "tip jar", "tipjar", "jar", "cup", "mug", "glass", "goblet", "fishbowl", "marbles", "marble", "bits",
                 "cheermotes", "physics", "explode", "break"]
         },
+        chat_box: {
+            description: "Your chat on screen: Twitch, YouTube and Kick.",
+            tip: "Shows chat messages with badges, emotes and name colors. Deleted messages disappear, and you choose the look and how long messages stay.",
+            synonyms: ["chat", "chatbox", "chat box", "chat overlay", "messages", "twitch chat", "youtube chat", "kick chat", "live chat", "badges", "emotes", "7tv", "bttv", "ffz"]
+        },
+        slideshow: {
+            description: "Sponsors, socials or tips, one after another.",
+            tip: "Slides with a picture, a text or both that take turns: sponsors, your socials, rules or tips. All the time, or for a while every few minutes.",
+            synonyms: ["slides", "slide show", "carousel", "rotator", "sponsors", "sponsor", "socials", "social media", "ads", "banner", "tips", "rules", "gallery", "pictures", "logos", "logo"]
+        },
         emote_combo: {
             description: "Pops up when viewers spam the same emote.",
             tip: "Counts how many different viewers send the same emote or word and shows it with a growing number.",
-            synonyms: ["emote", "combo", "streak", "spam", "hype", "counter", "emote counter", "chat combo", "7tv"]
+            synonyms: ["emote", "combo", "streak", "spam", "hype", "counter", "emote counter", "chat combo", "7tv", "bttv", "betterttv", "ffz", "frankerfacez"]
         },
         stream_schedule: {
             description: "Your next streams, from your Twitch schedule.",
@@ -448,6 +458,18 @@
                 [65, 36, 5.5, "#4ade80"], [60, 27, 4.5, "#a78bfa"]];
             return c(60, 7, 4.5, "", FILL("#facc15")) + balls.map(function (b) { return c(b[0], b[1], b[2], "", FILL(b[3])); }).join("") +
                 p("M40 14 L44 50 Q44.5 53 48 53 H72 Q75.5 53 76 50 L80 14", "bt-stroke", ' fill="none" stroke-width="2" stroke-linecap="round"');
+        },
+        chat_box: function () {
+            return [["#f87171", 20, 52], ["#4ade80", 26, 34], ["#60a5fa", 16, 60]].map(function (row, i) {
+                var y = 9 + i * 15.5;
+                return r(14, y, 92, 12, 3, "bt-track") + r(18, y + 3, 6, 6, 1.5, "bt-acc") + r(27, y + 4, row[1], 4, 2, "", FILL(row[0])) +
+                    r(27 + row[1] + 3, y + 4, Math.min(row[2], 72 - row[1]), 4, 2, "bt-fg", ' opacity="0.7"');
+            }).join("");
+        },
+        slideshow: function () {
+            return r(6, 14, 16, 26, 3, "bt-track") + r(98, 14, 16, 26, 3, "bt-track") + r(28, 7, 64, 38, 4, "bt-acc") +
+                c(42, 20, 4.5, "", FILL("#ffffff")) + p("M34 38 L50 25 L60 33 L68 27 L84 38 Z", "", FILL("#ffffff") + ' opacity="0.8"') +
+                c(53, 52, 2, "bt-fg") + c(60, 52, 2, "bt-fg", ' opacity="0.4"') + c(67, 52, 2, "bt-fg", ' opacity="0.4"');
         },
         emote_combo: function () {
             return c(40, 30, 14, "", FILL("#facc15")) + c(35, 27, 2, "", FILL("#1f2937")) + c(45, 27, 2, "", FILL("#1f2937")) +

@@ -167,16 +167,12 @@
                     out.push({ kind: "set", id: "file", role: "sound", section: "Content", field: { prop: "src" }, skip: true,
                         title: "Pick the sound file", say: "Choose a sound here. Upload one if the list is empty.",
                         test: function (el) { return !!(el.props && el.props.src); } });
-                    out.push({ kind: "rule", id: "play", role: "sound", recipe: { follow: "play_follow", bit: "play_cheer", raid: "play_raid" }[a.kind] || "play_follow",
-                        recipeName: { follow: "Play on follow", bit: "Play on cheer", raid: "Play on raid" }[a.kind] || "Play on follow",
+                    out.push({ kind: "rule", id: "play", role: "sound", recipe: { follow: "play_follow", sub: "play_sub", bit: "play_cheer", raid: "play_raid" }[a.kind] || "play_follow",
+                        recipeName: { follow: "Play on follow", sub: "Play on sub", bit: "Play on cheer", raid: "Play on raid" }[a.kind] || "Play on follow",
                         title: "Play it at the same moment",
                         why: "The sound needs its own rule, so it knows when to play.",
-                        inside: function (f) {
-                            return a.kind === "sub" && kindsOf(f).indexOf("sub") < 0
-                                ? { say: "This recipe plays on follows. Under Filter, turn Follow off and Sub on, then press Save rule.", step: "filter", kind: "sub" } : null;
-                        },
                         test: function (f) { return does(f, "play_media") && onKind(f, a.kind); },
-                        adjust: function (f) { f.filters.alert_types = [a.kind]; f.filters.alert_type = a.kind; } });
+                        adjust: function (f) { if (a.kind !== "sub") { f.filters.alert_types = [a.kind]; f.filters.alert_type = a.kind; } } });
                 }
                 return out.concat(finish({ kind: "try", watch: ["words"], alert: a.kind, button: k.test,
                     expect: "Your text should pop up with a made-up name." }));
@@ -246,7 +242,7 @@
                     out.push({ kind: "add", role: "bar", type: "progress_bar", why: "The bar shows how close you are." });
                     out.push({ kind: "set", id: "fill", role: "bar", section: "Content", field: { label: "Counter that fills the bar" },
                         title: "Connect the bar to the count",
-                        say: "Pick your counter here.",
+                        say: function (ctx) { var c = ctx.el("count"); return c ? "Pick " + ctx.counterName(c) + " here." : "Pick your counter here."; },
                         why: "Now the bar grows each time the counter goes up.",
                         test: function (el, ctx) {
                             var c = ctx.el("count");
@@ -357,7 +353,8 @@
                 }
                 return out.concat(finish({ kind: "try", watch: ["clock"], expect: "The timer should already be counting down." }));
             },
-            tips: function () { return ["The countdown restarts each time OBS loads the overlay, so it starts fresh when you switch to its scene."]; },
+            tips: function () { return ["The countdown restarts each time OBS loads the overlay, so it starts fresh when you switch to its scene.",
+                "To count down to a clock time instead, such as 19:00, pick “Count down to a clock time” as the timer's Mode."]; },
             next: ["chat_poll", "scene", "follow_alert"]
         },
         {
@@ -379,10 +376,65 @@
                         title: "Write your question", say: "Type “" + title + "” as the title.",
                         test: function (el) { return !!String((el.props || {}).title || "").trim(); },
                         put: function (el) { el.props.title = title; } }
-                ].concat(finish({ kind: "try", watch: ["poll"], event: "poll_state", button: "Poll", expect: "The bars should fill with made-up votes." }));
+                ].concat(finish({ kind: "try", watch: ["poll"], event: "poll_state", button: "Poll update", expect: "The bars should fill with made-up votes." }));
             },
             tips: function () { return ["Last thing: open Chatbot → Polls in Mycelian, pick this template, type the choices and press Start. Chat votes with the words shown under each choice."]; },
             next: ["giveaway", "scene", "starting_soon"]
+        },
+        {
+            id: "chat_box", icon: "chatbox",
+            title: "Show my chat on screen",
+            question: "How do I show my chat on screen?",
+            about: "Your own chat box, with badges and emotes from Twitch, YouTube and Kick.",
+            words: ["chat box", "chat overlay", "show chat on stream", "chat messages on screen", "live chat", "twitch chat on screen", "custom chat", "youtube chat", "kick chat"],
+            must: ["chat"],
+            size: { w: 500, h: 700, alert: "instant" }, name: "my_chat",
+            ask: [{ key: "fade", label: "How many seconds should a message stay? 0 keeps it until newer ones push it out.", type: "number", value: 30, min: 0, max: 3600 }],
+            roles: { chat: "chat_box" },
+            steps: function (a) {
+                var secs = Number(a.fade) === 0 ? 0 : whole(a.fade, 30);
+                return [
+                    { kind: "create" },
+                    { kind: "add", role: "chat", type: "chat_box", why: "It gets your chat by itself. You don't need to add a rule.", box: [20, 20, 460, 660] },
+                    { kind: "set", id: "fade", role: "chat", section: "Content", field: { prop: "cb_fade_s" },
+                        title: "Choose how long messages stay", say: "Set “Fade out after (seconds)” to " + secs + ".",
+                        test: function (el) { return Number((el.props || {}).cb_fade_s) === secs; },
+                        put: function (el) { el.props.cb_fade_s = secs; } }
+                ].concat(finish({ kind: "try", watch: ["chat"], event: "new-message", button: "Chat message (Twitch)", expect: "Each press should add a made-up message." }));
+            },
+            tips: function () { return ["Colors, emote size and the space between messages are in the block's Style section.",
+                "For YouTube and Kick, turn on Enable YouTube Chat and Enable Kick Chat in the Chat overlay's settings."]; },
+            next: ["scene", "chat_poll", "follow_alert"]
+        },
+        {
+            id: "slideshow", icon: "slides",
+            title: "Show sponsors or socials in turn",
+            question: "How do I show my sponsors or socials one after another?",
+            about: "Slides with a picture, a text or both that take turns on screen.",
+            words: ["sponsor slideshow", "rotating sponsors", "social media rotation", "logo carousel", "show my socials", "discord and instagram on stream", "rotate messages", "show a message every 10 minutes", "slide show"],
+            must: ["sponsor", "social", "slideshow"],
+            size: { w: 520, h: 310, alert: "instant" }, name: "my_slides",
+            ask: [{ key: "when", label: "When should it show?", type: "choice", value: "always",
+                options: [{ value: "always", label: "All the time" }, { value: "every", label: "For a while, every few minutes" }] }],
+            roles: { slides: "slideshow" },
+            steps: function (a) {
+                var out = [
+                    { kind: "create" },
+                    { kind: "add", role: "slides", type: "slideshow", why: "It starts with three slides you can change.", box: [20, 20, 480, 270] },
+                    { kind: "look", id: "fill", role: "slides", title: "Fill in your slides",
+                        say: "Under Content, each card is a slide. Type its text, pick a picture, or both. “+ Add a slide” makes more, and the arrows change the order.", button: "My slides are ready" }
+                ];
+                if (a.when === "every") {
+                    out.push({ kind: "set", id: "when", role: "slides", section: "Content", field: { prop: "sld_show" },
+                        title: "Choose when it shows", say: "Set “Show it” to “For a while, every few minutes”. The two settings under it say how long and how often.",
+                        test: function (el) { return (el.props || {}).sld_show === "every"; },
+                        put: function (el) { el.props.sld_show = "every"; } });
+                }
+                return out.concat(finish({ kind: "try", watch: ["slides"], expect: "The slides should take turns." }));
+            },
+            tips: function () { return ["Add your pictures under Media first, then they are in each slide's picture list.",
+                "The Next slide and Show a slide actions let an alert or a Stream Deck key change the slide."]; },
+            next: ["scene", "starting_soon", "chat_box"]
         },
         {
             id: "raid_confetti", icon: "sparkles",
@@ -524,7 +576,7 @@
                     { kind: "rule", id: "plot", role: "chart", recipe: "heart_chart", recipeName: "Plot my heart rate",
                         title: "Feed it your heart rate", why: "This rule adds a point each time your monitor sends a new number.",
                         test: function (f) { return does(f, "chart_add") && listensTo(f, "heart_rate_update"); } }
-                ].concat(finish({ kind: "try", watch: ["chart"], event: "heart_rate_update", button: "Heart rate", expect: "A point should appear. Press it a few times to draw a line." }));
+                ].concat(finish({ kind: "try", watch: ["chart"], event: "heart_rate_update", button: "Heart rate update", expect: "A point should appear. Press it a few times to draw a line." }));
             },
             tips: function () { return ["Connect your monitor in Mycelian under Settings → Heart Rate. The line starts as soon as it sends a number."]; },
             next: ["death_counter", "scene", "sub_goal"]
@@ -636,6 +688,7 @@
         deaths: "death", died: "death", die: "death", dying: "death", fail: "death", fails: "death", wins: "win",
         subathons: "subathon", extend: "marathon", raffle: "giveaway", raffles: "giveaway", giveaways: "giveaway", prize: "giveaway", draw: "winner", winners: "winner", spin: "wheel", roulette: "wheel",
         heartrate: "heart", heartbeat: "heart", bpm: "heart", pulse: "heart", hr: "heart", graph: "chart",
+        sponsors: "sponsor", socials: "social", slides: "slideshow", carousel: "slideshow", rotating: "rotate", rotation: "rotate",
         scenes: "scene", combine: "together", combined: "together", several: "together", multiple: "together", merge: "together", chatbox: "chat",
         broke: "broken", fix: "broken", nothing: "broken", problem: "broken", stuck: "broken", not: "broken", doesnt: "broken", isnt: "broken", dont: "broken", wont: "broken", stopped: "broken", why: "broken", react: "broken", reacting: "broken",
         streamdeck: "deck", hotkey: "deck", key: "deck", hours: "hour", minutes: "minute", mins: "minute"
@@ -699,7 +752,8 @@
             var hits = 0;
             var must = false;
             asked.forEach(function (w) {
-                var key = Object.prototype.hasOwnProperty.call(table, w) ? w : Object.keys(table).filter(function (k) { return near(w, k); })[0];
+                /* A word of another guide isn't a typo ("chat" and "chart"). */
+                var key = Object.prototype.hasOwnProperty.call(table, w) ? w : Object.prototype.hasOwnProperty.call(idx.spread, w) ? "" : Object.keys(table).filter(function (k) { return near(w, k); })[0];
                 if (!key) { return; }
                 known[key] = true;
                 hits += 1;

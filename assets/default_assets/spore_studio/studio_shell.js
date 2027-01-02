@@ -16,7 +16,7 @@
     "use strict";
 
     var PANELS = ["add", "layers", "media"];
-    var SECTIONS = ["general", "streamdeck", "sourcecontrols", "code", "share"];
+    var SECTIONS = ["general", "streamdeck", "sourcecontrols", "code", "versions", "share"];
     /* Inspector tab name -> the data-tab of its .ss-tab (ids stay as they were). */
     var INSPECTOR_TABS = { design: "properties", behavior: "bindings", motion: "motion" };
     /* Tab names used before the redesign (and by other files) -> where they live now. */
@@ -435,6 +435,7 @@
             if (section === "sourcecontrols" && E.renderSourceControlsPanel) { E.renderSourceControlsPanel(); }
         }
         if (section === "share") { renderShare(); }
+        if (section === "versions" && window.SporeEarlierVersions) { window.SporeEarlierVersions.render(document.getElementById("ss-versions-list")); }
         if (!quiet && changed && state.settingsOpen) {
             emit("spore-studio:settings", { open: true, section: section });
         }
@@ -487,11 +488,16 @@
             del.disabled = !!realDel.disabled;
             del.title = realDel.disabled ? reasonOf(realDel) : "Delete this template";
         }
+        var rename = document.getElementById("ss-gen-rename");
+        if (rename) { rename.hidden = !canRename(m); }
         var save = document.getElementById("ss-settings-save");
         /* Not off while a save runs (focus would drop out of the sheet): a second save queues. */
         if (save) { save.disabled = !m; }
         if (state.settingsOpen && state.section === "share") { renderShare(); }
     }
+
+    /* Older, handwritten overlays are renamed in Source Settings. */
+    function canRename(m) { var E = editor(); return !!(m && !m.legacy && E && E.renameTemplate); }
 
     /* Screen readers hear "Stream Deck, 2 keys", not the badge glued on ("Stream Deck2"). */
     function nameSheetNav(node, c) {
@@ -533,6 +539,8 @@
         var open = document.getElementById("ss-share-open");
         /* No window.open inside the app's frame; the address can be copied instead. */
         if (open) { open.hidden = embedded(); open.disabled = !url; }
+        var obs = document.getElementById("ss-share-obs");
+        if (obs) { obs.disabled = !url; }
         var unsaved = document.getElementById("ss-share-unsaved");
         var E = editor();
         if (unsaved) { unsaved.hidden = !(E && E.dirty && E.dirty()); }
@@ -666,6 +674,14 @@
                 });
             });
         }
+        var rename = document.getElementById("ss-gen-rename");
+        if (rename) {
+            rename.addEventListener("click", function () {
+                if (canRename(model())) { editor().renameTemplate(model().template_name).then(updateCounts); }
+            });
+        }
+        var obs = document.getElementById("ss-share-obs");
+        if (obs) { obs.addEventListener("click", function () { if (editor() && editor().addToObs) { editor().addToObs(); } }); }
         var open = document.getElementById("ss-share-open");
         if (open) {
             open.addEventListener("click", function () {
@@ -850,6 +866,7 @@
             return [
                 viaButton("mc-btn-create", "New scene", "plus"),
                 viaButton("mc-btn-duplicate", "Duplicate scene", "copy"),
+                viaButton("mc-btn-obs", "Add to OBS", "scenes"),
                 "-",
                 howTo,
                 viaButton("ss-btn-tour", "Take the tour", "compass"),
@@ -867,6 +884,10 @@
                 title: m && m.legacy ? "Only Spore Studio templates can be copied here" : "",
                 onSelect: function () { E.duplicateTemplate(); }
             },
+            { label: "Rename template…", icon: "type", disabled: !canRename(m),
+                title: m && m.legacy ? "Rename a legacy template in Source Settings" : "",
+                onSelect: function () { E.renameTemplate(m.template_name); } },
+            { label: "Add to OBS", icon: "scenes", disabled: !(m && E && E.addToObs), onSelect: function () { E.addToObs(); } },
             /* The picked item is gone with the menu: the sheet gives focus back to ⋯ when it closes. */
             { label: "Template settings", icon: "gear", disabled: nothingOpen(), title: nothingOpen() ? "Open a template first" : "",
                 onSelect: function () { focusQuietly(park("ss-btn-more")); openSettings("general"); } },
@@ -1031,7 +1052,7 @@
 
     /*
      * menu(anchor | {x, y}, items, opts): items are {label, icon, shortcut, danger, disabled,
-     * title, onSelect}, "-" for a separator or {note} for a line of explanation. Arrow keys /
+     * checked, title, onSelect}, "-" for a separator or {note} for a line of explanation. Arrow keys /
      * Home / End move, Enter or Space picks, Esc / Tab / a click outside / scrolling closes.
      * The anchor gets aria-expanded. Returns { close, node }.
      */
@@ -1066,7 +1087,12 @@
             var b = document.createElement("button");
             b.type = "button";
             b.className = "ss-menu__item" + (item.danger ? " is-danger" : "");
-            b.setAttribute("role", "menuitem");
+            /* checked: one of a few choices, marked as the one in use. */
+            b.setAttribute("role", item.checked === undefined ? "menuitem" : "menuitemradio");
+            if (item.checked !== undefined) {
+                b.setAttribute("aria-checked", item.checked ? "true" : "false");
+                b.classList.toggle("is-checked", !!item.checked);
+            }
             b.tabIndex = -1;
             b.innerHTML = '<span class="ss-menu__icon">' + (item.icon ? icon(item.icon) : "") + "</span>" +
                 '<span class="ss-menu__label"></span>' +
@@ -1127,6 +1153,8 @@
             if (!list.length) { return; }
             var b = list[(i + list.length) % list.length];
             try { b.focus({ preventScroll: true }); } catch (err) { b.focus(); }
+            // A long menu in a low window scrolls.
+            if (b.scrollIntoView && pop.scrollHeight > pop.clientHeight) { try { b.scrollIntoView({ block: "nearest" }); } catch (err2) {} }
         }
         function onKey(ev) {
             var list = enabled();

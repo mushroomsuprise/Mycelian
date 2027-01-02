@@ -17,7 +17,7 @@ function setup() {
 
 test("exports the API", () => {
     const { UI } = setup();
-    assert.deepEqual(Object.keys(UI).sort(), ["clampHint", "confirm", "emptyCard", "hydrate", "icon", "iconNode", "isMac", "modalDepth", "modalFrame", "modalOpen", "richHint", "shortcut", "topModalOverlay", "typeIcon", "wireModal"]);
+    assert.deepEqual(Object.keys(UI).sort(), ["clampHint", "confirm", "emptyCard", "hydrate", "icon", "iconNode", "isMac", "modalDepth", "modalFrame", "modalOpen", "richHint", "shortcut", "topModalOverlay", "typeIcon", "when", "wireModal"]);
 });
 
 test("a dialog that stays in the page can be wired again: listeners call the latest cancel once", () => {
@@ -356,4 +356,41 @@ test("emptyCard renders icon, title and text safely", () => {
     assert.ok(card.querySelector(".ss-ic svg"));
     assert.equal(card.querySelector("b").textContent, "No <layers>");
     assert.equal(card.querySelector("span:not(.ss-ic)").textContent, "Add one");
+});
+
+test("when: a moment as people say it", () => {
+    const { UI, win } = setup();
+    const noon = new win.Date(); noon.setHours(12, 5, 0, 0);
+    const at = (days) => { const d = new win.Date(noon.getTime()); d.setDate(d.getDate() - days); return d.getTime() / 1000; };
+    assert.match(UI.when(at(0)), /^today at .*05/);
+    assert.match(UI.when(at(1)), /^yesterday at .*05/);
+    assert.match(UI.when(at(5)), /^\w.* at .*05/);
+    assert.ok(UI.when(at(800)).includes(String(new Date(at(800) * 1000).getFullYear())));
+    assert.equal(UI.when("x"), "");
+});
+
+test("confirm: a promise as detail holds OK back until the text is there; Cancel works meanwhile", async () => {
+    const { UI, doc } = setup();
+    const buttons = () => [...doc.querySelectorAll(".ss-modal__foot button, .ss-create-overlay button")].filter((b) => /^(Cancel|OK)$/.test(b.textContent));
+    const ok = () => buttons().find((b) => b.textContent === "OK");
+    let tell;
+    const answer = UI.confirm({ title: "t", detail: new Promise((r) => { tell = r; }) });
+    assert.equal(ok().disabled, true);
+    assert.match(doc.body.textContent, /Checking what uses it/);
+    tell("Scenes: /a.");
+    await new Promise((r) => setImmediate(r));
+    assert.equal(ok().disabled, false);
+    assert.match(doc.querySelector(".ss-callout").textContent, /Scenes: \/a\./);
+    ok().click();
+    assert.equal(await answer, true);
+
+    const second = UI.confirm({ title: "t", detail: new Promise(() => {}) });
+    buttons().find((b) => b.textContent === "Cancel").click();
+    assert.equal(await second, false);
+
+    const third = UI.confirm({ title: "t", detail: Promise.reject(new Error("x")) });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(doc.querySelector(".ss-callout"), null);
+    ok().click();
+    assert.equal(await third, true);
 });

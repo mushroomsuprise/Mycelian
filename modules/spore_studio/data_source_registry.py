@@ -65,6 +65,15 @@ ALERT_FIELD_TYPES: Dict[str, List[str]] = {
     "channel_points_awarded": ["streak"],
     "level": ["hype_train"],
     "total": ["hype_train"],
+    "quantity": ["giftsub", "bit", "raid"],
+    "message": ["sub", "resub", "bit", "donation", "point", "streak"],
+    "point_cost": ["point"],
+    "is_prime": ["sub"],
+    "duration_months": ["sub", "resub", "giftsub"],
+    "images.cheermote": ["bit"],
+    "images.cheermote_moving": ["bit"],
+    "images.badge": ["sub", "resub", "giftsub", "hype_train"],
+    "images.reward": ["point"],
 }
 
 # Keys returned by the statistics/session get_data snapshot.
@@ -78,7 +87,46 @@ SESSION_STAT_KEYS: List[Dict[str, str]] = [
 ]
 
 
+# Who followed, subbed, gifted, cheered, tipped or raided last, and who is first of a period.
+# They are read from the statistics (modules/spore_stats.py), so they are right as soon as the
+# overlay loads. "period": the editor asks which one (top_period).
+PEOPLE_CATEGORY = "Latest and top supporters"
+TOP_PERIODS: List[Dict[str, str]] = [
+    {"id": "session", "label": "This stream"},
+    {"id": "today", "label": "Today"},
+    {"id": "week", "label": "This week"},
+    {"id": "month", "label": "This month"},
+    {"id": "all", "label": "All time"},
+]
+
+
+def _people_sources() -> List[Dict[str, Any]]:
+    rows = [
+        ("latest.follow", "Latest follower", "", "Who followed last."),
+        ("latest.sub", "Latest subscriber", "", "Who subscribed or resubscribed last."),
+        ("latest.giftsub", "Latest gifter", "Latest gift subs: how many", "Who gifted subs last."),
+        ("latest.bit", "Latest cheerer", "Latest cheer: how many bits", "Who cheered last."),
+        ("latest.donation", "Latest tipper", "Latest tip: how much", "Who tipped last."),
+        ("latest.raid", "Latest raider", "Latest raid: how many viewers", "Who raided you last."),
+        ("top.bits", "Top cheerer", "Top cheerer: how many bits", "Who cheered most."),
+        ("top.gift_subs", "Top gifter", "Top gifter: how many subs", "Who gifted most subs."),
+        ("top.donations", "Top tipper", "Top tipper: how much", "Who tipped most."),
+    ]
+    out: List[Dict[str, Any]] = []
+    for sid, who, amount, words in rows:
+        out.append(_src(f"{sid}.username", who, category=PEOPLE_CATEGORY, value_type="string", display_only=True,
+                        description=words + " In a text, {username} is the name" + (" and {amount} the amount." if amount else ".")))
+        if amount:
+            out.append(_src(f"{sid}.amount", amount, category=PEOPLE_CATEGORY, display_only=True,
+                            description=words + " In a text, {amount} is the amount and {username} the name."))
+    for row in out:
+        if row["id"].startswith("top."):
+            row["period"] = True
+    return out
+
+
 _DATA_SOURCES: List[Dict[str, Any]] = [
+    *_people_sources(),
     # Alert payload. String fields are display-only so they are not offered as
     # counter deltas (a username cannot be added to a number).
     _src(
@@ -120,6 +168,18 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
         "Hype train total",
         category="Alert payload",
         description="Hype train progress total.",
+    ),
+    _src(
+        "alert.point_cost",
+        "Point reward cost",
+        category="Alert payload",
+        description="Channel points the reward costs.",
+    ),
+    _src(
+        "alert.duration_months",
+        "Months paid for at once",
+        category="Alert payload",
+        description="How many months the viewer paid for in one go.",
     ),
     _src("alert.duration", "Alert duration (seconds)", category="Alert payload"),
     _src("alert.timestamp", "Alert timestamp", category="Alert payload"),
@@ -168,6 +228,22 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
         value_type="string",
         display_only=True,
         description="Channel point reward title.",
+    ),
+    _src(
+        "alert.is_prime",
+        "Subscribed with Prime",
+        category="Alert payload",
+        value_type="boolean",
+        display_only=True,
+        description="Yes when a new sub used Prime Gaming.",
+    ),
+    _src(
+        "alert.platform",
+        "Alert platform",
+        category="Alert payload",
+        value_type="string",
+        display_only=True,
+        description="Where the alert came from: twitch, kick, youtube, streamlabs or streamelements.",
     ),
     _src(
         "alert.recipient",
@@ -286,6 +362,37 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
         value_type="boolean",
         display_only=True,
     ),
+    # About the channel (modules/overlay_numbers.py). "From" (source_id) picks a platform; without
+    # one, numbers of all connected platforms add up and the first title is shown.
+    *(
+        _src(f"channel.{sid}", label, category="Your channel", value_type=value_type, description=description,
+             display_only=value_type != "number")
+        for sid, label, value_type, description in (
+            ("followers", "Followers", "number",
+             "Your real follower total (on YouTube: subscribers). Kick doesn't share it."),
+            ("subs", "Subs", "number", "How many subscribers you have now, on Twitch or Kick."),
+            ("sub_points", "Sub points", "number", "Your sub points on Twitch: tier 2 counts 2, tier 3 counts 6."),
+            ("viewers", "Viewers right now", "number", "How many people are watching. 0 while you are offline."),
+            ("is_live", "You are live", "boolean", "Yes while you stream, also right after the overlay reloads."),
+            ("uptime", "How long you've been live", "number",
+             "Seconds since the stream started. Show it as a time with {value|duration}."),
+            ("title", "Stream title", "string", "The title of your stream, on Twitch or Kick."),
+            ("category", "Category", "string", "The game or category you stream in, on Twitch or Kick."),
+            ("chat_messages", "Chat messages this stream", "number",
+             "Counted by Mycelian since the stream started, from every chat together."),
+        )
+    ),
+    # What OBS does (modules/stream_state.py).
+    _src("obs.scene", "OBS scene", category="OBS", value_type="string", display_only=True,
+         description="The name of the scene on screen in OBS."),
+    _src("obs.in_scene", "An OBS scene is on screen", category="OBS", value_type="boolean", display_only=True,
+         description="Yes while the scene you pick is the one on screen in OBS."),
+    _src("obs.recording", "OBS is recording", category="OBS", value_type="boolean", display_only=True,
+         description="Yes while OBS records."),
+    _src("obs.muted", "A microphone is muted in OBS", category="OBS", value_type="boolean", display_only=True,
+         description="Yes while the audio source you pick is muted in OBS."),
+    _src("variable", "One of my variables", category="My variables", value_type="string",
+         description="A variable of your own ({global.name} in the chatbot). Shows the new value as soon as it changes."),
     # One session-stat source; the editor asks which key (statistics/session).
     _src(
         "stats",
@@ -323,7 +430,7 @@ _DATA_SOURCES: List[Dict[str, Any]] = [
         "Part of a Twitch API answer",
         category="Twitch API",
         value_type="string",
-        description="A part of the last Twitch API answer, such as the first user's display name (data.0.display_name).",
+        description="A part of the last Twitch API answer, such as the first user's display name (data.data.0.display_name).",
     ),
 ]
 
@@ -349,6 +456,10 @@ ALERT_PAYLOAD_KEYS: Dict[str, str] = {
     "alert.total": "total",
     "alert.duration": "duration",
     "alert.timestamp": "timestamp",
+    "alert.point_cost": "point_cost",
+    "alert.duration_months": "duration_months",
+    "alert.is_prime": "is_prime",
+    "alert.platform": "platform",
     "alert.event_id": "event_id",
 }
 
@@ -365,6 +476,16 @@ CHAT_PAYLOAD_KEYS: Dict[str, str] = {
 }
 
 
+# Live values that tell overlays themselves when they change: no re-read events or seconds needed.
+SELF_UPDATING = ("channel.", "obs.", "variable")
+# ...and the ones that mean nothing until their detail (source_id) is picked.
+NEED_DETAIL = {
+    "obs.in_scene": "No OBS scene is picked for the live value.",
+    "obs.muted": "No audio source is picked for the live value.",
+    "variable": "No variable is picked for the live value.",
+}
+
+
 def _annotated_sources() -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for src in _DATA_SOURCES:
@@ -372,6 +493,8 @@ def _annotated_sources() -> List[Dict[str, Any]]:
         key = ALERT_PAYLOAD_KEYS.get(str(row.get("id") or ""))
         if key and key in ALERT_FIELD_TYPES:
             row["alert_types"] = list(ALERT_FIELD_TYPES[key])
+        if str(row["id"]).startswith(SELF_UPDATING):
+            row["self_updating"] = True
         rows.append(row)
     return rows
 
@@ -390,6 +513,7 @@ def get_data_source_registry() -> Dict[str, Any]:
         "chat_payload_keys": dict(CHAT_PAYLOAD_KEYS),
         "alert_types": [dict(row) for row in ALERT_TYPES],
         "session_stat_keys": [dict(row) for row in SESSION_STAT_KEYS],
+        "top_periods": [dict(row) for row in TOP_PERIODS],
     }
 
 

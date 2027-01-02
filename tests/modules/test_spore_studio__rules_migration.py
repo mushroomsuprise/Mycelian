@@ -508,7 +508,7 @@ def test_text_actions_say_write_and_list_rows_have_one_text_control():
     assert fallback["show_when"] == {"row_from": ["list"]}
     assert _target_of("image", "set_src")["blank_text"] is False
     assert "nothing changes" in _target_of("image", "set_src")["describe"]
-    assert _target_of("video", "play_media")["label"] == "Play the video's sound"
+    assert _target_of("video", "play_media")["label"] == "Play the video"
     assert _target_of("audio", "play_media")["label"] == "Play the audio"
 
 
@@ -560,7 +560,8 @@ def test_migrated_rules_get_a_readable_name():
 def test_data_display_has_latest_recipes_and_every_recipe_says_what_it_does():
     recipes = dfr.get_data_catalog()["recipes"]
     dd = {r["id"]: r for r in recipes["data_display"]}
-    assert list(dd) == ["last_follower", "last_sub", "last_cheer", "last_raid"]
+    assert list(dd) == ["last_follower", "last_sub", "last_cheer", "last_raid", "goal_followers",
+                        "show_while_live", "show_in_scene", "show_timer"]
     assert dd["last_follower"]["feed"]["filters"]["alert_types"] == ["follow"]
     assert dd["last_follower"]["feed"]["actions"][0]["target"] == "set_text"
     assert dd["last_raid"]["feed"]["value"]["text"] == "{username}"

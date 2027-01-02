@@ -13,6 +13,8 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Optional
 
+from . import media_sound
+
 _DEFAULT_DURATION_SECONDS = 5.0
 _MIN_FLOOR_SECONDS = 0.1
 _MAX_DURATION_SECONDS = 600.0
@@ -23,6 +25,8 @@ ANIM_TYPES = (
     "bounce", "typewriter", "flip", "zoom", "spring", "blur",
 )
 EMPHASIS_TYPES = ("bounce", "pulse", "shake", "wobble", "tada", "flip", "spring", "glow")
+# Effects that move to a side; a step can say which one and how far.
+SIDED_EMPHASIS = ("bounce", "shake")
 _ANIM_TYPES = frozenset(ANIM_TYPES)
 _DEFAULT_ANIM_MS = 300
 _DEFAULT_EMPHASIS_MS = 600
@@ -34,7 +38,10 @@ _MAX_CHAIN_STEPS = 8
 
 
 def anim_chain_steps(anims: Any) -> List[Dict[str, Any]]:
-    """The element's "Then play" steps, cleaned: ``[{"effect", "ms"}]`` (unknown effects dropped)."""
+    """The element's "Then play" steps, cleaned: ``[{"effect", "ms"}]`` (unknown effects dropped).
+
+    A bounce or shake to another side, or a longer one, also has ``side`` and ``distance``.
+    """
     if not isinstance(anims, dict):
         return []
     out: List[Dict[str, Any]] = []
@@ -45,7 +52,12 @@ def anim_chain_steps(anims: Any) -> List[Dict[str, Any]]:
         if effect not in EMPHASIS_TYPES:
             continue
         ms = _coerce_int(row.get("ms"), _DEFAULT_EMPHASIS_MS)
-        out.append({"effect": effect, "ms": max(50, min(60000, ms))})
+        step: Dict[str, Any] = {"effect": effect, "ms": max(50, min(60000, ms))}
+        side = str(row.get("side") or "")
+        distance = "long" if row.get("distance") == "long" else "short"
+        if effect in SIDED_EMPHASIS and (side in ("left", "right", "top", "bottom") or distance == "long"):
+            step.update(side=side if side in ("left", "right", "top", "bottom") else "", distance=distance)
+        out.append(step)
         if len(out) >= _MAX_CHAIN_STEPS:
             break
     return out
@@ -204,14 +216,18 @@ def _element_media_fade_ms(element: Dict[str, Any]) -> int:
     etype = (element.get("type") or "").lower()
     props = element.get("props") or {}
     if etype == "audio":
+        # Music that plays by itself isn't part of an alert.
+        if props.get("autoplay"):
+            return 0
         return (
             _coerce_int(props.get("fade_in_ms"), 0)
             + _coerce_int(props.get("fade_out_ms"), 0)
         )
     if etype == "video":
-        return (
+        return max(
             _coerce_int(props.get("audio_fade_in_ms"), 0)
-            + _coerce_int(props.get("audio_fade_out_ms"), 0)
+            + _coerce_int(props.get("audio_fade_out_ms"), 0),
+            media_sound.fade_ms(element),
         )
     return 0
 

@@ -125,8 +125,8 @@ test("Bold, Italic, Align, font and size go through the inspector's path: histor
     s.clock.tick(300);   // pushHistoryDebounced, like the inspector fields
     assert.ok(s.E.state.history.length > before, "recorded in history");
 
-    // Undo brings it all back and the bar follows.
-    s.E.undo();
+    // Each click was its own action: undo takes them back one by one, and the bar follows.
+    while (s.E.state.history.length > before) { s.E.undo(); }
     const now = s.E.selectedElement();
     assert.ok(!now.props.font_weight || now.props.font_weight === "normal", String(now.props.font_weight));
     assert.ok(now.props.font_size !== 72);

@@ -3,7 +3,8 @@
  *
  * Text-like blocks (their style fields include a font or a font size) get font, size, colour,
  * Bold / Italic and alignment; every block gets Animate (Motion tab), React to… (Behavior tab),
- * Duplicate and ⋯ (the element menu). Edits go through window.SporeStudioEditor.setElementProp,
+ * Duplicate and ⋯ (the element menu). Several selected blocks get Duplicate and ⋯, above all of
+ * them. Edits go through window.SporeStudioEditor.setElementProp,
  * the inspector field's own path, so undo, "Unsaved changes" and the inspector stay in step.
  *
  * The bar sits above the block, or below it when there is no room at the top of the visible
@@ -84,6 +85,13 @@
         return E.selectedElement ? E.selectedElement() : null;
     }
 
+    /* The ids of all selected blocks when there is more than one, else null. */
+    function severalIds() {
+        var E = editor();
+        var ids = E && E.selectedIds ? E.selectedIds() : [];
+        return ids.length > 1 ? ids : null;
+    }
+
     function cssEscape(v) {
         if (window.CSS && typeof window.CSS.escape === "function") { return window.CSS.escape(String(v)); }
         return String(v).replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
@@ -95,6 +103,20 @@
         return stage.querySelector('.ss-element[data-spore-id="' + cssEscape(el.id) + '"]');
     }
 
+    /* The box on screen around the selected block, or around all of them. Null without one. */
+    function selectionRect(el) {
+        var several = severalIds();
+        var rects = (several ? several.map(function (id) { return nodeFor({ id: id }); }) : [nodeFor(el)])
+            .filter(Boolean).map(function (n) { return n.getBoundingClientRect(); });
+        if (!rects.length) { return null; }
+        if (rects.length === 1) { return rects[0]; }
+        var left = Math.min.apply(null, rects.map(function (r) { return r.left; }));
+        var top = Math.min.apply(null, rects.map(function (r) { return r.top; }));
+        var right = Math.max.apply(null, rects.map(function (r) { return r.right; }));
+        var bottom = Math.max.apply(null, rects.map(function (r) { return r.bottom; }));
+        return { left: left, top: top, right: right, bottom: bottom, width: right - left, height: bottom - top };
+    }
+
     /* ------------------------------------------------------------------ what the block offers */
 
     /* The text style fields this block's inspector shows, by key ({} when it isn't text-like). */
@@ -103,7 +125,8 @@
         if (!el || !E || !E.propSchema) { return {}; }
         var out = {};
         E.propSchema(el.type).forEach(function (entry) {
-            if (entry && TEXT_KEYS.indexOf(entry.key) >= 0 && !out[entry.key]) { out[entry.key] = entry; }
+            if (!entry || TEXT_KEYS.indexOf(entry.key) < 0 || out[entry.key]) { return; }
+            if (!E.propShown || E.propShown(el, entry)) { out[entry.key] = entry; }
         });
         // A colour alone (a divider, a shape) is not text.
         if (!out.font_family && !out.font_size) { return {}; }
@@ -124,6 +147,7 @@
     /* Which controls the bar shows for this block. */
     function plan(el) {
         var legacy = isLegacy(el);
+        if (severalIds()) { return { several: true, text: {}, textLike: false, animate: false, react: false, duplicate: true, more: true }; }
         var fields = legacy ? {} : textFields(el);
         return {
             text: fields,
@@ -152,6 +176,7 @@
     }
 
     function interacting() {
+        if (window.SporeRotateTool && window.SporeRotateTool.turning()) { return true; }
         if (press && press.moved) { return true; }
         var wrap = document.getElementById("ss-canvas-wrap");
         if (wrap && (wrap.classList.contains("ss-canvas-wrap--panning") ||
@@ -246,13 +271,17 @@
         if (wrap.nextSibling) { host.insertBefore(bar, wrap.nextSibling); } else { host.appendChild(bar); }
         bar.addEventListener("keydown", onBarKey);
         // A mouse click on a button leaves keyboard focus where it was (the canvas), so Space
-        // still pans and the arrows, Delete and Ctrl/Cmd+D still act on the block.
+        // still pans and the arrows, Delete and Ctrl/Cmd+D still act on the block. A field that
+        // was being typed in gives the focus to the canvas: Ctrl/Cmd+Z there would only take
+        // back the typing, not what the button did.
         bar.addEventListener("mousedown", function (ev) {
             var t = ev.target && ev.target.closest ? ev.target.closest("button") : null;
             if (ev.button === 0 && t && bar.contains(t)) {
                 // What is being typed (here or in the inspector) is saved before the button acts.
                 var E = editor();
+                var typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
                 if (E && E.commitField) { E.commitField(); }
+                if (typing) { focusCanvas(); }
                 ev.preventDefault();
             }
         });
@@ -279,8 +308,8 @@
     function signature(el, p) {
         var E = editor();
         // Not the id: another block of the same kind (Duplicate's copy) keeps the controls and focus.
-        return [el.type, JSON.stringify(Object.keys(p.text)), p.animate, p.more, isNarrow(),
-            E && E.fontList ? E.fontList().length : 0, hasElementMenu()].join("|");
+        return [p.several ? "several" : el.type, JSON.stringify(Object.keys(p.text)), p.animate, p.more, isNarrow(),
+            E && E.fontList ? E.fontList().map(function (f) { return f.filename; }).join() : "", hasElementMenu()].join("|");
     }
 
     function setProp(key, value, id) {
@@ -289,8 +318,6 @@
         if ((!el && !id) || !E || !E.setElementProp) { return false; }
         return E.setElementProp(id || el.id, key, value);
     }
-
-    function fontLabel(f) { return String(f.name || f.label || f.filename || ""); }
 
     function buildFont(entry, el) {
         var sel = document.createElement("select");
@@ -304,19 +331,13 @@
             blank.textContent = "Default font";
             sel.appendChild(blank);
         }
-        var known = false;
-        fonts.forEach(function (f) {
-            var op = document.createElement("option");
-            op.value = f.filename;
-            op.textContent = fontLabel(f);
-            if (current && (current === String(f.filename) || current === String(f.label))) { known = true; }
-            sel.appendChild(op);
-        });
+        var known = fonts.some(function (f) { return current === String(f.filename) || current === String(f.label); });
+        if (fonts.length) { E.appendFontOptions(sel, fonts); }
         if (current && !known) {
             // A system font or a custom name stays listed as itself, like the inspector does.
             var cur = document.createElement("option");
             cur.value = current;
-            cur.textContent = current;
+            cur.textContent = current.indexOf("/assets/") === 0 && E.fontDisplayName ? E.fontDisplayName(current) : current;
             sel.appendChild(cur);
         }
         sel.addEventListener("change", function () { setProp(entry.key, sel.value); });
@@ -444,6 +465,7 @@
         var b = ensureBar();
         if (!b) { return; }
         b.innerHTML = "";
+        b.setAttribute("aria-label", p.several ? "Selected blocks" : "Selected block");
         parts = {};
         var narrow = isNarrow();
         b.classList.toggle("ss-floatbar--compact", narrow);
@@ -573,18 +595,32 @@
         state.reason = reason || "";
     }
 
+    function placeTurnHandle(el) {
+        var R = window.SporeRotateTool;
+        return R ? R.place(el, el ? visibleArea() : null) : null;
+    }
+
+    /* The block's box, made taller by the handle's, so the bar covers neither. */
+    function withBox(a, b) {
+        if (!b) { return a; }
+        var top = Math.min(a.top, b.top), bottom = Math.max(a.bottom, b.bottom);
+        return { left: a.left, right: a.right, width: a.width, top: top, bottom: bottom, height: bottom - top };
+    }
+
     function update() {
         frame = 0;
         var el = selected();
         var reason = hiddenReason(el);
+        // The round handle that turns the block shows and hides with the bar.
+        var turnBox = placeTurnHandle(reason ? null : el);
         if (reason) {
             // Focus inside a bar that goes away returns to the canvas.
             if (bar && bar.contains(document.activeElement) && reason !== "blocked") { focusCanvas(); }
             hide(reason);
             return;
         }
-        var node = nodeFor(el);
-        if (!node) { hide("no-node"); return; }
+        var around = selectionRect(el);
+        if (!around) { hide("no-node"); return; }
         var p = plan(el);
         if (!p.textLike && !p.animate && !p.react && !p.duplicate && !p.more) { hide("nothing"); return; }
         var b = ensureBar();
@@ -607,7 +643,7 @@
         b.classList.add("ss-floatbar--measuring");
         var barW = b.offsetWidth;
         var barH = b.offsetHeight;
-        var at = placement(node.getBoundingClientRect(), area, barW, barH);
+        var at = placement(withBox(around, turnBox), area, barW, barH);
         b.classList.remove("ss-floatbar--measuring");
         if (!at) { hide("off-screen"); return; }
         var host = b.offsetParent || b.parentNode;

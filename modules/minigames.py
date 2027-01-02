@@ -359,6 +359,7 @@ class MiniGames(StoredState):
         self.kind = ""
         self.phase = IDLE
         self.started_at = 0.0
+        self.phase_started_at = 0.0
         self.ends_at = 0.0
         self.players: Dict[str, Dict[str, Any]] = {}   # key -> {name, color, score/boosts/value, team}
         self.winners: List[str] = []
@@ -417,7 +418,7 @@ class MiniGames(StoredState):
             if self.active and self.phase != RESULTS:
                 return False, f"{self._label()} is still running. Stop it first."
             self._reset()
-            self.kind, self.started_at = kind, now
+            self.kind, self.started_at, self.phase_started_at = kind, now, now
             s = self.settings
             if kind == "trivia":
                 pool = list(self.trivia_set(s.trivia.set_name).get("questions") or [])
@@ -547,7 +548,7 @@ class MiniGames(StoredState):
                 elif self.phase == RUNNING and self.kind == "plinko":
                     last = max([d["lands_at"] for d in self.drops] + [now])
                     if last > now:
-                        self.phase, self.ends_at = LANDING, last + 0.5
+                        self.phase, self.ends_at, self.phase_started_at = LANDING, last + 0.5, now
                     else:
                         banner = self._finish(now, self._plinko_winners())
                         messages.append(banner)
@@ -572,7 +573,7 @@ class MiniGames(StoredState):
 
     def _next_question(self, now: float) -> None:
         self.q_index += 1
-        self.phase = QUESTION
+        self.phase, self.phase_started_at = QUESTION, now
         self.ends_at = now + max(5, int(self.settings.trivia.seconds_per_question or 20))
         self.answered = {}
         self.correct_names = []
@@ -584,6 +585,7 @@ class MiniGames(StoredState):
 
     def _reveal(self, now: float) -> str:
         q = self.questions[self.q_index]
+        self.phase_started_at = now
         self.phase, self.ends_at = REVEAL, now + max(2, int(self.settings.trivia.reveal_seconds or 6))
         right = q.get("choices", [""])[int(q.get("answer") or 0)]
         who = ", ".join(self.correct_names[:5]) if self.correct_names else "nobody"
@@ -652,7 +654,7 @@ class MiniGames(StoredState):
             r["place"] = place
         self.race = race
         self.phase = RACING
-        self.started_at = now
+        self.started_at = self.phase_started_at = now
         self.ends_at = now + max(r["finish"] for r in race) + 1.0
 
     # -- bar race --------------------------------------------------------------------
@@ -782,6 +784,7 @@ class MiniGames(StoredState):
     def _finish(self, now: float, winners: List[str]) -> str:
         label = self._label() or "Game"
         self.winners = winners
+        self.phase_started_at = now
         self.phase, self.ends_at = RESULTS, now + RESULTS_SECONDS
         if not winners:
             self.message = f"{label} is over. No winner this time!"
@@ -902,7 +905,7 @@ class MiniGames(StoredState):
             now = self._clock()
             state: Dict[str, Any] = {
                 "kind": self.kind, "phase": self.phase, "title": self._label(),
-                "server_now": now, "ends_at": self.ends_at,
+                "server_now": now, "ends_at": self.ends_at, "phase_started_at": self.phase_started_at,
                 "remaining": max(0.0, round(self.ends_at - now, 2)) if self.active else 0,
                 "winners": list(self.winners), "message": self.message,
                 "players": len(self.players),
@@ -920,6 +923,7 @@ class MiniGames(StoredState):
                 }
             elif self.kind == "marble_race":
                 state["marble"] = {
+                    "command": "!" + _clean_command(self.settings.marble_race.join_command, "join"),
                     "track_seed": self.track_seed,
                     "players": [{"name": p["name"], "color": p["color"], "boosts": p.get("boosts", 0)}
                                 for p in self.players.values()],
@@ -947,6 +951,8 @@ class MiniGames(StoredState):
                     br = self.settings.bar_race
                     state["bar"].update(command="!" + _clean_command(br.pull_command, "pull"),
                                         win_lead=float(br.win_lead or 0))
+                elif self._by_team():
+                    state["bar"]["command"] = "!" + _clean_command(self.settings.bar_race.team_command, "team")
             return state
 
 

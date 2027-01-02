@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 from ..path_utils import get_template_path
+from . import scene_live
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +52,15 @@ _MAX_CANVAS_H = 4320
 _MAX_SPACING = 200
 _MAX_PADDING = 400
 _MAX_NAME = 80
+_MAX_BOX_NAME = 60
 
 
 class ContainerError(Exception):
     """User-facing container create / save / load failure."""
+
+
+class ContainerChanged(ContainerError):
+    """The scene's file isn't the version the editor loaded: ask before replacing it."""
 
 
 def containers_dir() -> str:
@@ -205,6 +211,8 @@ def _normalize_slot(raw: Any, index: int) -> Dict[str, Any]:
     design_h = raw.get("design_height")
     return {
         "id": slot_id,
+        # The box's own name ("Main camera"); empty shows the template's name.
+        "name": " ".join(str(raw.get("name") or "").split())[:_MAX_BOX_NAME].strip(),
         "template": template,
         "x": _as_int(raw.get("x"), 0, -_MAX_CANVAS_W, _MAX_CANVAS_W * 2, "X"),
         "y": _as_int(raw.get("y"), 0, -_MAX_CANVAS_H, _MAX_CANVAS_H * 2, "Y"),
@@ -381,17 +389,35 @@ def container_source_record(model: Dict[str, Any], base_url: str) -> Dict[str, A
     }
 
 
+def _last_edited(route: str) -> float:
+    try:
+        return os.path.getmtime(container_path(route))
+    except OSError:
+        return 0.0
+
+
 def container_summary(model: Dict[str, Any]) -> Dict[str, Any]:
     templates = [slot["template"] for slot in model.get("slots") or []]
     return {
         "name": model["name"],
         "route": model["route"],
+        "edited": _last_edited(model["route"]),
         "enabled": bool(model.get("enabled")),
         "width": model["width"],
         "height": model["height"],
         "template_count": len(templates),
         "templates": templates,
+        # For the small drawing of the scene in All templates, back to front.
+        "boxes": [
+            {key: slot[key] for key in ("x", "y", "w", "h", "visible")}
+            for slot in sorted(model.get("slots") or [], key=lambda item: item["z"])
+        ],
     }
+
+
+def box_label(slot: Dict[str, Any]) -> str:
+    """What the app calls a box: its own name, else its template."""
+    return slot.get("name") or slot["template"]
 
 
 def list_containers() -> List[Dict[str, Any]]:
@@ -407,10 +433,34 @@ def _assert_route_free(route: str) -> None:
         raise ContainerError(f"'{route}' is already a scene. Pick another web address.")
 
 
+def _assert_unchanged(route: str, base: Any) -> None:
+    """Raise ContainerChanged unless the file of ``route`` still holds ``base``."""
+    if not os.path.isfile(container_path(route)):
+        raise ContainerChanged(f"The scene '/{route}' was deleted or renamed since you opened it.")
+    try:
+        known = normalize_container(base)
+    except ContainerError:
+        known = None
+    if known is None or load_container(route) != known:
+        raise ContainerChanged(f"The scene '/{route}' was changed somewhere else since you opened it.")
+
+
+def _same_scene_file(first: str, second: str) -> bool:
+    """Both addresses lead to one file ("Main" and "main" on Windows and macOS)."""
+    try:
+        return os.path.samefile(container_path(first), container_path(second))
+    except OSError:
+        return False
+
+
 def save_container(
-    raw: Dict[str, Any], *, previous_route: Optional[str] = None
+    raw: Dict[str, Any], *, previous_route: Optional[str] = None, base: Any = None
 ) -> Dict[str, Any]:
-    """Write a container. ``previous_route`` renames when it differs."""
+    """Write a container. ``previous_route`` renames when it differs.
+
+    ``base``: the scene as the editor loaded it. When the file holds something else by now,
+    nothing is written and ContainerChanged is raised.
+    """
     model = normalize_container(raw)
     route = model["route"]
     prev = (previous_route or "").strip() or None
@@ -423,21 +473,29 @@ def save_container(
         raise ContainerError(f"'{route}' is a page of Mycelian. Pick another web address.")
     if template_html_exists(route):
         raise ContainerError(f"'{route}' is already a template. Pick another web address.")
-    if container_route_exists(route) and prev != route:
+    # Only the letters' case changes: the "other" scene with this address is this one.
+    recase = bool(prev) and prev != route and _same_scene_file(prev, route)
+    if container_route_exists(route) and prev != route and not recase:
         raise ContainerError(f"'{route}' is already a scene. Pick another web address.")
     for slot in model["slots"]:
         if container_route_exists(slot["template"]):
             raise ContainerError(
                 f"'{slot['template']}' is a scene. A scene can't contain another scene."
             )
+    if base is not None:
+        _assert_unchanged(prev or route, base)
+    before = load_container(prev or route)
+    if recase:
+        os.rename(container_path(prev), container_path(route))
     _atomic_write_json(container_path(route), model)
-    if prev and prev != route:
+    if prev and prev != route and not recase:
         old_path = container_path(prev)
         if os.path.isfile(old_path):
             try:
                 os.remove(old_path)
             except OSError as exc:
                 logger.warning("Could not remove old container %s: %s", old_path, exc)
+    scene_live.scene_saved(before, model)
     return model
 
 
@@ -505,6 +563,7 @@ def delete_container(route: str) -> None:
         os.remove(path)
     except OSError as exc:
         raise ContainerError(f"Couldn't delete the scene: {exc}") from exc
+    scene_live.scene_deleted(cleaned)
 
 
 def list_member_templates() -> Dict[str, List[str]]:
@@ -588,6 +647,65 @@ def _outer_from_content(slot: Dict[str, Any], axis: str, content: float) -> int:
     return int(round(content)) + before + after
 
 
+def _is_hidden(slot: Dict[str, Any]) -> bool:
+    """A box that is off takes no room at all, like a template that shows nothing."""
+    return slot.get("visible") is False
+
+
+def _warn_min_above_max(slot: Dict[str, Any], warnings: List[Dict[str, Any]]) -> None:
+    link_id = slot["link"]["id"]
+    warnings.append(
+        {
+            "code": "min_above_max",
+            "link": link_id,
+            "slots": [slot["id"]],
+            "message": (
+                f"In shared space \u201c{link_id}\u201d, the minimum of \u201c{box_label(slot)}\u201d "
+                "is bigger than its maximum, so it stays at its maximum."
+            ),
+        }
+    )
+
+
+def _warn_overflow(
+    link_id: str,
+    members: List[Dict[str, Any]],
+    axis: str,
+    span: int,
+    used: Optional[Dict[str, Any]],
+    gap_total: int,
+    warnings: List[Dict[str, Any]],
+) -> None:
+    """Why a shared space is too small: its minimums, boxes drawn over each other, or the gap."""
+    need_without_mins = gap_total + sum(
+        _locked_outer({**slot, "link": {**slot["link"], "min_px": 0, "min_pct": 0}}, axis, span, used, [])
+        for slot in members
+        if slot["link"]["role"] == "locked"
+    )
+    if need_without_mins <= span:
+        code = "min_overflow"
+        message = (
+            f"The boxes in shared space \u201c{link_id}\u201d need more room "
+            "than the space has (their minimum sizes add up to more), so "
+            "they spill past it. Lower a minimum or make the space bigger."
+        )
+    elif sum(_designated(slot, axis) for slot in members) > span:
+        code = "boxes_overlap"
+        message = (
+            f"The boxes in shared space \u201c{link_id}\u201d are drawn over each other, so there "
+            "isn't room for all of them and they spill past it. Move them apart or make them smaller."
+        )
+    else:
+        code = "gap_overflow"
+        message = (
+            f"The gap between the boxes in shared space \u201c{link_id}\u201d is bigger than the "
+            "room left for it, so they spill past it. Lower the gap or draw the boxes further apart."
+        )
+    warnings.append(
+        {"code": code, "link": link_id, "slots": [slot["id"] for slot in members], "message": message}
+    )
+
+
 def _locked_outer(
     slot: Dict[str, Any],
     axis: str,
@@ -612,6 +730,9 @@ def _locked_outer(
     cap = _eff_max(link, span)
     if cap is not None:
         hi = min(hi, cap)
+    if lo > hi and cap is not None and cap <= designated:
+        _warn_min_above_max(slot, warnings)
+        return hi
     if lo > hi:
         warnings.append(
             {
@@ -620,7 +741,7 @@ def _locked_outer(
                 "slots": [slot["id"]],
                 "message": (
                     f"In shared space \u201c{link['id']}\u201d, the minimum of "
-                    f"\u201c{slot['template']}\u201d is bigger than the size it was "
+                    f"\u201c{box_label(slot)}\u201d is bigger than the size it was "
                     "drawn at, so it stays at its drawn size."
                 ),
             }
@@ -830,10 +951,14 @@ def solve_layout(
         )
         # A shared space covers only the area its boxes were drawn in.
         start, span = _group_extent(members, axis)
-        _warn_group_alignment(link_id, members, axis, warnings)
+        shown = [slot for slot in members if not _is_hidden(slot)]
+        _warn_group_alignment(link_id, shown, axis, warnings)
         locked_sizes: Dict[str, int] = {}
         flexible: List[Dict[str, Any]] = []
         for slot in members:
+            if _is_hidden(slot):
+                locked_sizes[slot["id"]] = 0
+                continue
             if slot["link"]["role"] == "locked" and slot.get("fit") == "scale":
                 warnings.append(
                     {
@@ -841,7 +966,7 @@ def solve_layout(
                         "link": link_id,
                         "slots": [slot["id"]],
                         "message": (
-                            f"\u201c{slot['template']}\u201d is set to scale from its "
+                            f"\u201c{box_label(slot)}\u201d is set to scale from its "
                             "design size, so it can't fit its content. It keeps the "
                             "size it was drawn at."
                         ),
@@ -853,32 +978,19 @@ def solve_layout(
                 )
             else:
                 designated = _designated(slot, axis)
-                flexible.append(
-                    {
-                        "id": slot["id"],
-                        "weight": designated,
-                        "min": _eff_min(slot["link"], span),
-                        "max": _eff_max(slot["link"], span),
-                    }
-                )
+                least = _eff_min(slot["link"], span)
+                most = _eff_max(slot["link"], span)
+                if most is not None and least > most:
+                    _warn_min_above_max(slot, warnings)
+                    least = most
+                flexible.append({"id": slot["id"], "weight": designated, "min": least, "max": most})
         # Closed (0px) boxes take no gap either.
         open_count = len(flexible) + sum(1 for size in locked_sizes.values() if size > 0)
         gap_total = spacing * max(0, open_count - 1)
         remaining = span - gap_total - sum(locked_sizes.values())
         flex_sizes, overflow = _distribute_flexible(remaining, flexible)
         if overflow or remaining < 0:
-            warnings.append(
-                {
-                    "code": "min_overflow",
-                    "link": link_id,
-                    "slots": [slot["id"] for slot in members],
-                    "message": (
-                        f"The boxes in shared space \u201c{link_id}\u201d need more room "
-                        "than the space has (their minimum sizes add up to more), so "
-                        "they spill past it. Lower a minimum or make the space bigger."
-                    ),
-                }
-            )
+            _warn_overflow(link_id, shown, axis, span, used, gap_total, warnings)
         cursor = start
         placed_any = False
         for slot in members:
@@ -954,51 +1066,26 @@ def solve_layout(
     }
 
 
-def embed_src(template: str, audio: Dict[str, Any]) -> str:
-    """Same-origin URL for a member template inside a container."""
-    volume = 0 if audio.get("muted") else int(audio.get("volume", 100))
-    muted = "1" if audio.get("muted") or volume <= 0 else "0"
+def embed_src(template: str, audio: Dict[str, Any], *, pretend: bool = False) -> str:
+    """Same-origin URL for a member template inside a container.
+
+    ``pretend``: a preview. It makes no sound, and the page saves and triggers nothing
+    (``mycelian_pretend``), because the scene may be live in OBS at the same moment.
+    """
+    volume = 0 if pretend or audio.get("muted") else int(audio.get("volume", 100))
     return (
         f"/{quote(template, safe='')}"
-        f"?mycelian_embed=1&mycelian_volume={volume}&mycelian_muted={muted}"
+        f"?mycelian_embed=1&mycelian_volume={volume}&mycelian_muted={'1' if volume <= 0 else '0'}"
+        + ("&mycelian_pretend=1" if pretend else "")
     )
 
 
 def embed_audio_script(*, volume: float, muted: bool) -> str:
-    """Script that mutes or attenuates media inside an embedded template."""
+    """Scripts that turn an embedded template's sound down to its box's volume."""
     level = 0.0 if muted else max(0.0, min(100.0, float(volume))) / 100.0
     return (
-        '<script id="mycelian-embed-audio">(function(){'
-        "if(window.__mycelianEmbedAudio)return;"
-        "window.__mycelianEmbedAudio=true;"
-        f"var volume={level:.4f};"
-        "var muted=volume<=0;"
-        "function apply(el){try{el.muted=muted;if(!muted)el.volume=volume;}catch(e){}}"
-        "function scan(root){if(!root||!root.querySelectorAll)return;"
-        "var nodes=root.querySelectorAll('audio,video');"
-        "for(var i=0;i<nodes.length;i++)apply(nodes[i]);}"
-        "var play=HTMLMediaElement.prototype.play;"
-        "HTMLMediaElement.prototype.play=function(){apply(this);return play.apply(this,arguments);};"
-        "function patch(Base,name){if(!Base)return;"
-        "var Wrapped=function(){var ctx=new Base();"
-        "try{var gain=ctx.createGain();gain.gain.value=volume;"
-        "var dest=ctx.destination;var connect=AudioNode.prototype.connect;"
-        "AudioNode.prototype.connect=function(target){"
-        "if(target===dest){var node=connect.call(this,gain);"
-        "if(!gain.__mycelianWired){connect.call(gain,dest);gain.__mycelianWired=true;}"
-        "return node;}"
-        "return connect.apply(this,arguments);};}catch(e){}"
-        "return ctx;};"
-        "Wrapped.prototype=Base.prototype;window[name]=Wrapped;}"
-        "patch(window.AudioContext,'AudioContext');"
-        "patch(window.webkitAudioContext,'webkitAudioContext');"
-        "function arm(){scan(document);"
-        "if(!document.documentElement)return;"
-        "var obs=new MutationObserver(function(){scan(document);});"
-        "obs.observe(document.documentElement,{childList:true,subtree:true});}"
-        "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',arm);}"
-        "else{arm();}"
-        "})();</script>"
+        f'<script id="mycelian-embed-audio">window.__mycelianEmbedLevel={level:.4f};</script>'
+        '<script src="/assets/default_assets/spore_studio/embed_audio.js"></script>'
     )
 
 
@@ -1024,9 +1111,33 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; }
 """
 
 
-def render_shell(container: Dict[str, Any]) -> str:
-    """HTML document that iframes member templates. Does not inline them."""
+# Says hello like any overlay, so it is found when it never loaded and reloads when edited.
+_SHELL_SOCKET = (
+    '<script src="/assets/default_assets/socket.io.min.js"></script>'
+    '<script src="/assets/default_assets/overlay_recovery.js"></script>'
+)
+
+
+def render_off_shell() -> str:
+    """The page of a scene that is switched off: empty, and it reloads when the scene is on again."""
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Mycelian</title>'
+        "<style>html, body { margin: 0; background: transparent; }</style></head><body>"
+        + _SHELL_SOCKET
+        + "<script>if (window.MycelianOverlay && window.io) { MycelianOverlay.connect(location.origin); }</script>"
+        "</body></html>"
+    )
+
+
+def render_shell(container: Dict[str, Any], *, pretend: bool = False, live: Optional[Dict[str, bool]] = None) -> str:
+    """HTML document that iframes member templates. Does not inline them.
+
+    ``pretend``: a preview, without sound and without effects outside the page.
+    ``live``: boxes a connector showed or hid (``{box id: shown}``), instead of their saved setting.
+    """
     model = normalize_container(container)
+    for slot in model["slots"]:
+        slot["visible"] = (live or {}).get(slot["id"], slot["visible"])
     layout = solve_layout(model)
     title = html.escape(model["name"])
     background = model["background"]
@@ -1038,7 +1149,8 @@ def render_shell(container: Dict[str, Any]) -> str:
     data = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
     slot_html: List[str] = []
     for slot in layout["slots"]:
-        if not slot.get("visible", True):
+        shown = slot.get("visible", True)
+        if not shown and pretend:
             continue
         style = (
             f"left:{slot['x']}px;top:{slot['y']}px;"
@@ -1047,20 +1159,23 @@ def render_shell(container: Dict[str, Any]) -> str:
         )
         if not slot.get("pointer_events", True):
             style += "pointer-events:none;"
+        if not shown:
+            # Its template loads when a connector shows the box (container_shell.js).
+            style += "visibility:hidden;"
         missing = not template_html_exists(slot["template"])
         if missing:
             # This page is on stream: a deleted template leaves an empty spot, not a label.
             logger.warning("Container /%s uses missing template %s", model.get("route"), slot["template"])
             inner = ""
         else:
-            src = html.escape(embed_src(slot["template"], slot["audio"]), quote=True)
+            src = html.escape(embed_src(slot["template"], slot["audio"], pretend=pretend), quote=True)
             clip = slot["content"]
             frame = slot["iframe"]
             inner = (
                 f'<div class="mc-clip" style="left:{clip["x"]}px;top:{clip["y"]}px;'
                 f'width:{clip["w"]}px;height:{clip["h"]}px">'
                 f'<iframe data-slot="{html.escape(slot["id"], quote=True)}" '
-                f'src="{src}" allow="autoplay" '
+                f'{"src" if shown else "data-src"}="{src}" allow="autoplay" '
                 f'style="left:{frame["left"] - clip["x"]}px;top:{frame["top"] - clip["y"]}px;'
                 f'width:{frame["w"]}px;height:{frame["h"]}px"></iframe></div>'
             )
@@ -1087,10 +1202,9 @@ def render_shell(container: Dict[str, Any]) -> str:
         '<script src="/assets/default_assets/spore_studio/container_layout.js"></script>',
         '<script src="/assets/default_assets/spore_studio/container_measure.js"></script>',
         '<script src="/assets/default_assets/spore_studio/container_shell.js"></script>',
-        # Says hello like any overlay, so it is found when it never loaded and reloads when edited.
-        '<script src="/assets/default_assets/socket.io.min.js"></script>',
-        '<script src="/assets/default_assets/overlay_recovery.js"></script>',
-        "<script>if (window.MycelianOverlay && window.io) { MycelianOverlay.connect(location.origin); }</script>",
+        _SHELL_SOCKET,
+        "<script>if (window.MycelianOverlay && window.io) { var mcSocket = MycelianOverlay.connect(location.origin); "
+        "if (window.MycelianScene) { MycelianScene.listen(mcSocket); } }</script>",
         "</body></html>",
     ]
     return "".join(parts)

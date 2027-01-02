@@ -23,7 +23,7 @@ def _tmp_template_path(root: str):
 
 
 class SaveSidecarResultTests(unittest.TestCase):
-    def test_save_reports_failure_when_sidecar_not_written(self):
+    def test_a_save_that_cant_write_the_layout_leaves_the_overlay_as_it_was(self):
         model = {"template_name": "sidecar_fail", "elements": [], "design": {"width": 100, "height": 100}}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
             save_pipeline.template_codegen, "compile_model", return_value=("<html></html>", {"elements": []})
@@ -32,7 +32,7 @@ class SaveSidecarResultTests(unittest.TestCase):
         ), mock.patch.object(
             save_pipeline.TemplateConfigParser, "get_config_path", return_value=os.path.join(tmp, "cfg.json")
         ), mock.patch.object(
-            save_pipeline.template_parser_back, "save_sidecar", return_value=False
+            save_pipeline.template_parser_back, "_spore_sidecar_path", return_value=os.path.join(tmp, "folder")
         ), mock.patch.object(
             save_pipeline, "ensure_template_assets_folder"
         ), mock.patch.object(
@@ -40,12 +40,15 @@ class SaveSidecarResultTests(unittest.TestCase):
         ) as refresh, mock.patch.object(
             save_pipeline, "_validate_name", side_effect=lambda n: n
         ):
+            Path(tmp, "folder").mkdir()  # a folder can't be replaced by a file
+            old = "<!-- SPORE_STUDIO:dom-begin -->"
+            Path(tmp, "sidecar_fail.html").write_text(old, encoding="utf-8")
             with self.assertRaises(save_pipeline.SporeStudioError) as ctx:
                 save_pipeline.save_template(model)
-            # The overlay files were still written and the route refreshed.
-            self.assertTrue(Path(tmp, "sidecar_fail.html").is_file())
-            refresh.assert_called_once_with("sidecar_fail")
-        self.assertIn("may not reopen correctly", str(ctx.exception))
+            self.assertEqual(Path(tmp, "sidecar_fail.html").read_text(encoding="utf-8"), old)
+            self.assertEqual(sorted(os.listdir(tmp)), ["folder", "sidecar_fail.html"])
+            refresh.assert_not_called()
+        self.assertIn("the overlay stays as it was", str(ctx.exception))
 
     def test_route_refresh_failure_warns_once_and_returns_false(self):
         inst = mock.Mock()
@@ -75,9 +78,6 @@ class ParseExistingTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 template_parser_back.parse_existing("does_not_exist")
 
-    def test_save_sidecar_returns_false_when_folder_cannot_be_made(self):
-        with mock.patch.object(template_parser_back.os, "makedirs", side_effect=PermissionError("denied")):
-            self.assertFalse(template_parser_back.save_sidecar("x", {"elements": []}))
 
 
 class DamagedContainerTests(unittest.TestCase):

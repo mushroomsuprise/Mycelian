@@ -66,6 +66,27 @@ def test_readings_stats_and_staleness(svc):
     assert svc.variables() == {"bpm": "90", "min": "80", "max": "100", "avg": "90"}
 
 
+def test_overlays_hear_once_when_readings_stop(svc, monkeypatch):
+    watches = []
+    monkeypatch.setattr(svc, "_watch_stale", watches.append)
+    svc.on_reading(80)
+    assert watches == [hr.STALE_AFTER_S]
+    svc.clock.t += 5
+    svc.on_reading(90)
+    svc.clock.t += hr.STALE_AFTER_S - 5
+    svc._check_stale()  # the second reading is still fresh: wait the rest
+    assert watches[-1] == 5 and svc.overlay[-1]["bpm"] == 90
+    svc.clock.t += 6
+    svc._check_stale()
+    svc._check_stale()
+    assert [snap["bpm"] for snap in svc.overlay] == [80, 90, None]
+    assert len(svc.events) == 2  # connectors and the chatbot only hear real readings
+    svc.on_reading(70)
+    svc.stop()
+    svc.stop()
+    assert [snap["bpm"] for snap in svc.overlay] == [80, 90, None, 70, None]
+
+
 def test_settings_round_trip_encrypts_secrets(svc):
     s = hr.HeartRateSettings(enabled=True, provider="weird", pulsoid_token="tok-123")
     assert svc.save_settings(s) and s.provider == "pulsoid"

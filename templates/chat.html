@@ -8,6 +8,7 @@
         integrity="sha512-q/dWJ3kcmjBLU4Qc47E4A9kTB4m3wuTY7vkFJDTZKjTs8jhyGQnaUrxa0Ytd0ssMZhbNua9hE+E7Qv1j+DyZwA=="
         crossorigin="anonymous"></script>
     <script src="/assets/default_assets/overlay_recovery.js"></script>
+    <script src="/assets/default_assets/chat_memory.js"></script>
     <script src="/assets/default_assets/template_logger.js"></script>
     <script>MycelianLog.init({ templateName: 'chat' });</script>
     <style>
@@ -879,6 +880,7 @@
         var pointIconSize = {{ PointIconSize | tojson }};
         var filterUnknownSlashCommands = {{ FilterUnknownSlashCommands | tojson }};
         var enableEmotes = {{ EnableEmotes | tojson }};
+        var keepMessages = {{ KeepMessages | default(true) | tojson }};
         var enableGifs = {{ EnableGifs | default(true) | tojson }};
         var enableBadges = {{ EnableBadges | tojson }};
         var alertShowActivitySummary = {{ AlertShowActivitySummary | tojson }};
@@ -1332,20 +1334,12 @@
             loadTemplateConfig();
         });
 
-        socket.on('clear-chat', function () {
-            clearChat();
-        });
-
-        socket.on('new-message', function (messageData) {
-            addMessage(messageData);
-        });
-
-        socket.on('remove-messages', function (messageIds) {
-            removeMessages(messageIds);
-        });
-
-        socket.on('message_moderation', function (moderationData) {
-            handleModerationEvent(moderationData);
+        ['clear-chat', 'new-message', 'remove-messages', 'message_moderation', 'activity_feed_alert',
+            'archipelago_message', 'chat_display_banner', 'chat_add_message'].forEach(function (event) {
+            socket.on(event, function (data) {
+                chatLog('Received', event, data);
+                chatEvent(event, data);
+            });
         });
 
         socket.on('update-settings', function (settings) {
@@ -1374,17 +1368,82 @@
                 startThirdPartyEmoteListeners();
             } else {
                 console.warn('Invalid or missing streamer info:', data);
+                // Nobody is signed in to Twitch: no emotes or badges to wait for.
+                picturesAnswered(PICTURES);
             }
+        });
+
+        socket.on('streamer-info-error', function () {
+            picturesAnswered(PICTURES);
         });
 
         socket.on('twitch-api-response', function (data) {
             handleTwitchApiResponse(data);
         });
 
-        socket.on('activity_feed_alert', function (alertData) {
-            chatLog('Received activity_feed_alert event:', alertData);
-            handleActivityFeedAlert(alertData);
-        });
+        // ── What was in the chat before a refresh (Keep Messages After a Refresh) ──
+        // chat_memory.js keeps the lines on screen in the browser's storage and puts them back when
+        // OBS loads this page again. They wait for the emotes, badges and settings, or emotes would
+        // show as plain text; what happens in chat meanwhile waits for them.
+        var PICTURES = ['bttv', '7tv', 'ffz', 'twitch-global-emotes', 'twitch-global-badges', 'twitch-user-badges'];
+        var chatLine = null;        // the event whose line is being added: {event, data, at}
+        var restoringChat = false;  // true while old lines are added: they don't animate
+        var permanentBannerAt = 0;
+        var chatMemory = (keepMessages && window.MycelianChatMemory) ? window.MycelianChatMemory({
+            socket: socket, key: location.pathname, read: linesOnScreen, show: showLineAgain, waits: PICTURES.concat('config')
+        }) : { live: function (run) { run(); }, changed: function () { }, ready: function () { } };
+
+        function picturesAnswered(names) {
+            names.forEach(chatMemory.ready);
+        }
+
+        // Everything that adds or removes lines comes through here.
+        function chatEvent(event, data) {
+            chatMemory.live(function () { runChatEvent({ event: event, data: data, at: Date.now() }); });
+        }
+
+        function runChatEvent(line) {
+            chatLine = (line.data && line.data.simulated) ? null : line;
+            try {
+                CHAT_EVENTS[line.event](line.data, line);
+            } finally {
+                chatLine = null;
+                chatMemory.changed();
+            }
+        }
+
+        var CHAT_EVENTS = {
+            'new-message': addMessage,
+            'chat_add_message': addConnectorMessage,
+            'activity_feed_alert': handleActivityFeedAlert,
+            'archipelago_message': addArchipelagoMessage,
+            'remove-messages': removeMessages,
+            'message_moderation': handleModerationEvent,
+            'clear-chat': function (data) { clearChat(data && data.platform); },
+            'chat_display_banner': function (data, line) {
+                if (data && bannerIsPermanent(data)) { permanentBannerAt = line.at; }
+                showChatBanner(data);
+            }
+        };
+
+        function showLineAgain(line) {
+            if (!CHAT_EVENTS[line.event]) return;
+            restoringChat = true;
+            try { runChatEvent(line); } finally { restoringChat = false; }
+        }
+
+        // The lines themselves say what is still there: old, deleted and cleared ones are gone.
+        function linesOnScreen() {
+            var lines = [];
+            document.querySelectorAll('#chat .chat-message').forEach(function (element) {
+                var line = element.chatLine;
+                if (line && lines[lines.length - 1] !== line) { lines.push(line); }
+            });
+            if (parkedPermanentBanner) {
+                lines.push({ event: 'chat_display_banner', data: parkedPermanentBanner, at: permanentBannerAt });
+            }
+            return lines;
+        }
 
         // ── Archipelago room messages (Source Settings → Archipelago Messages) ──
         // The Archipelago service (Settings → Archipelago) sends each line of the room's console as
@@ -1603,10 +1662,6 @@
             line.appendChild(content);
             appendChatMessageElement(line);
         }
-
-        socket.on('archipelago_message', function (msg) {
-            addArchipelagoMessage(msg);
-        });
 
         function applyBannerPosition() {
             var layout = document.getElementById('chat-layout');
@@ -1913,14 +1968,8 @@
 
         applyBannerPosition();
 
-        socket.on('chat_display_banner', function (data) {
-            chatLog('Chat banner', data);
-            showChatBanner(data);
-        });
-
         // Connector action event listeners
-        socket.on('chat_add_message', function (data) {
-            chatLog('Connector action: add message', data);
+        function addConnectorMessage(data) {
             var messageData = data || {};
             var body = messageData.message_text || messageData.message || messageData.text;
 
@@ -1944,9 +1993,9 @@
                 }
             }
 
-            // Add the message to chat
+            if (!messageData.timestamp) { messageData.timestamp = Date.now(); }  // still right after a refresh
             addMessage(messageData);
-        });
+        }
 
         var temporaryFontTimer = null;
         socket.on('chat_temporary_random_font', function (data) {
@@ -2005,9 +2054,10 @@
             chatLog('Starting emote and badge fetch...');
 
             // Fetch third-party emotes (no auth required)
-            fetchBTTVEmotes();
-            fetchSevenTVEmotes();
-            fetchFFZEmotes();
+            [['bttv', fetchBTTVEmotes()], ['7tv', fetchSevenTVEmotes()], ['ffz', fetchFFZEmotes()]].forEach(function (job) {
+                function answered() { picturesAnswered([job[0]]); }
+                Promise.resolve(job[1]).then(answered, answered);
+            });
 
             // Fetch Twitch data (requires auth via websocket)
             fetchTwitchEmotes();
@@ -2047,6 +2097,9 @@
                 console.error('Invalid response data:', data);
                 return;
             }
+
+            // After this answer is stored, and also when it failed.
+            setTimeout(function () { picturesAnswered([data.requestId]); }, 0);
 
             try {
                 chatLog('Processing request ID:', data.requestId, 'Success:', data.success);
@@ -2200,6 +2253,8 @@
 
         function appendChatMessageElement(messageElement) {
             var chatContainer = document.getElementById('chat');
+            if (restoringChat) { messageElement.style.animation = 'none'; }
+            messageElement.chatLine = chatLine;
             chatContainer.appendChild(messageElement);
             scrollToBottom();
             bindDeferredScrollForMedia(messageElement);
@@ -2572,7 +2627,10 @@
 
             if (!simpleAlreadyShown) {
                 messageElement.remove();
+                chatLine = messageElement.chatLine;
                 addActivityEventMessage(alertData);
+                chatLine = null;
+                chatMemory.changed();
             } else {
                 var mediaContainer = messageElement.querySelector('.alert-event-media');
                 if (mediaContainer) {
@@ -2754,7 +2812,7 @@
             if (!alertData) {
                 return;
             }
-            maybeEnqueueAlertBanner(alertData);
+            if (!restoringChat) { maybeEnqueueAlertBanner(alertData); }
 
             // Modiversaries are text-only and follow their own display toggle.
             if (isModiversaryNotice(alertData)) {
@@ -4323,10 +4381,19 @@
             }
         }
 
-        function clearChat() {
+        // platform: only that platform's messages go; without one, all of them.
+        function clearChat(platform) {
             var chatContainer = document.getElementById('chat');
-            chatContainer.innerHTML = '';
-            messageCount = 0;
+            if (!platform) {
+                chatContainer.innerHTML = '';
+            }
+            chatContainer.querySelectorAll('.chat-message').forEach(function (message) {
+                var from = message.getAttribute('data-platform');
+                if (!from || from === platform) {
+                    message.remove();
+                }
+            });
+            messageCount = chatContainer.querySelectorAll('.chat-message').length;
         }
 
         function removeMessages(messageIds) {
@@ -4898,6 +4965,8 @@
                 applyTemplateConfig(config);
             } catch (error) {
                 console.error('Error loading template config:', error);
+            } finally {
+                chatMemory.ready('config');
             }
         }
 
@@ -5825,31 +5894,32 @@
         function fetchBTTVEmotes() {
             // Global BTTV emotes. The BTTV socket has no global channel, so this
             // REST load and the 30-minute refresh are how globals stay current.
-            fetch('https://api.betterttv.net/3/cached/emotes/global')
+            var jobs = [fetch('https://api.betterttv.net/3/cached/emotes/global')
                 .then(response => response.json())
                 .then(data => {
                     emoteCache.bttv.global = data;
                     rebuildEmoteLookupMap();
                     chatLog('BTTV global emotes loaded:', data.length);
                 })
-                .catch(error => console.error('Error fetching BTTV global emotes:', error));
+                .catch(error => console.error('Error fetching BTTV global emotes:', error))];
 
             // User BTTV emotes
             if (streamerID) {
-                fetch(`https://api.betterttv.net/3/cached/users/twitch/${streamerID}`)
+                jobs.push(fetch(`https://api.betterttv.net/3/cached/users/twitch/${streamerID}`)
                     .then(response => response.json())
                     .then(data => {
                         emoteCache.bttv.user = (data.channelEmotes || []).concat(data.sharedEmotes || []);
                         rebuildEmoteLookupMap();
                         chatLog('BTTV user emotes loaded:', emoteCache.bttv.user.length);
                     })
-                    .catch(error => console.error('Error fetching BTTV user emotes:', error));
+                    .catch(error => console.error('Error fetching BTTV user emotes:', error)));
             }
+            return Promise.all(jobs);
         }
 
         // 7TV Emote Fetching
         function fetchSevenTVEmotes() {
-            fetch('https://7tv.io/v3/emote-sets/global')
+            var jobs = [fetch('https://7tv.io/v3/emote-sets/global')
                 .then(function (response) {
                     if (!response.ok) throw new Error('7TV global emotes failed: ' + response.status);
                     return response.json();
@@ -5857,11 +5927,11 @@
                 .then(function (data) {
                     noteSevenTvGlobal(data);
                 })
-                .catch(error => console.error('Error fetching 7TV global emotes:', error));
+                .catch(error => console.error('Error fetching 7TV global emotes:', error))];
 
             if (streamerID) {
                 var requestedId = streamerID;
-                fetchSevenTvUser(requestedId)
+                jobs.push(fetchSevenTvUser(requestedId)
                     .then(function (data) {
                         if (String(requestedId) !== String(streamerID)) return;
                         if (!data) {
@@ -5870,8 +5940,9 @@
                         }
                         noteSevenTvUser(data);
                     })
-                    .catch(error => console.error('Error fetching 7TV user emotes:', error));
+                    .catch(error => console.error('Error fetching 7TV user emotes:', error)));
             }
+            return Promise.all(jobs);
         }
 
         // Twitch Emote Fetching (via websocket proxy)

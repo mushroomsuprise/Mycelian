@@ -84,7 +84,7 @@
 .ss-gen-sub { margin: 3px 0 10px; font-size: 12px; line-height: 1.45; color: var(--ss-text-muted); }
 
 /* Size cards */
-.ss-gen-presets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.ss-gen-presets { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .ss-gen-preset {
     display: flex;
     flex-direction: column;
@@ -259,7 +259,7 @@
 
 /* Narrow window: three size cards per row */
 @media (max-width: 1000px) {
-    .ss-gen-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ss-gen-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .ss-gen-preset { min-height: 78px; }
 }
 @media (max-width: 720px) {

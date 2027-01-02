@@ -30,22 +30,31 @@ import logging
 import math
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..path_utils import get_template_path
-from .behavior_blocks import binding_enabled, compile_bindings, widget_scale
+from . import block_style, media_sound
+from .bar_shapes import bar_shape, ring_thickness
+from .behavior_blocks import binding_enabled, compile_bindings, element_scale, widget_scale
 from .fonts_registry import (
+    DEFAULT_FONTS_URL,
     exposed_element_font_family,
     font_css_family_name,
     is_font_filename,
+    own_font_url,
     resolve_font_filename,
+    template_font_url,
 )
 from .hype_cup_fields import HYPE_CUP_FIELDS, field_label, group_start
 from .kit_blocks import KIT_FIELDS, KIT_LABELS, KIT_PROPS
 from .overlay_recovery_inject import inject_overlay_recovery
+from .setting_names import name_choices, setting_name
 from .spore_data_codegen import (
     DESIGN_CANVAS_MIN_PX,
+    TIMER_EXTRA_KEYS,
+    TIMER_MODES,
     build_timer_connector_actions,
+    clock_timezone,
     compile_spore_data_features,
     counter_format_config_id,
     counter_image_default_src_id,
@@ -57,10 +66,25 @@ from .spore_data_codegen import (
     progressive_goal_state,
     inject_data_runtime_block,
     timer_config_ids,
+    timer_extra_default,
     timer_format,
     timer_limit_seconds,
     timer_mode,
     timer_start_seconds,
+)
+from .stack_layout import (
+    STACK_CSS,
+    STACK_EXPORTED,
+    STACK_PROPS,
+    STACK_SCRIPT,
+    bound_rule,
+    child_slots,
+    stack_attrs,
+    stack_css,
+    stack_direction,
+    stack_space,
+    uses_shrinking,
+    uses_stacks,
 )
 from .timing import ANIM_TYPES, anim_chain_steps, effective_duration_seconds
 
@@ -235,6 +259,7 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "near_goal_threshold",
         "near_goal_effect",
         "near_goal_pulse",
+        "bar_shape",
         "text_underline",
         "text_strikethrough",
         "shape_kind",
@@ -249,12 +274,25 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "format",
         "timezone",
         "timezone_offset_minutes",
+        "timezone_name",
+        "language",
+        "until_time",
+        "until_date",
+        "stay_hours",
+        "at_zero",
+        "zero_text",
+        "remember",
         "mode",
         "duration_seconds",
         "start_seconds",
         "limit_seconds",
         "auto_start",
         "max_items",
+        "fill_last",
+        "hide_idle",
+        "skip_names",
+        "skip_hidden",
+        "no_names_text",
         "newest",
         "row_template",
         "row_gap",
@@ -447,8 +485,12 @@ _NON_STYLE_PROP_KEYS = frozenset(
         "max_on_screen",
         "motion",
         "burst_emotes",
+        "rain_kick",
+        "rain_7tv",
+        "rain_bttv",
+        "rain_ffz",
     }
-) | frozenset(f[0] for f in _AP_FIELDS) | frozenset(_AP_EDITOR_ONLY) | frozenset(f[0] for f in HYPE_CUP_FIELDS) | KIT_PROPS
+) | frozenset(f[0] for f in _AP_FIELDS) | frozenset(_AP_EDITOR_ONLY) | frozenset(f[0] for f in HYPE_CUP_FIELDS) | KIT_PROPS | block_style.STYLE_PROPS | STACK_PROPS | media_sound.KEYS
 
 
 def _font_family_bound(element: Any) -> bool:
@@ -486,6 +528,19 @@ def _font_file_test(var_name: str) -> str:
     return var_name + '.lower().endswith((".ttf", ".otf", ".woff", ".woff2"))'
 
 
+def _font_url_jinja(var_name: str) -> str:
+    """The file's address: a font of the overlay's own is stored as one, any other by its file name."""
+    return (
+        '{{ "" if ' + var_name + '.startswith("/assets/") else "' + DEFAULT_FONTS_URL + '" }}'
+        + "{{ " + var_name + " }}"
+    )
+
+
+def _font_url(filename: str) -> str:
+    """:func:`_font_url_jinja` for a value that doesn't follow Source Settings."""
+    return _attr_text(filename if own_font_url(filename) else DEFAULT_FONTS_URL + filename)
+
+
 def _register_font_lookup(lookup: Dict[str, str], raw: str, family: str) -> None:
     """Alias raw prop values and resolved filenames to a CSS ``font-family`` name."""
     lookup[raw] = family
@@ -517,21 +572,20 @@ def _emit_result_font_face(
             + _font_value_jinja(f"{eid}_result_font_family", resolve_font_filename(raw) or raw)
             + " %}{% if " + _font_file_test(fvar) + " %}"
             + f'@font-face {{ font-family: "{fam}"; '
-            + 'src: url("/assets/default_assets/fonts/{{ ' + fvar + ' }}"); }'
+            + f'src: url("{_font_url_jinja(fvar)}"); }}'
             + "{% endif %}"
         )
         return
-    filename = resolve_font_filename(raw)
+    filename = own_font_url(raw) or resolve_font_filename(raw)
     if not filename:
         return
     if filename in seen_static:
         return
     fam = font_css_family_name(filename)
     seen_static[filename] = fam
-    esc_name = _attr_text(filename)
     lines.append(
         f'@font-face {{ font-family: "{fam}"; '
-        f'src: url("/assets/default_assets/fonts/{esc_name}"); }}'
+        f'src: url("{_font_url(filename)}"); }}'
     )
 
 
@@ -569,7 +623,7 @@ def _compile_spore_font_css(
                 + _font_value_jinja(f"{eid}_font_family", resolve_font_filename(raw) or raw)
                 + " %}{% if " + _font_file_test(fvar) + " %}"
                 + f'@font-face {{ font-family: "{fam}"; '
-                + 'src: url("/assets/default_assets/fonts/{{ ' + fvar + ' }}"); }\n'
+                + f'src: url("{_font_url_jinja(fvar)}"); }}\n'
                 + f'#{eid} {{ font-family: "{fam}"; }}'
                 + "{% elif " + fvar + " %}"
                 + f"#{eid} {{ font-family: {{{{ {fvar} }}}}; }}"
@@ -577,17 +631,16 @@ def _compile_spore_font_css(
             )
             continue
 
-        filename = resolve_font_filename(raw)
+        filename = own_font_url(raw) or resolve_font_filename(raw)
         if not filename or filename in seen_static:
             if filename and filename in seen_static:
                 _register_font_lookup(lookup, raw, seen_static[filename])
             continue
         fam = font_css_family_name(filename)
         seen_static[filename] = fam
-        esc_name = _attr_text(filename)
         lines.append(
             f'@font-face {{ font-family: "{fam}"; '
-            f'src: url("/assets/default_assets/fonts/{esc_name}"); }}'
+            f'src: url("{_font_url(filename)}"); }}'
         )
         _register_font_lookup(lookup, raw, fam)
 
@@ -636,6 +689,8 @@ _EXPOSED_STYLE_PROPS: Dict[str, Tuple[str, str]] = {
     "border_radius": ("border-radius", "px"),
     "border_width": ("border-width", "px"),
     "padding": ("padding", "px"),
+    "object_fit": ("object-fit", ""),
+    "object_position": ("object-position", ""),
 }
 # Colour props written as CSS custom properties the element's own styles read.
 _EXPOSED_VAR_PROPS: Dict[str, str] = {
@@ -703,6 +758,13 @@ def _style_jinja_value(var_name: str, default: Any) -> str:
         "(" + var_name + "|default(" + literal + "))"
         + '|string|replace(";", "")|replace("{", "")|replace("}", "")'
     )
+
+
+def _bound_css_value(element: Dict[str, Any], key: str, default: Any) -> str:
+    """A value for a style sheet: the ``{eid}_{key}`` field when bound, else the checked literal."""
+    if not _field_bound(element, key) or (element.get("props") or {}).get(key) in (None, ""):
+        return str(default)
+    return "{{ " + _style_jinja_value(f"{_slugify_id(element.get('id'))}_{key}", default) + " }}"
 
 
 def _exposed_style_css(elements: Any) -> str:
@@ -810,7 +872,7 @@ _EXPORTED_ANY_TYPE_KEYS = frozenset(
         "text_underline",
         "text_strikethrough",
     }
-)
+) | frozenset(block_style.CONFIG_FIELDS)
 # Type-specific Source Settings fields (besides _WIDGET_CONFIG_FIELDS).
 _EXPORTED_TYPE_KEYS: Dict[str, Tuple[str, ...]] = {
     "text": ("text",),
@@ -819,14 +881,31 @@ _EXPORTED_TYPE_KEYS: Dict[str, Tuple[str, ...]] = {
     "data_display": ("text", "speed", "direction", "gap"),
     "image": ("src",),
     "video": ("src", "audio_src", "autoplay", "loop", "muted", "visual_kind",
-              "audio_volume", "audio_fade_in_ms", "audio_fade_out_ms"),
-    "audio": ("src", "volume", "fade_in_ms", "fade_out_ms"),
-    "progress_bar": ("max", "max_kind", "fill_animation_easing", "near_goal_effect"),
-    "timer": ("mode", "start_seconds", "limit_seconds", "format", "end_scene", "auto_start"),
-    "clock": ("format",),
+              "audio_volume", "audio_fade_in_ms", "audio_fade_out_ms", *media_sound.VIDEO_KEYS),
+    "audio": ("src", "volume", "fade_in_ms", "fade_out_ms", *media_sound.AUDIO_KEYS),
+    "progress_bar": ("max", "max_kind", "fill_animation_easing", "near_goal_effect", "thickness"),
+    "timer": ("mode", "start_seconds", "limit_seconds", "format", "end_scene", "auto_start", *TIMER_EXTRA_KEYS),
+    "clock": ("format", "timezone_name"),
     "shape": ("shape_kind",),
     "divider": ("orientation", "thickness"),
     "gradient": ("gradient_kind", "angle"),
+    "container": STACK_EXPORTED,
+}
+
+
+# Text settings that change nothing on a block: its lines have a fixed weight or place, or scroll.
+# The editor leaves them out and Source Settings doesn't list them; a saved value is still written.
+_INERT_STYLE_KEYS: Dict[str, Tuple[str, ...]] = {
+    "ad_countdown": ("font_weight",),
+    "archipelago_feed": ("vertical_align",),
+    "bar_race": ("vertical_align",),
+    "cam_frame": ("font_weight", "text_underline", "text_strikethrough", "text_align", "vertical_align"),
+    "credits": ("font_weight", "text_underline", "text_strikethrough", "vertical_align"),
+    "emote_combo": ("color", "font_weight"),
+    "live_chart": ("font_weight", "text_align", "vertical_align"),
+    "marquee": ("text_align",),
+    "prediction": ("font_weight",),
+    "subathon_timer": ("font_weight",),
 }
 
 
@@ -854,6 +933,7 @@ def editor_style_rules() -> Dict[str, Any]:
         "pixel_keys": sorted(_PIXEL_PROP_KEYS),
         "solid_border_types": sorted(_SOLID_BORDER_TYPES),
         "exportable_keys": exportable_prop_keys(),
+        "inert_keys": {etype: list(keys) for etype, keys in _INERT_STYLE_KEYS.items()},
     }
 
 
@@ -924,11 +1004,11 @@ def _css_kv(
                 out.extend(fill)
             continue
         if key == "vertical_align":
-            va = str(value).strip().lower()
-            if va in ("center", "bottom"):
+            # "start" is Top on a block that centers by itself; "top" keeps the block's own place.
+            jc = {"start": "flex-start", "center": "center", "bottom": "flex-end"}.get(str(value).strip().lower())
+            if jc:
                 out.append(("display", "flex"))
                 out.append(("flex-direction", "column"))
-                jc = "center" if va == "center" else "flex-end"
                 out.append(("justify-content", jc))
             continue
         if key == "line_height_px":
@@ -1024,6 +1104,29 @@ def _placement_base(
     return bx, by
 
 
+def _container_inner_size(container: Dict[str, Any]) -> Tuple[float, float]:
+    """The room a container has for its blocks.
+
+    Only blocks made since ``border_inside`` was added draw their border inside W and H;
+    older ones draw it around them. Same math as ``containerInnerSize`` in the editor.
+    """
+    size = container.get("size") or {}
+    width = float(size.get("w") or 0)
+    height = float(size.get("h") or 0)
+    props = container.get("props") or {}
+    if container.get("border_inside") is not True:
+        return width, height
+    if str(props.get("border_style") or "").strip().lower() in ("none", "hidden"):
+        return width, height
+    try:
+        border = float(props.get("border_width") or 0)
+    except (TypeError, ValueError):
+        return width, height
+    if not 0 < border < float("inf"):
+        return width, height
+    return max(0.0, width - border * 2), max(0.0, height - border * 2)
+
+
 def _resolve_child_position(
     child: Dict[str, Any],
     parent: Optional[Dict[str, Any]],
@@ -1034,10 +1137,8 @@ def _resolve_child_position(
         return int(pos.get("x", 0) or 0), int(pos.get("y", 0) or 0)
     placement = child.get("placement")
     if isinstance(placement, dict):
-        psize = parent.get("size") or {}
         csize = child.get("size") or {}
-        pw = float(psize.get("w") or 0)
-        ph = float(psize.get("h") or 0)
+        pw, ph = _container_inner_size(parent)
         cw = float(csize.get("w") or 0)
         ch = float(csize.get("h") or 0)
         ah = str(placement.get("anchor_h") or "left")
@@ -1061,6 +1162,7 @@ def _element_style(
     *,
     parent: Optional[Dict[str, Any]] = None,
     font_map: Optional[Dict[str, str]] = None,
+    slot: Optional[Tuple[int, int]] = None,
 ) -> str:
     """Compose the inline ``style`` attribute for a single absolute-positioned element."""
     x, y = _resolve_child_position(element, parent)
@@ -1087,6 +1189,10 @@ def _element_style(
     ):
         # Without a style a border width draws nothing; the editor shows it as solid.
         declarations.append(("border-style", "solid"))
+    elif block_style.draws_new_border(element):
+        declarations.append(("border-style", "solid"))
+    if element.get("border_inside") is True:
+        declarations.append(("box-sizing", "border-box"))
     var_bound = _exposed_var_keys(element)  # those go in a config-driven #eid rule
     if props.get("accent_color") not in (None, "") and "accent_color" not in var_bound:
         declarations.append(("--spore-accent", str(props["accent_color"])))
@@ -1095,6 +1201,11 @@ def _element_style(
     scale = widget_scale(element)
     if scale != 1.0:
         declarations.append(("--spore-k", f"{scale:.4f}".rstrip("0").rstrip(".")))
+    declarations.extend(block_style.inline_declarations(element))
+    # Last, so it wins: a container that arranges its blocks, and the blocks it arranges.
+    declarations.extend(
+        stack_css(element, parent, slot, _slugify_id(element.get("id")), lambda key: _field_bound(element, key))
+    )
     return "; ".join(f"{k}: {v}" for k, v in declarations)
 
 
@@ -1218,7 +1329,9 @@ def _fmt_anim_data_attrs(element: Dict[str, Any]) -> str:
             gap_ms = max(0, int(float(anims.get("anim_chain_gap_ms", 2000))))
         except (TypeError, ValueError, OverflowError):
             gap_ms = 2000
-        steps = ",".join(f"{s['effect']}:{s['ms']}" for s in chain)
+        steps = ",".join(
+            f"{s['effect']}:{s['ms']}" + (f":{s['side']}:{s['distance']}" if "distance" in s else "") for s in chain
+        )
         chain_attrs = (
             f' data-spore-anim-chain="{steps}"'
             f' data-spore-anim-chain-loop="{"true" if anims.get("anim_chain_loop") else "false"}"'
@@ -1309,12 +1422,14 @@ def _counter_first_paint(element: Dict[str, Any]) -> Tuple[str, List[Tuple[str, 
             init = shown["value"]
             max_bound = shown["active_goal"]
 
+    number_format = block_style.number_format(element)
+
     def _shown(v: Any) -> str:
         if v is None:
             return ""
         if isinstance(v, float) and v.is_integer():
             v = int(v)  # 75.0 reads as 75, like the overlay's own text
-        return str(v)
+        return block_style.format_number(v, *number_format) if any(number_format) or number_format[0] == 0 else str(v)
 
     return fmt, [("{value}", _shown(init)), ("{min}", _shown(cfg.get("min"))), ("{max}", _shown(max_bound))]
 
@@ -1331,18 +1446,22 @@ def _text_element_markup(
     field would show the raw ``{value}/{max}`` until the overlay's script repaints it (for a
     saved counter, only once the database answers). Counters print the format with the start
     value filled in instead; data displays print their "no value yet" text.
+
+    Typed text goes through the ``spore_text`` filter: simple formatting tags work, the rest shows
+    as typed. The check keeps the page loading in a Mycelian that doesn't have the filter yet.
     """
     jinja_var, text_default = _text_element_display(element, eid, text_mode, props)
     fallback = json.dumps(text_default, ensure_ascii=False)
     if text_mode == "data_display":
-        return f"{{{{ {fallback}|safe }}}}"
+        return f"{{{{ {fallback}|e }}}}"
     if text_mode == "counter":
         fmt, tokens = _counter_first_paint(element)
         expr = f"({jinja_var}|default({json.dumps(fmt, ensure_ascii=False)}))|string"
         for token, shown_text in tokens:
             expr += f"|replace({json.dumps(token)}, {json.dumps(shown_text, ensure_ascii=False)})"
-        return f"{{{{ {expr}|safe }}}}"
-    return f"{{{{ {jinja_var}|default({fallback})|safe }}}}"
+        return f"{{{{ ({expr})|e }}}}"
+    text = f"{jinja_var}|default({fallback})"
+    return f'{{{{ {text}|spore_text if "spore_text" is filter else {text}|safe }}}}'
 
 
 def _text_element_display(
@@ -1399,7 +1518,7 @@ def _on_attr(props: Dict[str, Any], key: str, default: bool = True) -> str:
 def _result_font_css_family(element: Dict[str, Any], props: Dict[str, Any]) -> str:
     """CSS font-family for the wheel result label, matching emitted @font-face names."""
     raw = str(props.get("result_font_family") or "Arial").strip() or "Arial"
-    filename = resolve_font_filename(raw)
+    filename = own_font_url(raw) or resolve_font_filename(raw)
     if not filename:
         return raw
     if _result_font_bound(element, props):
@@ -1434,6 +1553,32 @@ def _num_or(value: Any, default: float) -> Any:
     except (TypeError, ValueError):
         return default
     return int(num) if num == int(num) else num
+
+
+# Who a Leaderboard or Credits block leaves out (spore_stats.py).
+_SKIP_NAME_ATTRS: Dict[str, Tuple[str, Any]] = {"skip_names": ("skip-names", ""), "skip_hidden": ("skip-hidden", False)}
+
+
+def _widget_extra_attrs(element: Dict[str, Any], eid: str, settings: Dict[str, Tuple[str, Any]]) -> str:
+    """Attributes of settings a widget got later, and the end of its opening tag.
+
+    *settings*: setting -> (attribute after ``data-spore-``, default). A widget that doesn't have the
+    setting gets no attribute, so an overlay saved before compiles to the page it always was.
+    """
+    props = element.get("props") or {}
+    out = []
+    for key, (attr, default) in settings.items():
+        if key not in props:
+            continue
+        value = props[key]
+        if isinstance(default, bool):
+            value = _on_attr(props, key, default)
+        elif isinstance(default, (int, float)):
+            value = _num_or(value, default)
+        else:
+            value = str(value if value is not None else default)
+        out.append(f' data-spore-{attr}="{_widget_jinja(eid, key, value)}"')
+    return "".join(out) + ">"
 
 
 def _render_widget_element(
@@ -1472,7 +1617,8 @@ def _render_widget_element(
             + f'data-spore-list-lifetime="{_widget_jinja(eid, "row_lifetime_s", _num_or(props.get("row_lifetime_s"), 0))}" '
             + f'data-spore-list-row-bg="{_widget_jinja(eid, "row_background", str(props.get("row_background") or ""))}" '
             + f'data-spore-list-row-pad="{_widget_jinja(eid, "row_padding", _num_or(props.get("row_padding"), 0))}" '
-            + f'data-spore-list-row-radius="{_widget_jinja(eid, "row_radius", _num_or(props.get("row_radius"), 0))}">'
+            + f'data-spore-list-row-radius="{_widget_jinja(eid, "row_radius", _num_or(props.get("row_radius"), 0))}"'
+            + _widget_extra_attrs(element, eid, {"fill_last": ("list-fill", 0)})
             + '<div class="spore-list-rows"></div></div>'
         )
 
@@ -1537,7 +1683,7 @@ def _render_widget_element(
             + 'data-spore-type="live_chart" '
             + f'data-spore-chart-style="{_widget_jinja(eid, "chart_style", style if style in ("line", "area", "bars") else "area")}" '
             + f'data-spore-chart-window="{_widget_jinja(eid, "window_s", _num_or(props.get("window_s"), 300))}" '
-            + f'data-spore-chart-format="{_widget_jinja(eid, "value_format", str(props.get("value_format") or "{value}"))}" '
+            + f'data-spore-chart-format="{_widget_jinja(eid, "value_format", str(props.get("value_format") if props.get("value_format") is not None else "{value}"))}" '
             + f'data-spore-chart-minmax="{_widget_jinja(eid, "show_minmax", _on_attr(props, "show_minmax", True))}" '
             + f'data-spore-chart-ymin="{_widget_jinja(eid, "y_min", str(props.get("y_min") if props.get("y_min") is not None else ""))}" '
             + f'data-spore-chart-ymax="{_widget_jinja(eid, "y_max", str(props.get("y_max") if props.get("y_max") is not None else ""))}">'
@@ -1602,7 +1748,7 @@ def _render_widget_element(
         return (
             open_tag.replace('class="', 'class="is-empty ', 1)
             + 'data-spore-type="qa_card" '
-            + f'data-spore-qa-name-format="{_widget_jinja(eid, "qa_name_format", str(props.get("qa_name_format") or "{username} asks"))}" '
+            + f'data-spore-qa-name-format="{_widget_jinja(eid, "qa_name_format", str(props.get("qa_name_format") if props.get("qa_name_format") is not None else "{username} asks"))}" '
             + f'data-spore-qa-count-format="{_widget_jinja(eid, "qa_count_format", str(props.get("qa_count_format") or "{queued} more waiting"))}" '
             + f'data-spore-qa-show-count="{_widget_jinja(eid, "show_count", _on_attr(props, "show_count", True))}" '
             + f'data-spore-qa-hide-empty="{_widget_jinja(eid, "hide_empty", _on_attr(props, "hide_empty", True))}" '
@@ -1643,7 +1789,7 @@ def _render_widget_element(
             open_tag.replace('class="', 'class="is-hidden ', 1)
             + 'data-spore-type="shoutout_card" '
             + f'data-spore-so-title="{_widget_jinja(eid, "so_title", str(props.get("so_title") or "{username} is here!"))}" '
-            + f'data-spore-so-sub="{_widget_jinja(eid, "so_sub", str(props.get("so_sub") or "Last seen playing {game}"))}" '
+            + f'data-spore-so-sub="{_widget_jinja(eid, "so_sub", str(props.get("so_sub") if props.get("so_sub") is not None else "Last seen playing {game}"))}" '
             + f'data-spore-so-seconds="{_widget_jinja(eid, "so_seconds", _num_or(props.get("so_seconds"), 20))}" '
             + f'data-spore-so-clip="{_widget_jinja(eid, "show_clip", _on_attr(props, "show_clip", True))}" '
             + f'data-spore-so-clip-max="{_widget_jinja(eid, "clip_max_s", _num_or(props.get("clip_max_s"), 60))}" '
@@ -1665,7 +1811,8 @@ def _render_widget_element(
             + f'data-spore-lb-value-format="{_widget_jinja(eid, "value_format", str(props.get("value_format") or "{value}"))}" '
             + f'data-spore-lb-empty="{_widget_jinja(eid, "empty_text", str(props.get("empty_text") or "No one yet"))}" '
             + f'data-spore-lb-refresh="{_widget_jinja(eid, "refresh_s", _num_or(props.get("refresh_s"), 30))}" '
-            + f'data-spore-lb-first="{_widget_jinja(eid, "first_color", str(props.get("first_color") or "#facc15"))}">'
+            + f'data-spore-lb-first="{_widget_jinja(eid, "first_color", str(props.get("first_color") or "#facc15"))}"'
+            + _widget_extra_attrs(element, eid, _SKIP_NAME_ATTRS)
             + f'<div class="spore-lb-title">{_widget_jinja(eid, "lb_title", str(title if title is not None else "Top cheerers"))}</div>'
             + '<div class="spore-lb-rows"></div></div>'
         )
@@ -1682,7 +1829,8 @@ def _render_widget_element(
             + f'data-spore-credits-amounts="{_widget_jinja(eid, "show_amounts", _on_attr(props, "show_amounts", True))}" '
             + f'data-spore-credits-autostart="{_widget_jinja(eid, "auto_start", _on_attr(props, "auto_start", True))}" '
             + f'data-spore-credits-heading-color="{_widget_jinja(eid, "heading_color", str(props.get("heading_color") or "#c4b5fd"))}" '
-            + f'data-spore-credits-heading-size="{_widget_jinja(eid, "heading_size", _num_or(props.get("heading_size"), 30))}">'
+            + f'data-spore-credits-heading-size="{_widget_jinja(eid, "heading_size", _num_or(props.get("heading_size"), 30))}"'
+            + _widget_extra_attrs(element, eid, {"no_names_text": ("credits-empty", ""), **_SKIP_NAME_ATTRS})
             + '<div class="spore-credits-reel"></div></div>'
         )
 
@@ -1718,6 +1866,8 @@ def _render_widget_element(
             + f'data-spore-emote-duration="{_widget_jinja(eid, "emote_duration_s", _num_or(props.get("emote_duration_s"), 5))}" '
             + f'data-spore-emote-max="{_widget_jinja(eid, "max_on_screen", _num_or(props.get("max_on_screen"), 120))}" '
             + f'data-spore-emote-motion="{_widget_jinja(eid, "motion", str(props.get("motion") or "fall"))}" '
+            + "".join(f'data-spore-emote-{service}="{_widget_jinja(eid, f"rain_{service}", _on_attr(props, f"rain_{service}", False))}" '
+                      for service in ("kick", "7tv", "bttv", "ffz"))
             + f'data-spore-emote-list="{_widget_jinja(eid, "burst_emotes", str(props.get("burst_emotes") or "25"))}">'
             + "</div>"
         )
@@ -1729,12 +1879,14 @@ def _render_widget_element(
             for row in raw_segments:
                 if not isinstance(row, dict):
                     continue
-                segments.append(
-                    {
-                        "label": str(row.get("label") or ""),
-                        "color": str(row.get("color") or "#a855f7"),
-                    }
-                )
+                segment: Dict[str, Any] = {
+                    "label": str(row.get("label") or ""),
+                    "color": str(row.get("color") or "#a855f7"),
+                }
+                chance = _num_or(row.get("chance"), 1)
+                if chance != 1:
+                    segment["chance"] = min(1000, max(0.1, chance))
+                segments.append(segment)
         if not segments:
             segments = [
                 {"label": "One", "color": "#a855f7"},
@@ -1797,7 +1949,8 @@ def _render_widget_element(
             + f'data-spore-np-progress="{_widget_jinja(eid, "show_progress", _flag("show_progress"))}" '
             + f'data-spore-np-title-color="{_widget_jinja(eid, "title_color", str(props.get("title_color") or "#ffffff"))}" '
             + f'data-spore-np-artist-color="{_widget_jinja(eid, "artist_color", str(props.get("artist_color") or "#94a3b8"))}" '
-            + f'data-spore-np-bar="{_widget_jinja(eid, "bar_color", str(props.get("bar_color") or "#1db954"))}">'
+            + f'data-spore-np-bar="{_widget_jinja(eid, "bar_color", str(props.get("bar_color") or "#1db954"))}"'
+            + _widget_extra_attrs(element, eid, {"hide_idle": ("np-hide-idle", False)})
             + '<img class="spore-np-art" alt="">'
             + '<div class="spore-np-meta">'
             + '<div class="spore-np-title">Not playing</div>'
@@ -1921,7 +2074,7 @@ def _render_widget_element(
             + f'data-spore-poll-font="{_widget_jinja(eid, "font_family", str(props.get("font_family") or "Arial"))}" '
             + f'data-spore-poll-weight="{_widget_jinja(eid, "font_weight", str(props.get("font_weight") or "normal"))}" '
             + f'data-spore-poll-gap="{_widget_jinja(eid, "row_gap", _num_or(props.get("row_gap"), 8))}" '
-            + f'data-spore-poll-bg="{_widget_jinja(eid, "background_color", str(props.get("background_color") or "rgba(15,23,42,0.85)"))}" '
+            + f'data-spore-poll-bg="{_widget_jinja(eid, "background_color", str(props.get("background_color") if props.get("background_color") is not None else "rgba(15,23,42,0.85)"))}" '
             + f'data-spore-poll-bar="{_widget_jinja(eid, "bar_color", str(props.get("bar_color") or "#a855f7"))}" '
             + f'data-spore-poll-track="{_widget_jinja(eid, "track_color", str(props.get("track_color") or "rgba(255,255,255,0.15)"))}" '
             + f'data-spore-poll-winner="{_widget_jinja(eid, "winner_color", str(props.get("winner_color") or "#facc15"))}" '
@@ -2016,6 +2169,7 @@ def _render_element(
     children_inner_markup: str = "",
     parent: Optional[Dict[str, Any]] = None,
     font_map: Optional[Dict[str, str]] = None,
+    slot: Optional[Tuple[int, int]] = None,
 ) -> str:
     """
     Render one editor element as the HTML snippet inserted into the DOM block.
@@ -2032,10 +2186,13 @@ def _render_element(
     eid = _slugify_id(element.get("id"))
     etype = (element.get("type") or "container").lower()
     props = element.get("props") or {}
-    style = _element_style(element, parent=parent, font_map=font_map)
+    style = _element_style(element, parent=parent, font_map=font_map, slot=slot)
     classes = "spore-element"
     hidden_attr = ' data-spore-hidden="true"' if _element_start_hidden(element) else ""
-    anim_attrs = _fmt_anim_data_attrs(element)
+    hidden_attr += stack_attrs(element, parent)
+    anim_attrs = _fmt_anim_data_attrs(element) + block_style.block_attrs(
+        element, lambda key, value: _bound_value(element, key, value)
+    )
     text_mode = _effective_text_mode(element)
     mode_attr = f' data-spore-text-mode="{_attr_text(text_mode)}"'
     scrolling = _wants_scroll(element)
@@ -2090,6 +2247,9 @@ def _render_element(
         autoplay = _bound_attr_flag(element, "autoplay", bool(props.get("autoplay", True)), "autoplay")
         loop = _bound_attr_flag(element, "loop", bool(props.get("loop", False)), "loop")
         muted = _bound_attr_flag(element, "muted", bool(props.get("muted", True)), "muted")
+        own_sound = ""
+        if media_sound.has_video_sound(element):
+            own_sound = _bound_audio_data_attrs(element, *media_sound.VIDEO_KEYS) + " "
 
         audio_src_default = props.get("audio_src") or ""
         audio_src_var = _element_var(element, "audio_src_var", eid + "AudioSrc")
@@ -2104,7 +2264,7 @@ def _render_element(
         video_inner = (
             f'<video class="spore-video-visual" '
             f'data-spore-type="video" '
-            f"{autoplay}{loop}{muted}playsinline>"
+            f"{autoplay}{loop}{muted}{own_sound}playsinline>"
             f'<source src="{{{{ {src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}">'
             f"</video>"
         )
@@ -2138,10 +2298,16 @@ def _render_element(
         src_var = _element_var(element, "src_var", eid + "Src")
         src_default = props.get("src", "")
         audio_attrs = _bound_audio_data_attrs(element, "volume", "fade_in_ms", "fade_out_ms")
+        # The overlay starts it (the browser's own autoplay knows no volume, fade or hidden block).
+        by_itself = "".join(
+            _bound_attr_flag(element, key, bool(props[key]), attr)
+            for key, attr in (("autoplay", 'data-spore-audio-auto="true"'), ("loop", "loop"))
+            if props.get(key) is not None
+        )
         return (
             f'<audio id="{_attr_text(eid)}" class="{classes}"{hidden_attr} '
             f"{anim_attrs} "
-            f'data-spore-type="audio" preload="auto" {audio_attrs}>'
+            f'data-spore-type="audio" {by_itself}preload="auto" {audio_attrs}>'
             f'<source src="{{{{ {src_var}|default({json.dumps(src_default, ensure_ascii=False)}) }}}}">'
             f"</audio>"
         )
@@ -2215,6 +2381,10 @@ def _render_element(
         fill_bg = (
             "{{ " + eid + "_fill_color|default(" + json.dumps(fill_default, ensure_ascii=False) + ") }}"
         )
+        bar_text = bar_text_attr = ""
+        if props.get("bar_text"):
+            bar_text = '<div class="spore-progress-text"></div>'
+            bar_text_attr = f' data-spore-bar-text="{_bound_value(element, "bar_text", str(props["bar_text"]))}"'
         fill_dur = (
             "{{ " + eid + "_fill_animation_duration_ms|default(" + str(fad) + ") }}"
         )
@@ -2225,6 +2395,21 @@ def _render_element(
             + json.dumps(fe_default, ensure_ascii=False)
             + ") }}"
         )
+        shape = bar_shape(props)
+        if shape:
+            near_goal_attrs += f' data-spore-bar-shape="{shape}"'
+            # The ring draws its own border: an inline one would be a square around it.
+            thick = ring_thickness(props)
+            width_css = (
+                "{{ " + _style_jinja_value(f"{eid}_border_width", bw) + " }}"
+                if _field_bound(element, "border_width")
+                else str(bw)
+            )
+            track_border += (
+                f"--spore-bar-thickness:{_bound_value(element, 'thickness', thick)}px;"
+                f"--spore-bar-border:{width_css}px;--spore-bar-line:"
+                "{{ " + eid + "_border_color|default(" + json.dumps(bc_default, ensure_ascii=False) + ") }};"
+            )
         return (
             f'<div id="{_attr_text(eid)}" class="{classes} spore-progress-bar" '
             f'style="{_attr_text(style)}"{hidden_attr} '
@@ -2232,12 +2417,12 @@ def _render_element(
             f'data-spore-type="progress_bar" '
             f'data-spore-counter-id="{_attr_text(cid)}" '
             f'data-spore-max-kind="{max_kind_attr}"'
-            f"{max_counter_attr}{near_goal_attrs}>"
+            f"{max_counter_attr}{near_goal_attrs}{bar_text_attr}>"
             f'<div class="spore-progress-track" style="background:{track_bg};'
             f'border-radius:{radius_css}px;overflow:hidden;{track_border}">'
             f'<div class="spore-progress-fill" style="width:0%;background:{fill_bg};'
             f'border-radius:{radius_css}px;transition:width {fill_dur}ms {fill_ease};">'
-            f"</div></div>"
+            f"</div></div>{bar_text}"
             f"</div>"
         )
 
@@ -2414,9 +2599,7 @@ def _render_element(
 
     if etype == "clock":
         fmt_default = str(props.get("format") or "HH:mm:ss")
-        tz = str(props.get("timezone") or "local").strip().lower()
-        if tz not in ("local", "utc", "offset"):
-            tz = "local"
+        tz = clock_timezone(props)
         try:
             off = int(float(props.get("timezone_offset_minutes", 0)))
         except (TypeError, ValueError, OverflowError):
@@ -2533,6 +2716,7 @@ def _emit_dom_recursive(
     *,
     parent: Optional[Dict[str, Any]] = None,
     font_map: Optional[Dict[str, str]] = None,
+    slot: Optional[Tuple[int, int]] = None,
 ) -> str:
     """Return fully-indented subtree markup beginning with ``_DOM_ROW_INDENT_BASE``."""
     etype = str(el.get("type") or "container").lower()
@@ -2543,7 +2727,7 @@ def _emit_dom_recursive(
         return (
             _DOM_ROW_INDENT_BASE
             + rel_indent
-            + _render_element(el, parent=parent, font_map=font_map)
+            + _render_element(el, parent=parent, font_map=font_map, slot=slot)
         )
 
     nested = children_map.get(cid_key, [])
@@ -2552,23 +2736,23 @@ def _emit_dom_recursive(
             _DOM_ROW_INDENT_BASE
             + rel_indent
             + _render_element(
-                el, children_inner_markup="", parent=parent, font_map=font_map
+                el, children_inner_markup="", parent=parent, font_map=font_map, slot=slot
             )
         )
 
     child_indent = rel_indent + "    "
     child_chunks = [
         _emit_dom_recursive(
-            ch, children_map, child_indent, parent=el, font_map=font_map
+            ch, children_map, child_indent, parent=el, font_map=font_map, slot=child_slot
         )
-        for ch in nested
+        for ch, child_slot in zip(nested, child_slots(el, nested))
     ]
     inner_markup = "\n" + "\n".join(child_chunks)
     return (
         _DOM_ROW_INDENT_BASE
         + rel_indent
         + _render_element(
-            el, children_inner_markup=inner_markup, parent=parent, font_map=font_map
+            el, children_inner_markup=inner_markup, parent=parent, font_map=font_map, slot=slot
         )
     )
 
@@ -2627,6 +2811,8 @@ def html_alert_system(html: Optional[str]) -> Optional[str]:
 
 def _expose_field(element: Dict[str, Any], field_key: str) -> bool:
     """When False, the field is inlined in HTML only (omitted from template JSON)."""
+    if field_key in _INERT_STYLE_KEYS.get(str(element.get("type") or "").lower(), ()):
+        return False
     mm = element.get("source_settings_expose")
     if not isinstance(mm, dict):
         return True
@@ -2635,12 +2821,13 @@ def _expose_field(element: Dict[str, Any], field_key: str) -> bool:
     return bool(mm[field_key])
 
 
-def _sanitize_streamdeck_options(raw: Any) -> Dict[str, Any]:
+def _sanitize_streamdeck_options(raw: Any, template_name: str = "") -> Dict[str, Any]:
     """
     Normalize editor ``streamdeck_options`` for ``template_configs/*.json``.
 
     Matches the shape used by templates like ``counter.json``: ``description``
     plus ``actions`` (mapping of action id to name/description/event/default_data).
+    A key without an event name sends ``<template>_<action id>``.
     """
     out: Dict[str, Any] = {"description": "", "actions": {}}
     if not isinstance(raw, dict):
@@ -2658,9 +2845,7 @@ def _sanitize_streamdeck_options(raw: Any) -> Dict[str, Any]:
             continue
         if not isinstance(spec, dict):
             continue
-        event_name = str(spec.get("event") or "").strip()
-        if not event_name:
-            continue
+        event_name = str(spec.get("event") or "").strip() or (f"{template_name}_{aid}" if template_name else aid)
         default_data = spec.get("default_data")
         if default_data is None:
             dd: Dict[str, Any] = {}
@@ -2770,16 +2955,10 @@ def _merge_streamdeck_feed_checks_into_actions(
 
 
 _CSS_EASINGS = ("ease", "ease-in", "ease-out", "ease-in-out", "linear")
-# Source Settings selects can only list raw values, so the field's description says what each
-# one means, in the editor's words (editor.js EASING_OPTIONS).
-_EASING_WORDS = (
-    "ease = Smooth, ease-in = Slow start, ease-out = Slow finish, "
-    "ease-in-out = Slow start and finish, linear = Steady"
-)
 
 
 def _easing_description(what: str) -> str:
-    return f"How {what} speeds up and slows down. {_EASING_WORDS}."
+    return f"How {what} speeds up and slows down."
 # Source Settings dropdowns for shared style props (a value outside the list stays selectable).
 _STYLE_SELECT_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "font_weight": ("normal", "bold"),
@@ -2787,6 +2966,34 @@ _STYLE_SELECT_OPTIONS: Dict[str, Tuple[str, ...]] = {
     "text_align": ("left", "center", "right"),
 }
 _VAR_PROP_LABELS = {"accent_color": "accent color", "accent_background": "highlight background"}
+
+
+_TIMER_EXTRA_FIELDS: Dict[str, Tuple[str, Dict[str, Any], str]] = {
+    "until_time": ("text", {}, "Clock time the countdown '{0}' ends at on this computer, such as 19:00 or 7:30 pm."),
+    "until_date": ("text", {}, "Day the countdown '{0}' ends, as year-month-day: 2027-03-01."),
+    "stay_hours": ("number", {"min": 0, "max": 23}, "Hours '{0}' stays at zero before it counts to the next day's time."),
+    "at_zero": ("select", {"options": ["stay", "text", "hide"]}, "What '{0}' does when its time is up."),
+    "zero_text": ("text", {}, "Text '{0}' shows when its time is up."),
+    "remember": ("checkbox", {}, "'{0}' goes on where it was when the overlay loads again."),
+}
+
+
+def _timer_extra_fields(
+    element: Dict[str, Any], props: Dict[str, Any], ids: Dict[str, str], label: Any
+) -> List[Dict[str, Any]]:
+    """Source Settings fields of the later Timer settings, for a timer that has them."""
+    return [
+        {
+            "type": kind,
+            **extra,
+            "id": ids[key],
+            "label": f"{label}: {setting_name('timer', key)}",
+            "value": timer_extra_default(props, key),
+            "description": words.format(label),
+        }
+        for key, (kind, extra, words) in _TIMER_EXTRA_FIELDS.items()
+        if key in props and _expose_field(element, key)
+    ]
 
 
 def _append_layout_config_fields(
@@ -2817,7 +3024,10 @@ def _append_layout_config_fields(
 
     if etype == "clock":
         add("format", "text", str(props.get("format") or "HH:mm:ss"),
-            f"Time format for '{label}'. HH, mm and ss are replaced.")
+            f"Time format for '{label}'. HH, mm and ss are replaced, and {{h}}, {{ampm}}, {{weekday}}, {{date}} and more.")
+        if clock_timezone(props) == "named":
+            add("timezone_name", "text", str(props.get("timezone_name") or ""),
+                f"Time zone of '{label}', such as Europe/London or America/New_York.", label=f"{label}: Time zone")
     elif etype == "shape":
         kind = str(props.get("shape_kind") or "rectangle").strip().lower()
         add("shape_kind", "select", kind if kind == "ellipse" else "rectangle",
@@ -2834,6 +3044,11 @@ def _append_layout_config_fields(
             f"Gradient kind of '{label}'.", options=["linear", "radial"])
         add("angle", "number", int(_num_or(props.get("angle"), 90)),
             f"Angle of the linear gradient '{label}' (degrees).", min=0, max=360)
+    elif etype == "container" and stack_direction(element):
+        add("stack_gap", "number", stack_space(element, "stack_gap"),
+            f"Space between the blocks in '{label}' (pixels).", label=f"{label}: gap", min=0, max=1000)
+        add("stack_padding", "number", stack_space(element, "stack_padding"),
+            f"Space between the edge of '{label}' and its blocks (pixels).", label=f"{label}: padding", min=0, max=1000)
     if _wants_scroll(element):
         direction = str(props.get("direction") or "left").strip().lower()
         add("speed", "number", max(1, int(_num_or(props.get("speed"), 8))),
@@ -2970,7 +3185,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             "value": str(cfg.get("format") or "{value}"),
                             "description": (
                                 f"Display format for '{element.get('id', eid)}'. "
-                                "Use {{value}} for the resolved data value."
+                                "Use {value} for the resolved data value."
                             ),
                         }
                     )
@@ -2978,7 +3193,8 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                     text_var = _element_var(element, "text_var", eid + "Text")
                     elements_out.append(
                         {
-                            "type": "text",
+                            # Line breaks need a field that can hold them.
+                            "type": "textarea" if props.get("line_breaks") is True and "\n" in str(props.get("text", "")) else "text",
                             "id": text_var,
                             "label": f"{element.get('id', eid)} text",
                             "value": str(props.get("text", "")),
@@ -3155,8 +3371,8 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             "value": vk,
                             "options": ["video", "image"],
                             "description": (
-                                f"visual_kind for '{element.get('id', eid)}': "
-                                f"'video' or 'image' (GIF/still)."
+                                f"Whether '{element.get('id', eid)}' plays a video or shows a picture "
+                                f"(GIF or still)."
                             ),
                         }
                     )
@@ -3260,8 +3476,8 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             "options": ["fixed", "counter"],
                             "description": (
                                 f"Where 100% of '{element.get('id', eid)}' comes from: "
-                                f"'fixed' = A number I set ('{element.get('id', eid)} max'), "
-                                f"'counter' = Another counter (full at that counter's value)."
+                                f"A number I set ('{element.get('id', eid)} max'), or "
+                                f"Another counter (full at that counter's value)."
                             ),
                         }
                     )
@@ -3280,6 +3496,19 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             ),
                         }
                     )
+                # The shape itself is not offered: another one needs a box of another form.
+                if bar_shape(props) == "ring" and _expose_field(element, "thickness"):
+                    elements_out.append(
+                        {
+                            "type": "number",
+                            "id": f"{eid}_thickness",
+                            "label": f"{element.get('id', eid)}: ring thickness",
+                            "value": ring_thickness(props),
+                            "min": 1,
+                            "max": 4096,
+                            "description": f"How thick the ring of '{element.get('id', eid)}' is, in pixels.",
+                        }
+                    )
                 if _expose_field(element, "near_goal_effect"):
                     effect = str(props.get("near_goal_effect") or "none").strip().lower()
                     if effect not in ("none", "pulse", "shimmer", "scroll"):
@@ -3295,8 +3524,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             "label": f"{element.get('id', eid)} near-goal effect",
                             "value": effect,
                             "description": (
-                                f"Animation when near goal for '{element.get('id', eid)}': "
-                                "none, pulse, shimmer, or scroll."
+                                f"How '{element.get('id', eid)}' moves when it is almost full."
                             ),
                         }
                     )
@@ -3309,13 +3537,12 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                 if _expose_field(element, "mode"):
                     elements_out.append(
                         {
-                            "type": "text",
+                            "type": "select",
+                            "options": list(TIMER_MODES),
                             "id": t_ids["mode"],
                             "label": f"{t_label} mode",
                             "value": timer_mode(props),
-                            "description": (
-                                f"Timer mode for '{t_label}': count_down or count_up."
-                            ),
+                            "description": f"What '{t_label}' counts.",
                         }
                     )
                 if _expose_field(element, "start_seconds"):
@@ -3356,7 +3583,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             "value": timer_format(props),
                             "description": (
                                 f"Display format for '{t_label}'. "
-                                "Tokens: {hh}, {h}, {mm}, {m}, {ss}, {s}, {time}, {total}."
+                                "Tokens: {d}, {hours_in_day}, {hh}, {h}, {mm}, {m}, {ss}, {s}, {time}, {total}."
                             ),
                         }
                     )
@@ -3385,6 +3612,7 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                             ),
                         }
                     )
+                elements_out.extend(_timer_extra_fields(element, props, t_ids, t_label))
 
             for key in (
                 "color",
@@ -3408,9 +3636,10 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                 }
                 if key == "font_family":
                     field["value"] = resolve_font_filename(export_val) or export_val
-                    # Source Settings lists the bundled fonts (and keeps a system font name).
+                    # Source Settings lists the overlay's own and the bundled fonts (and keeps a system font name).
                     field["type"] = "select"
                     field["options_from"] = "fonts"
+                    field["own_fonts"] = True
                     field["options"] = []
                 elements_out.append(field)
 
@@ -3539,9 +3768,16 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
                     }
                 )
 
+            elements_out.extend(
+                block_style.config_fields(element, eid, lambda key, el=element: _expose_field(el, key))
+            )
+            elements_out.extend(
+                media_sound.config_fields(element, eid, lambda key, el=element: _expose_field(el, key))
+            )
             _append_widget_config_fields(elements_out, element, eid)
 
-    sdo = _sanitize_streamdeck_options(model.get("streamdeck_options"))
+    name_choices(elements_out)
+    sdo = _sanitize_streamdeck_options(model.get("streamdeck_options"), str(model.get("template_name") or ""))
     _merge_streamdeck_feed_checks_into_actions(model.get("elements") or [], sdo)
     from .preview_mocks import derive_preview_mocks
 
@@ -3568,6 +3804,15 @@ def _derived_json_config(model: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # (key, kind) or (key, "select", options)
+# Settings a widget got later. A block that doesn't have one yet gets no Source Settings field
+# for it either, so its page and its settings stay the same until it is saved in the editor.
+_LATER_WIDGET_KEYS: Dict[str, frozenset] = {
+    "list": frozenset({"fill_last"}),
+    "now_playing": frozenset({"hide_idle"}),
+    "leaderboard": frozenset({"skip_names", "skip_hidden"}),
+    "credits": frozenset({"no_names_text", "skip_names", "skip_hidden"}),
+}
+
 _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
     "archipelago_feed": [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in _AP_FIELDS],
     "hype_cup": [(f[0], f[1], f[3]) if len(f) > 3 else (f[0], f[1]) for f in HYPE_CUP_FIELDS],
@@ -3575,6 +3820,7 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
     "list": [
         ("max_items", "number"),
         ("newest", "select", ["top", "bottom"]),
+        ("fill_last", "number"),
         ("row_template", "text"),
         ("row_gap", "number"),
         ("add_animation", "select", ["none", "fade", "slide", "slide side", "bounce"]),
@@ -3607,6 +3853,7 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("show_title", "checkbox"),
         ("show_artist", "checkbox"),
         ("show_progress", "checkbox"),
+        ("hide_idle", "checkbox"),
         ("title_color", "color"),
         ("artist_color", "color"),
         ("bar_color", "color"),
@@ -3745,6 +3992,8 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("row_format", "text"),
         ("value_format", "text"),
         ("empty_text", "text"),
+        ("skip_names", "text"),
+        ("skip_hidden", "checkbox"),
         ("refresh_s", "number"),
         ("first_color", "color"),
     ],
@@ -3752,6 +4001,9 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("period", "select", ["session", "today", "week", "month", "all"]),
         ("credits_title", "text"),
         ("end_text", "text"),
+        ("no_names_text", "text"),
+        ("skip_names", "text"),
+        ("skip_hidden", "checkbox"),
         ("scroll_speed", "number"),
         ("loop", "checkbox"),
         ("show_amounts", "checkbox"),
@@ -3778,6 +4030,10 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
         ("burst_count", "number"),
         ("emote_duration_s", "number"),
         ("max_on_screen", "number"),
+        ("rain_kick", "checkbox"),
+        ("rain_7tv", "checkbox"),
+        ("rain_bttv", "checkbox"),
+        ("rain_ffz", "checkbox"),
         ("burst_emotes", "text"),
     ],
     "confetti": [
@@ -3863,6 +4119,30 @@ _WIDGET_CONFIG_FIELDS: Dict[str, List[Tuple[Any, ...]]] = {
 }
 
 
+def _blank_field_defaults(element: Dict[str, Any], eid: str) -> Callable[[str], Any]:
+    """Look up what the block's markup uses for a setting that was left empty.
+
+    Source Settings wins over the markup's own default, so an empty setting has to be
+    stored as that same default: a 0 would hide the text or the rows. The markup is made
+    only when a setting is empty. ``None`` when the markup doesn't read the setting.
+    """
+    markup: List[str] = []
+
+    def find(key: str) -> Any:
+        if not markup:
+            props = element.get("props")
+            markup.append(_render_element({**element, "props": props if isinstance(props, dict) else {}}))
+        found = re.search(r"(?<!\w)" + re.escape(f"{eid}_{key}|default("), markup[0])
+        if not found:
+            return None
+        try:
+            return json.JSONDecoder().raw_decode(markup[0], found.end())[0]
+        except ValueError:
+            return None
+
+    return find
+
+
 def _append_widget_config_fields(
     elements_out: List[Dict[str, Any]],
     element: Dict[str, Any],
@@ -3878,31 +4158,41 @@ def _append_widget_config_fields(
     # Shared style props (color, font size, ...) may already be exported above.
     taken = {row.get("id") for row in elements_out}
     section = ""
+    blank_default = _blank_field_defaults(element, eid)
     for key, kind, *extra in fields:
         if etype == "hype_cup":
             section = group_start(key) or section
         if not _expose_field(element, key):
             continue
+        if key not in props and key in _LATER_WIDGET_KEYS.get(etype, ()):
+            continue
         if f"{eid}_{key}" in taken:
             continue
         value = props.get(key)
-        if kind == "checkbox":
-            stored: Any = bool(value)
-        elif kind == "number":
+        if value is None and kind != "number":
+            # Never set (the setting is newer than the block), which isn't the same as off.
+            value = blank_default(key)
+            if kind == "checkbox" and isinstance(value, str):
+                value = value == "true"
+        if kind == "number":
             try:
-                stored = float(value) if value not in (None, "") else 0
+                stored: Any = float(value)
             except (TypeError, ValueError):
-                stored = 0
+                fallback = blank_default(key)
+                stored = fallback if type(fallback) in (int, float) else 0
+        elif kind == "checkbox":
+            stored = bool(value)
         else:
             stored = "" if value is None else str(value)
         # The Archipelago console's props carry an internal "ap_" prefix; labels leave it out.
         words = (key[len("ap_"):] if etype == "archipelago_feed" and key.startswith("ap_") else key).replace("_", " ")
+        words = _EMOTE_SERVICE_WORDS.get(key, words)
         field = {
             "type": kind,
             "id": f"{eid}_{key}",
             "label": f"{label_base} {words}",
             "value": stored,
-            "description": f"{words.title()} for '{label_base}'.",
+            "description": f"{words if key in _EMOTE_SERVICE_WORDS else words.title()} for '{label_base}'.",
         }
         if etype == "hype_cup":
             # Too many settings for one list: a section per event and topic, with plain labels.
@@ -3914,19 +4204,26 @@ def _append_widget_config_fields(
         elif etype in KIT_FIELDS and key in KIT_LABELS:
             field["label"] = f"{label_base}: {KIT_LABELS[key]}"
             field["description"] = f"{KIT_LABELS[key]} ({label_base})."
+        elif setting_name(etype, key):
+            field["label"] = f"{label_base}: {setting_name(etype, key)}"
+            field["description"] = f"{setting_name(etype, key)} ({label_base})."
         if kind == "select" and extra and list(extra[0]) == list(_CSS_EASINGS):
             field["label"] = f"{label_base}: how the spin slows down" if etype == "wheel" else f"{label_base}: how it moves"
             field["description"] = _easing_description(f"'{label_base}'" + (" spins" if etype == "wheel" else ""))
         if kind == "select" and extra:
             if extra[0] == "fonts":
-                # Source Settings fills the list with the bundled fonts.
+                # Source Settings fills the list with the overlay's own and the bundled fonts.
                 field["options_from"] = "fonts"
+                field["own_fonts"] = True  # this overlay can load fonts from its own media folder
                 field["options"] = []
                 if key.endswith("font_family"):
                     field["value"] = resolve_font_filename(str(stored)) or stored
             else:
                 field["options"] = list(extra[0])
         elements_out.append(field)
+
+
+_EMOTE_SERVICE_WORDS = {"rain_kick": "Kick emotes", "rain_7tv": "7TV emotes", "rain_bttv": "BetterTTV emotes", "rain_ffz": "FrankerFaceZ emotes"}
 
 
 def _clone_dynamic_controls(dc: Dict[str, Any]) -> Dict[str, Any]:
@@ -3961,19 +4258,24 @@ def _clone_dynamic_controls(dc: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _normalize_model_font_families(model: Dict[str, Any]) -> None:
-    """Resolve font labels (e.g. Renogare) to filenames in element props."""
+    """Resolve font labels (e.g. Renogare) to filenames in element props.
+
+    The file name of a font in the overlay's own media folder becomes that file's address.
+    """
+    template = str(model.get("template_name") or "")
     for el in model.get("elements") or []:
         if not isinstance(el, dict):
             continue
         props = el.get("props")
         if not isinstance(props, dict):
             continue
-        raw = str(props.get("font_family") or "").strip()
-        if not raw:
-            continue
-        resolved = resolve_font_filename(raw)
-        if resolved:
-            props["font_family"] = resolved
+        for key in ("font_family", "result_font_family"):
+            raw = str(props.get(key) or "").strip()
+            if not raw:
+                continue
+            resolved = resolve_font_filename(raw) or template_font_url(template, raw)
+            if resolved:
+                props[key] = resolved
 
 
 def ensure_spore_template_logger(html: str, template_name: str) -> str:
@@ -4108,6 +4410,17 @@ def compile_model(
         for el in elements
     ):
         style_parts.append(EMPTY_IMAGE_CSS)
+    block_css = block_style.style_rules(elements, _slugify_id, _bound_css_value, element_scale)
+    if block_css:
+        style_parts.append(block_css)
+    if uses_stacks(elements):
+        style_parts.append(STACK_CSS)
+        for el in elements:
+            rule = isinstance(el, dict) and bound_rule(
+                el, _slugify_id(el.get("id")), lambda key, el=el: _field_bound(el, key), _style_jinja_value
+            )
+            if rule:
+                style_parts.append(rule)
     json_config = _derived_json_config(model)
     head_parts: List[str] = []
     if style_parts:
@@ -4128,6 +4441,8 @@ def compile_model(
         qr_tag = '<script src="/assets/default_assets/spore_studio/qrcode.js"></script>'
         if qr_tag not in out_html:
             out_html = out_html.replace("</head>", qr_tag + "\n</head>", 1)
+    if uses_shrinking(elements) and STACK_SCRIPT not in out_html:
+        out_html = out_html.replace("</head>", STACK_SCRIPT + "\n</head>", 1)
 
     out_html = inject_overlay_recovery(out_html)
     out_html = ensure_spore_template_logger(out_html, str(template_name))

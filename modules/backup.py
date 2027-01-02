@@ -7,13 +7,14 @@ Layout::
     manifest.json     {"format": "mycelian-backup", "format_version": 1, "app_version": ...}
     db/main.db        the main database. Firebase and MongoDB data is exported to the same format
     db/<name>.db      statistics, games tracker, subscriber registry
-    files/...         themes and small settings files, relative to the data folder
+    files/...         themes, small settings files and earlier versions of templates, relative to the data folder
     templates/...     overlays, Spore Studio models and scenes, Source Settings
     assets/...        the user's pictures, sounds and videos (optional)
     sign-ins.enc      only with a password: the encryption key and app credentials
 
 Saved sign-ins are encrypted in the database, and the key is left out unless a password is
-given. A backup without one still restores them on the computer it was made on, because the
+given. Spore Studio's unsaved work and its bin stay out: both are for this computer and for a
+short while, and the bin can hold large videos. A backup without one still restores them on the computer it was made on, because the
 key is still there. The database connection (``config.json``) is never included.
 
 Restoring happens in two steps. :func:`stage_restore` checks the zip, makes a safety backup
@@ -67,7 +68,11 @@ DATA_DBS = ("statistics.db", "game_tracker.db", "twitch_subscriber_registry.db")
 DATA_FILES = (
     "notification_center_history.json", "template_preview_settings.json",
     "data/greeting_flags.json", "data/twitch_avatars.json", "data/spore_studio_ui_prefs.json",
+    "data/spore_studio/renames.json",
 )
+# Earlier versions of templates: <folder>/<template>/<time>.json
+VERSIONS = "data/spore_studio/versions"
+_VERSION_RE = re.compile(re.escape(f"files/{VERSIONS}/") + r"[^/]+/\d{13}\.json")
 MEDIA = frozenset({
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".apng", ".avif", ".bmp", ".ico", ".svg",
     ".mp3", ".wav", ".ogg", ".oga", ".m4a", ".aac", ".flac", ".opus", ".weba",
@@ -161,7 +166,7 @@ def allowed(name: str) -> bool:
     if group == "db":
         return rest == "main.db" or rest in DATA_DBS
     if group == "files":
-        return rest in DATA_FILES or (len(parts) == 3 and parts[1] == "themes" and suffix == ".json")
+        return rest in DATA_FILES or bool(_VERSION_RE.fullmatch(name)) or (len(parts) == 3 and parts[1] == "themes" and suffix == ".json")
     if group == "templates":
         return (rest == ".forced_settings_applied.json" or (len(parts) == 2 and suffix == ".html")
                 or (parts[1] in ("_spore", "_containers", "template_configs") and suffix in (".json", ".html")))
@@ -186,7 +191,7 @@ def _collect(include_media: bool) -> Iterator[Tuple[str, Path]]:
     for relative in DATA_FILES:
         if (roots["files"] / relative).is_file():
             yield f"files/{relative}", roots["files"] / relative
-    places = [("files", roots["files"] / "themes"), ("templates", roots["templates"])]
+    places = [("files", roots["files"] / "themes"), ("files", roots["files"] / VERSIONS), ("templates", roots["templates"])]
     if include_media:
         places.append(("assets", roots["assets"]))
     for group, start in places:

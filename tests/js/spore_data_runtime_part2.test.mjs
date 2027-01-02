@@ -52,20 +52,6 @@ test("sporeAccentStaticText highlights server-rendered text once; sporePatchSetT
     assert.ok(b.querySelector(".spore-accent"));
 });
 
-test("clock dates: local, utc and fixed offsets; formatting tokens", () => {
-    const { I, win } = setup();
-    const local = I.sporeClockDate(null);
-    assert.equal(local.getTime(), win.Date.now());
-    assert.equal(I.sporeClockDate({ timezone: "local" }).getTime(), win.Date.now());
-    const off = local.getTimezoneOffset() * 60000;
-    assert.equal(I.sporeClockDate({ timezone: "utc" }).getTime(), win.Date.now() + off);
-    assert.equal(I.sporeClockDate({ timezone: "offset", timezone_offset_minutes: "90" }).getTime(), win.Date.now() + off + 90 * 60000);
-    assert.equal(I.sporeClockDate({ timezone: "offset" }).getTime(), win.Date.now() + off);
-    const d = new win.Date(2024, 0, 1, 7, 5, 9);
-    assert.equal(I.sporeFormatClockDate(d), "07:05:09");
-    assert.equal(I.sporeFormatClockDate(d, "HH:mm"), "07:05");
-});
-
 test("sporeInitClocks renders each clock every second and resets old intervals", () => {
     const s = setup({ html: '<span id="c"></span>' });
     s.win.__sporeClocks.push({ elementId: "c", format: "ss" }, { elementId: "missing" });
@@ -304,6 +290,7 @@ test("sporeBorderHits finds every segment border crossed", () => {
     assert.deepEqual(plain(I.sporeBorderHits(10, 10, 4)), []);
     assert.deepEqual(plain(I.sporeBorderHits(80, 280, 4)).map((h) => h.r), [90, 180, 270]);
     assert.deepEqual(plain(I.sporeBorderHits(350, 370, 4)).map((h) => h.key), ["1:0"]);
+    assert.deepEqual(plain(I.sporeBorderHits(1, 360, 3, [0, 36, 324, 360])).map((h) => h.r), [36, 324, 360], "slices of different widths");
 });
 
 test("pointer placement and result label styles", () => {
@@ -1543,6 +1530,31 @@ test("emote rain reads the IRC emote string and bursts from its list with a cap"
     assert.equal(s.doc.querySelectorAll(".spore-emote").length, 5);
 });
 
+test("emote rain takes the other services' emotes only when they are switched on, from their own addresses", () => {
+    const payload = {
+        fragments: [{ type: "emote", emote_id: "25", text: "Kappa" }],
+        emote_parts: [
+            { text: "Kappa", url: "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/2.0", service: "twitch" }, { text: " " },
+            { text: "KEKW", url: "https://files.kick.com/emotes/1/fullsize", service: "kick" },
+            { text: "a", url: "https://cdn.7tv.app/emote/x/2x.webp", service: "7tv" },
+            { text: "b", url: "https://cdn.betterttv.net/emote/x/2x", service: "bttv" },
+            { text: "c", url: "https://cdn.frankerfacez.com/emote/1/2", service: "ffz" },
+            { text: "d", url: "https://evil.test/x.png", service: "7tv" },
+            { text: "e", url: "https://cdn.7tv.app.evil.test/x.png", service: "7tv" }, null
+        ]
+    };
+    const srcs = (attrs) => {
+        const s = feedSetup(emoteHtml(attrs), { target: { id: "emote_rain_chat" } });
+        s.fire(payload);
+        return s.doc.querySelectorAll(".spore-emote").map((i) => i.getAttribute("src") || i.src);
+    };
+    const kappa = "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0";
+    assert.deepEqual(srcs(""), [kappa], "a saved block rains what it always did");
+    assert.deepEqual(srcs('data-spore-emote-7tv="true"'), [kappa, "https://cdn.7tv.app/emote/x/2x.webp"]);
+    assert.deepEqual(srcs('data-spore-emote-kick="true" data-spore-emote-7tv="true" data-spore-emote-bttv="true" data-spore-emote-ffz="true"'),
+        [kappa, ...payload.emote_parts.slice(2, 6).map((p) => p.url)]);
+});
+
 /* ------------------------------------------------------------------ train meter */
 
 function trainHtml(attrs = "") {
@@ -1623,6 +1635,24 @@ test("credits build sections and roll until finished", () => {
     s.fire({});
     answerGetData(s, { sections: [] });
     assert.ok(s.doc.querySelectorAll(".spore-credits-reel > div").map((d) => d.textContent).includes("Thanks to everyone who watched!"));
+});
+
+test("leaderboard and credits leave out names; the credits line without names can be changed or cleared", () => {
+    const skip = 'data-spore-skip-names="My Bot, @Ann&amp;Bo" data-spore-skip-hidden="true"';
+    const lb = feedSetup('<div id="e" data-spore-type="leaderboard" ' + skip + '><div class="spore-lb-rows"></div></div>', { target: { id: "leaderboard_refresh" } });
+    lb.fire({});
+    assert.equal(answerGetData(lb, []), "statistics/leaderboard/bits/session/5?without=My%20Bot%2C%20%40Ann%26Bo&hidden=1");
+    const credits = (attrs) => {
+        const s = feedSetup('<div id="e" data-spore-type="credits" data-spore-credits-title="T" ' + attrs + '><div class="spore-credits-reel"></div></div>', { target: { id: "credits_roll" } });
+        s.fire({});
+        s.path = answerGetData(s, { sections: [] });
+        s.lines = s.doc.querySelectorAll(".spore-credits-reel > div").map((d) => d.textContent);
+        return s;
+    };
+    const own = credits('data-spore-credits-empty="Danke!" data-spore-skip-hidden="true"');
+    assert.equal(own.path, "statistics/credits/session?hidden=1");
+    assert.deepEqual(own.lines, ["T", "Danke!"]);
+    assert.deepEqual(credits('data-spore-credits-empty="" data-spore-skip-names="" data-spore-skip-hidden="false"').lines, ["T"]);
 });
 
 /* ------------------------------------------------------------------ subathon timer */
@@ -2407,4 +2437,25 @@ test("hype cup: preview Durability buttons and the damage / repair rule targets"
     assert.equal(sim().damage, 0.25);
     s.socket._recv("hype_cup_preview", { action: "repair", percent: 100 });
     assert.equal(sim().damage, 0);
+});
+
+test("join hints fill in {command} for Q&A, song requests and the marble race; older texts stay (LIVEW-GAP-3)", () => {
+    const hint = (type, attr, inner, target, sel, data) => {
+        const s = feedSetup(`<div id="e" data-spore-type="${type}" ${attr}>${inner}</div>`,
+            { source: { kind: "event", events: ["x"] }, target: { id: target } });
+        s.win.sporeInitWidgets();
+        s.fire(data);
+        return s.doc.getElementById("e").querySelector(sel).textContent;
+    };
+    const qa = '<div class="spore-qa-name"></div><div class="spore-qa-text"></div><div class="spore-qa-count"></div>';
+    const sq = '<div class="spore-sq-title"></div><div class="spore-sq-now"></div><div class="spore-sq-by"></div><div class="spore-sq-list"></div>';
+    const ask = (text, data) => hint("qa_card", `data-spore-qa-empty="${text}"`, qa, "qa_show", ".spore-qa-text", data);
+    assert.equal(ask("Ask with {command}", { showing: false, command: "!vraag" }), "Ask with !vraag");
+    assert.equal(ask("Ask with {command}", { showing: false }), "Ask with !ask");
+    assert.equal(ask("Ask with !ask", { showing: false, command: "!vraag" }), "Ask with !ask");
+    assert.equal(hint("song_queue", 'data-spore-sq-empty="Use {command}"', sq, "song_queue_show", ".spore-sq-now", { playing: false, upcoming: [], command: "liedje" }), "Use !liedje");
+    const s = mgSetup("marble_race", '<canvas class="spore-marble-canvas"></canvas>', "marble_show");
+    s.el.setAttribute("data-spore-marble-join", "Type {command}");
+    s.fire({ kind: "marble_race", phase: "joining", server_now: s.now(), ends_at: s.now() + 30, marble: { track_seed: 42, players: [], race: [], command: "!in" } });
+    assert.equal(s.txt(".spore-mg-foot"), "Type !in");
 });

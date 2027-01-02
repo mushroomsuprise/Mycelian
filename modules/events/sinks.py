@@ -37,7 +37,8 @@ Payload key (= sink name) and what the producer puts there:
 
 Two more sinks take no payload of their own and read the ``connector`` one: ``chat_pulse``
 (``modules/chat_pulse.py``) counts chat messages, ``stream_sessions``
-(``modules/stream_sessions.py``) follows live, offline and title events.
+(``modules/stream_sessions.py``) follows live, offline and title events. ``overlay_numbers``
+(``modules/overlay_numbers.py``) only looks at the kind of event.
 
 ``event_id`` is added to every payload that reaches an overlay, the alert store, the feed
 or a connector, without overwriting a key the producer already set.
@@ -141,6 +142,7 @@ class AlertSink(Sink):
         if obj is not None:
             try:
                 obj.event_id = ev.event_id
+                obj.platform = getattr(obj, "platform", "") or ev.platform
             except Exception:
                 logger.debug("Could not tag alert %s with its event id", alert_id, exc_info=True)
             try:
@@ -396,8 +398,9 @@ async def _twitch_chatbot_lane() -> None:
 def install_default_sinks(bus: EventBus) -> None:
     from ..bingo import BingoSink
     from ..chat_pulse import ChatPulseSink
+    from ..overlay_numbers import OverlayNumbersSink
     from ..stream_sessions import StreamSessionSink
 
-    for sink_cls in (*DEFAULT_SINKS, ChatPulseSink, StreamSessionSink, BingoSink):
+    for sink_cls in (*DEFAULT_SINKS, ChatPulseSink, StreamSessionSink, BingoSink, OverlayNumbersSink):
         bus.register(sink_cls())
     bus.register_order_hook("twitch", _twitch_chatbot_lane)

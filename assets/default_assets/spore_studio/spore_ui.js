@@ -16,6 +16,7 @@
         refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>',
         external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
         play: '<path d="M7 4v16l13-8L7 4Z"/>',
+        stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
         pin: '<path d="M12 16v5"/><path d="M9 3h6l-1 6 3 3v4H7v-4l3-3-1-6Z"/>',
         fit_content: '<path d="M12 3v5M9 5.5 12 8l3-2.5"/><path d="M12 21v-5M9 18.5l3-2.5 3 2.5"/><rect x="5" y="10" width="14" height="4" rx="1"/>',
         fill_space: '<path d="M12 8V3M9 5.5 12 3l3 2.5"/><path d="M12 16v5M9 18.5l3 2.5 3-2.5"/><rect x="5" y="9" width="14" height="6" rx="1"/>',
@@ -36,6 +37,8 @@
         keypad: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>',
         toggle: '<rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="3"/>',
         code: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>',
+        moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
         frame: '<path d="M7 3v18M17 3v18M3 7h18M3 17h18"/>',
         tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/>',
         move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
@@ -102,6 +105,8 @@
         dots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
         chevron_left: '<path d="m15 6-6 6 6 6"/>',
         chevron_down: '<path d="m6 9 6 6 6-6"/>',
+        chatbox: '<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 8.5h10M7 12.5h6"/>',
+        slides: '<rect x="6" y="5" width="12" height="11" rx="1.5"/><path d="M3 7v7M21 7v7M9 20h.01M12 20h.01M15 20h.01"/>',
         scenes: '<rect x="3" y="4" width="18" height="13" rx="2"/><rect x="6" y="7" width="6" height="4" rx="1"/><path d="M14.5 8h3M14.5 11h3M8 21h8M12 17v4"/>',
         share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
         copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>'
@@ -116,7 +121,7 @@
         credits: "scroll", shoutout_card: "megaphone", instant_replay: "film", song_queue: "music", qa_card: "question", qa_queue: "question", trivia: "question",
         marble_race: "dice", bar_race: "flag", plinko: "plinko", live_chart: "chart", cam_frame: "camframe", viewer_queue: "list", ad_countdown: "timer",
         archipelago_feed: "globe", hype_cup: "cup",
-        emote_combo: "smile", stream_schedule: "calendar", clip_player: "film_play", bingo_card: "bingo", splits: "splits", chat_avatars: "mushroom"
+        emote_combo: "smile", stream_schedule: "calendar", clip_player: "film_play", bingo_card: "bingo", splits: "splits", chat_avatars: "mushroom", slideshow: "slides", chat_box: "chatbox"
     };
 
     function icon(name, extraClass) {
@@ -290,7 +295,9 @@
     /*
      * Styled replacement for window.confirm. Resolves true when the user confirms.
      * opts: title, message, detail (text shown in a callout), ok, cancel, danger, icon.
+     * A promise as detail: the dialog says it is checking, and OK waits for the text ("" for none).
      * focusCancel: open with focus on Cancel (the safe answer), like danger does.
+     * alt: the label of a second answer between Cancel and OK; it resolves to "alt".
      * dismiss: what Escape, the backdrop and the close button resolve to (default false, same as
      * Cancel), so a question with two real answers can tell "back out" from its Cancel answer.
      */
@@ -303,11 +310,18 @@
                 title: opts.title || "Are you sure?",
                 sub: opts.message || ""
             });
-            if (opts.detail) {
-                var callout = el("div", "ss-callout ss-callout--warn");
-                callout.innerHTML = icon("alert");
-                callout.appendChild(el("span", "", opts.detail));
-                frame.body.appendChild(callout);
+            var later = opts.detail && typeof opts.detail.then === "function" ? opts.detail : null;
+            function callout(text) {
+                var box = el("div", "ss-callout ss-callout--warn");
+                box.innerHTML = icon("alert");
+                box.appendChild(el("span", "", text));
+                frame.body.appendChild(box);
+            }
+            if (later) {
+                frame.body.setAttribute("aria-live", "polite");
+                frame.body.appendChild(el("p", "ss-gen-help", "Checking what uses it…"));
+            } else if (opts.detail) {
+                callout(opts.detail);
             } else {
                 frame.body.classList.add("is-empty");
             }
@@ -316,7 +330,21 @@
             var ok = el("button", "ss-btn " + (opts.danger ? "ss-btn--danger-solid" : "ss-btn--primary"), opts.ok || "OK");
             ok.type = "button";
             frame.foot.appendChild(cancel);
+            if (opts.alt) {
+                var alt = el("button", "ss-btn", opts.alt);
+                alt.type = "button";
+                alt.addEventListener("click", function () { done("alt"); });
+                frame.foot.appendChild(alt);
+            }
             frame.foot.appendChild(ok);
+            if (later) {
+                ok.disabled = true;
+                later.catch(function () { return ""; }).then(function (text) {
+                    frame.body.textContent = "";
+                    if (text) { callout(text); } else { frame.body.classList.add("is-empty"); }
+                    ok.disabled = false;
+                });
+            }
             document.body.appendChild(frame.overlay);
             var release;
             function done(value) {
@@ -383,7 +411,23 @@
         }).replace(/(^|[\s(])Del(?=$|[\s)])/g, "$1\u232b");
     }
 
+    /* A moment as people say it: "today at 14:03", "yesterday at 09:15", "Mon 4 May at 20:00". Seconds since 1970. */
+    function when(seconds) {
+        var date = new Date(Number(seconds) * 1000);
+        if (isNaN(date.getTime())) { return ""; }
+        var today = new Date();
+        var days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) -
+            new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000);
+        var time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        if (days === 0) { return "today at " + time; }
+        if (days === 1) { return "yesterday at " + time; }
+        var parts = { weekday: "short", day: "numeric", month: "short" };
+        if (date.getFullYear() !== today.getFullYear()) { parts.year = "numeric"; }
+        return date.toLocaleDateString([], parts) + " at " + time;
+    }
+
     window.SporeUI = {
+        when: when,
         isMac: IS_MAC,
         shortcut: shortcut,
         icon: icon,

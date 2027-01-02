@@ -150,6 +150,7 @@ def test_start_lock_resolve_lifecycle(env):
     event, snap = env.emitted[-1]
     assert event == "prediction_state" and snap["status"] == "active" and snap["prediction_id"] == "p1"
     assert snap["locks_at"] - m.live()["started_at"] == 120  # created_at + prediction_window
+    assert snap["started_at"] == m.live()["started_at"]
     assert env.dispatched[-1] == ("begin", "active")
     assert m.start_prediction("other") == (False, "A prediction is already running (“predictions”). End it first.")
     assert m.get_last_error("other").startswith("A prediction is already running")

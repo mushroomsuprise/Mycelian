@@ -71,10 +71,19 @@
         return false;
     }
 
+    /* A confetti block covers its whole box, but only draws while a burst is running. */
+    function idleEffect(el) {
+        if (!el.classList || !el.classList.contains("spore-confetti-canvas")) {
+            return false;
+        }
+        var burst = el.parentNode && el.parentNode._sporeConfetti;
+        return !(burst && burst.running);
+    }
+
     /** True when the element's own box puts pixels on screen. */
     function paintsBox(el, cs) {
         if (MEDIA_TAGS[String(el.tagName).toUpperCase()]) {
-            return true;
+            return !idleEffect(el);
         }
         if (!isTransparentColor(cs.backgroundColor)) {
             return true;
@@ -205,7 +214,10 @@
             if (hidesSubtree(doc.body, bodyStyle)) {
                 return { empty: true };
             }
-            var bodyClip = clipsChildren(bodyStyle) ? intersect(viewport, rectOf(doc.body.getBoundingClientRect())) : viewport;
+            // overflow:hidden on body clips at the window, not at the body's own (often 0px high)
+            // box, unless html has an overflow of its own.
+            var bodyClips = clipsChildren(bodyStyle) && clipsChildren(view.getComputedStyle(doc.documentElement));
+            var bodyClip = bodyClips ? intersect(viewport, rectOf(doc.body.getBoundingClientRect())) : viewport;
             if (!bodyClip) {
                 return { empty: true };
             }
@@ -237,10 +249,14 @@
 
     /**
      * Sizes templates report themselves. A report wins over measuring until the
-     * template sends {auto: true}.
+     * template sends {auto: true}, or its page is gone (reloaded, or another template).
      */
     function createExplicitSizes() {
         var sizes = {};
+        var pages = {};
+        function pageOf(frame) {
+            try { return frame.contentDocument || null; } catch (err) { return null; }
+        }
         return {
             /** Handle a window message. Returns the slot id it changed, or null. */
             handle: function (ev, frames) {
@@ -265,15 +281,22 @@
                     sizes[id] = width <= 0 || height <= 0
                         ? { empty: true }
                         : { w: width, h: height, x: 0, y: 0 };
+                    pages[id] = pageOf(frames[i]);
                     return id;
                 }
                 return null;
             },
-            get: function (id) {
+            /** ``frame``: the slot's iframe now; a report from a page it no longer shows is dropped. */
+            get: function (id, frame) {
+                if (sizes[id] && frame && pageOf(frame) !== pages[id]) {
+                    delete sizes[id];
+                    delete pages[id];
+                }
                 return sizes[id] || null;
             },
             clear: function (id) {
                 delete sizes[id];
+                delete pages[id];
             }
         };
     }

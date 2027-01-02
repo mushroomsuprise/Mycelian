@@ -236,7 +236,7 @@ test("A14: New template: size presets say which one is on; the alert cards are o
     s.E.openCreateDialog();
     const dlg = s.$(".ss-create-overlay");
     const presets = dlg.querySelectorAll("[data-create='presets'] button");
-    assert.deepEqual(presets.map((b) => b.getAttribute("aria-pressed")), ["true", "false", "false", "false", "false"]);
+    assert.deepEqual(presets.map((b) => b.getAttribute("aria-pressed")), ["true", "false", "false", "false", "false", "false"]);
     presets[2].click();
     assert.equal(presets[2].getAttribute("aria-pressed"), "true");
     assert.equal(presets[0].getAttribute("aria-pressed"), "false");

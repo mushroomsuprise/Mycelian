@@ -274,6 +274,15 @@ class GlobalVariables:
         return True
 
 
+def _tell_overlays(name: str, value: Any, deleted: bool) -> None:
+    try:
+        from .overlay_numbers import variable_changed
+
+        variable_changed(name, value, deleted)
+    except Exception:
+        logger.debug("overlays weren't told about %r", name, exc_info=True)
+
+
 def _emit_changed(name: str, value: Any, old: Any, deleted: bool = False) -> None:
     """Fire the "Variable changed" connector trigger.
 
@@ -281,6 +290,7 @@ def _emit_changed(name: str, value: Any, old: Any, deleted: bool = False) -> Non
     own change) and a chain depth; past the limit the event is dropped so connectors
     that change each other's variables can't loop forever.
     """
+    _tell_overlays(name, value, deleted)
     try:
         from .connector_core import chain_fields
         from .connector_integration import emit_event

@@ -279,6 +279,30 @@ def test_list_with_bad_port():
     assert docks.list_mycelian_extra_browser_docks("", ROUTES, ini_text=ini) == []
 
 
+# ------------------------------------------------------------------ obs_running_since
+
+
+def test_obs_running_since_is_the_first_one_started(monkeypatch):
+    import psutil
+
+    def process(name, started):
+        def create_time():
+            if started is None:
+                raise psutil.AccessDenied()
+            return started
+        return SimpleNamespace(info={"name": name}, create_time=create_time)
+
+    def running(*processes):
+        monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: iter(processes))
+        return docks.obs_running_since()
+
+    assert running(process("Finder", 1), process("OBS Helper", 2), process(None, 3)) is None
+    assert running(process("obs64.exe", 50), process("OBS", 40), process("obs", None)) == 40
+    assert running(process("Streamlabs Desktop.exe", 7)) == 7
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: 1 / 0)
+    assert docks.obs_running_since() is None
+
+
 # ------------------------------------------------------------------ migrate_extra_browser_docks_to_boot
 
 

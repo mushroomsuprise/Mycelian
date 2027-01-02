@@ -10,6 +10,7 @@ import os
 import sqlite3
 import sys
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -903,3 +904,18 @@ def test_new_manager_migrates_old_statistics_on_first_start(env):
     m = env.make()
     assert m.data.chat.total_messages == 5
     assert json.loads(dict(q(m, "SELECT category, data_json FROM lifetime_totals"))["chat"])["total_messages"] == 5
+
+
+def test_latest_event_and_leaving_names_out(mgr):
+    assert mgr.get_latest_event(("follow",)) is None
+    now = time.time()
+    for name, kind, amount, unit, at in (("Ann", "bit", 100, "", now - 30), ("Bo", "bit", 50, "", now - 20), ("Cy", "donation", 5, "EUR", now - 10),
+                                         ("__system__", "bit", 1, "", now)):
+        mgr.record_event(kind, name, amount, unit=unit)
+        mgr._flush_pending_events()
+        run_sql(mgr, "UPDATE user_events SET timestamp = ? WHERE id = (SELECT MAX(id) FROM user_events)", (at,))
+    last = mgr.get_latest_event(("bit",))
+    assert (last["username"], last["amount"]) == ("Bo", 50)
+    assert mgr.get_latest_event(("donation", "bit"))["unit"] == "EUR"
+    top = mgr.get_top_users_in_range(0, now + 5, "bit", 1, without=["ann"])
+    assert [r["username"] for r in top] == ["Bo"]

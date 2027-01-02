@@ -68,12 +68,13 @@ SHORTCUTS_HEAD_HTML = """
   });
   // The Spore Studio top bar asks the app to reload it or open it in the browser, and
   // reports that it loaded ("ready"), the same way. Template settings asks for a folder to
-  // export the template into ("export-to").
+  // export the template into ("export-to"), and the home screen for the template packs ("packs")
+  // or the import dialog ("import").
   window.addEventListener('message', function (e) {
     var d = e && e.data;
     if (!d || d.type !== 'mycelian-spore-host') return;
     var action = String(d.action || '');
-    if (action !== 'ready' && action !== 'reload' && action !== 'open-external' && action !== 'export-to') return;
+    if (action !== 'ready' && action !== 'reload' && action !== 'open-external' && action !== 'export-to' && action !== 'packs' && action !== 'import') return;
     var frames = document.querySelectorAll('iframe');
     var ours = false;
     for (var i = 0; i < frames.length; i++) { if (frames[i].contentWindow === e.source) { ours = true; break; } }

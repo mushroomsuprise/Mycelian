@@ -126,7 +126,7 @@ def test_editor_behaviour_fixes_are_in_place():
     # A click that doesn't move doesn't mark the template unsaved.
     assert "A click that didn't move anything is just a selection." in js
     # Undo decides by pending edits, not JSON equality.
-    assert "var pending = historyTimer !== null;" in js
+    assert "if (historyTimer !== null) { pushHistory(); }" in js
     # Slow responses for an older template are ignored.
     assert "if (loadSeq !== state.loadSeq) { return; }" in js
     assert "state.model.template_name !== forTemplate" in js
@@ -139,7 +139,8 @@ def test_editor_behaviour_fixes_are_in_place():
     assert "newSourceControl(dc.elements)" in js
     # Timer "Custom" format and clock offset show their fields.
     assert "customTimerFormat[el.id] = { future: state.future.length };" in js
-    assert 'el.type === "clock" && entry.key === "timezone"' in js
+    clock = (STUDIO / "time_tools.js").read_text(encoding="utf-8")
+    assert '{ key: "timezone", label: "Timezone", type: "select", redraw: true,' in clock
     walkthrough = (STUDIO / "walkthrough.js").read_text(encoding="utf-8")
     assert 'document.body.classList.add("ss-tour-running");' in walkthrough
 

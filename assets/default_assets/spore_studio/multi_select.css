@@ -1,0 +1,47 @@
+/* Spore Studio: several blocks selected, the selection box, and the Align buttons. */
+
+/* No handles while several blocks are selected: they move together, sizes are per block. */
+.ss-stage--several .ss-element.selected > .ss-element__handle { display: none; }
+
+/* Drawn over the canvas while you drag with Shift held (it scales with the zoom). */
+.ss-select-box {
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 2147483000;
+    border: calc(1px / var(--ss-zoom, 1)) solid var(--ss-accent);
+    background: color-mix(in srgb, var(--ss-accent) 14%, transparent);
+}
+
+.ss-align-rows { display: flex; flex-wrap: wrap; gap: 8px; }
+.ss-align {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--ss-border);
+    border-radius: 9px;
+    background: var(--ss-soft);
+}
+.ss-align__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ss-text-2);
+    cursor: pointer;
+}
+.ss-align__btn .ss-ic { width: 17px; height: 17px; }
+.ss-align__btn:hover:not([aria-disabled="true"]) { background: var(--ss-soft-2); color: var(--ss-text); }
+.ss-align__btn:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
+.ss-align__btn[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+
+.ss-multi-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+
+/* The block menu has more rows than a low window can show. */
+.ss-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+#ss-properties-host > .ss-elhead ~ .ss-form-section { margin-top: 14px; }

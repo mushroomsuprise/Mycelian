@@ -38,13 +38,15 @@
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Do this</th><th>Result</th></tr></thead>
   <tbody>
-    <tr><td>Click a card, or press <kbd>Enter</kbd> on it</td><td>Adds the block in the middle of the part of the canvas you can see, and selects it</td></tr>
-    <tr><td>Drag a card onto the canvas</td><td>Adds the block where you drop it. Drop it on a container to put it inside (the container lights up first).</td></tr>
+    <tr><td>Click a card, or press <kbd>Enter</kbd> on it</td><td>Adds the block in the middle of the part of the canvas you can see, and selects it. When another block is there, it goes to the nearest free place.</td></tr>
+    <tr><td>Drag a card onto the canvas</td><td>Adds the block where you drop it, also on top of another one. Drop it on a container to put it inside (the container lights up first).</td></tr>
     <tr><td>Arrow keys in the panel</td><td>Move between cards and the Recently used chips</td></tr>
     <tr><td>Right-click an empty part of the canvas, <strong>Add a block…</strong></td><td>Opens the Add panel with the search box ready</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>⌘</kbd><kbd>K</kbd>, then type a block name</td><td>Adds it from the command palette (see <a href="help:spore_studio_overview">Overview</a>)</td></tr>
   </tbody>
 </table></div>
+
+<p>On a big canvas, such as 1920 × 1080, new blocks and their text start twice as big, so you can read them on stream.</p>
 
 <p>Nothing asks you where a new block goes: it gets a <a href="#hx-layer-groups">layer group</a> on its own, and you can change it later. Older versions asked <em>Which category is it in?</em> on every add; that question is gone.</p>
 
@@ -70,6 +72,8 @@
 
 <p>Click a block to select it. It gets eight resize handles and the <a href="#hx-the-floating-toolbar">floating toolbar</a>, and the inspector shows its settings. Click an empty part of the canvas, or press <kbd>Esc</kbd>, to deselect. You can also select any block by clicking its row in <a href="#hx-layers">Layers</a>.</p>
 
+<p><strong>Double-click a block</strong> to change what it says: <strong>Content</strong> opens with the cursor in its text, or in its first setting when it has no text of its own.</p>
+
 <p><strong>Blocks that start hidden are drawn faint</strong> (ghosts). In an alert nearly every block starts hidden until a rule shows it, so ghosts stay clickable. When blocks overlap, the most visible one under the pointer wins, so a ghost lying on top never gets in the way of the blocks you can see. Confetti and emote rain usually cover the whole canvas, so clicks go straight through them; select them in Layers, then resize with the handles or move them with the arrow keys or X and Y.</p>
 
 <div class="hx-split">
@@ -88,16 +92,69 @@
   <li>Or pick the block in <a href="#hx-layers">Layers</a>.</li>
 </ul>
 
+<h3>Select several blocks</h3>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Do this</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Shift</kbd>-click a block, or <kbd>Ctrl</kbd>-click (<kbd>⌘</kbd>-click on a Mac)</td><td>Adds it to the selection, or takes it out again. With one block selected, <kbd>Ctrl</kbd>-click right on that block picks the one underneath instead.</td></tr>
+    <tr><td>Hold <kbd>Shift</kbd> and drag on an empty part of the canvas</td><td>Draws a selection box. Every block it touches is added. It also works on a background that fills the canvas, and it leaves out locked and hidden blocks.</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>⌘</kbd><kbd>A</kbd></td><td>Selects every block on the canvas</td></tr>
+    <tr><td>In <a href="#hx-layers">Layers</a>: <kbd>Ctrl</kbd>-click or <kbd>⌘</kbd>-click a row</td><td>Adds that block or takes it out</td></tr>
+    <tr><td>In Layers: <kbd>Shift</kbd>-click a row, or <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Selects every row from the last one you picked</td></tr>
+    <tr><td><kbd>Esc</kbd>, or click an empty part of the canvas</td><td>Selects nothing</td></tr>
+  </tbody>
+</table></div>
+
+<p>With several blocks selected, dragging one moves them all, and the arrow keys, Duplicate, Delete, the order, Hide and Lock work on all of them. Each is one step for <strong>Undo</strong>. Locked blocks, and blocks that their container arranges, stay where they are. The inspector says how many blocks are selected and shows what works for all of them. To change a size, text, color or rule, select one block.</p>
+
+<p><strong>Put in a container</strong> (in the inspector or the block menu) makes a new, see-through container around the selected blocks. Nothing moves on the overlay, and from then on you can move, hide or animate them as one.</p>
+
+<p>Dragging an empty part of the canvas without <kbd>Shift</kbd> still moves the view.</p>
+
+<h3>Copy and paste</h3>
+
+<p>Copy a block here and paste it here or in another template. A container takes everything inside it along. The copy is still there after you open another template.</p>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Keys</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>⌘</kbd><kbd>C</kbd></td><td>Copies the selected blocks</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>⌘</kbd><kbd>X</kbd></td><td>Cuts them: they leave this template and wait to be pasted</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd> / <kbd>⌘</kbd><kbd>V</kbd></td><td>Pastes them at the same place, a little lower when something is already there. With a container selected they go into it.</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd></td><td>Copies only the style: colors, font, text effect, padding, border, shadow, opacity, how a picture fits and how numbers are written</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd></td><td>Gives the selected blocks that style. Their text, pictures, size, place and rotation stay. A different kind of block takes the settings that both have.</td></tr>
+  </tbody>
+</table></div>
+
+<p>All of these are in <a href="#hx-the-block-menu">the block menu</a> too, and <strong>Paste</strong> is also in the menu of an empty part of the canvas. In a text field the same keys copy and paste text, as always.</p>
+
+<p><strong>In another template</strong> the pictures, sounds and fonts come along: they are copied to the other template's own files. Alert rules switch to the way that template gets its alerts. Some things belong to one template and can't come along: counters that you didn't copy, Stream Deck keys, settings and other blocks. A message names what is missing, so you can pick something else there. A pasted counter starts its own count. Code in Advanced JS isn't copied.</p>
+
+<p>To copy one rule to another block, see <a href="help:spore_studio_bindings">Rules</a>.</p>
+
+<h3>Align and distribute</h3>
+
+<p>The <strong>Align</strong> buttons put a block left, center, right, top, middle or bottom:</p>
+<ul>
+  <li><strong>One block</strong>: open <strong>Position</strong> on the Design tab. The block lines up with the canvas, or with its container when it is inside one. In a container it also stays there when the container changes size.</li>
+  <li><strong>Several blocks</strong>: the buttons are at the top of the Design tab. The blocks line up with each other.</li>
+  <li><strong>Distribute sideways</strong> and <strong>Distribute up and down</strong> put the same space between three or more blocks. The outer two stay where they are.</li>
+  <li>A <a href="#hx-turn-a-block">turned block</a> lines up by the edges you see.</li>
+</ul>
+
 <h3>Move and resize</h3>
 
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Do this</th><th>Result</th></tr></thead>
   <tbody>
-    <tr><td>Drag a block</td><td>Moves it, snapping to guides (see <a href="#hx-snap-and-guides">Snap</a>). The position is stored as X and Y in pixels.</td></tr>
+    <tr><td>Drag a block</td><td>Moves it, snapping to guides (see <a href="#hx-snap-and-guides">Snap</a>). The position is stored as X and Y in pixels. The selected block moves even when another block covers it.</td></tr>
+    <tr><td>Hold <kbd>Shift</kbd> while dragging a block</td><td>Keeps the move straight: only sideways, or only up and down. Let go without moving and the block is <a href="#hx-select-several-blocks">added to the selection</a>.</td></tr>
     <tr><td>Drag one of the eight handles</td><td>Resizes from that corner or edge; the opposite side stays put. A block can't get smaller than its minimum size.</td></tr>
     <tr><td>Hold <kbd>Shift</kbd> while dragging a handle</td><td>Keeps the width-to-height ratio</td></tr>
     <tr><td>Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) while dragging a handle</td><td><a href="#hx-scale-a-block-or-the-whole-template">Scales</a> the block with everything in it</td></tr>
-    <tr><td>Arrow keys</td><td>Nudge the selected block 1 px, or 10 px with <kbd>Shift</kbd></td></tr>
+    <tr><td>Drag the round handle below a block</td><td><a href="#hx-turn-a-block">Turns</a> the block</td></tr>
+    <tr><td>Arrow keys</td><td>Nudge the selected blocks 1 px, or 10 px with <kbd>Shift</kbd></td></tr>
     <tr><td>Drag past the edge of the visible canvas</td><td>The canvas scrolls along, so you can move a block further than the view in one go</td></tr>
     <tr><td><kbd>Esc</kbd> during a drag or resize</td><td>Calls it off; the block goes back</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>⌘</kbd><kbd>D</kbd></td><td>Duplicates the selected block</td></tr>
@@ -107,6 +164,20 @@
 </table></div>
 
 <p>A <a href="#hx-hide-and-lock">locked</a> block can't be moved on the canvas; trying says <em>Locked blocks can't be moved on the canvas.</em></p>
+
+<p><strong>Outside the canvas.</strong> OBS shows only what is on the canvas. A block that lies completely outside it, for example after you made the canvas smaller, gets a warning sign in <a href="#hx-layers">Layers</a>. Click the sign, or choose <strong>Bring back onto the canvas</strong> in the block's menu.</p>
+
+<h3>Turn a block</h3>
+
+<p>Drag the round handle below the selected block, or type the degrees in <strong>Rotation (°)</strong> in the <strong>Position</strong> section: 90 is a quarter turn to the right, a minus number turns it to the left. The block turns around its middle, and a container turns with everything in it.</p>
+
+<ul>
+  <li>Hold <kbd>Shift</kbd> for steps of 15°. Near straight, upright and halfway the block clicks in place; hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) or turn <strong>Snap</strong> off to prevent that.</li>
+  <li>Double-click the handle to make the block straight again. <kbd>Esc</kbd> while you drag calls it off.</li>
+  <li>With the keyboard: press <kbd>Tab</kbd> from the canvas until the handle is selected, then use the arrow keys (<kbd>Shift</kbd> for steps of 15°, <kbd>Home</kbd> for straight).</li>
+</ul>
+
+<p>X, Y, W and H stay those of the straight block, so X or Y of a turned block can be below 0 while you still see all of it. To turn a block with a live value, use <a href="#hx-transformations">Transformations</a>.</p>
 
 <h3>Scale a block or the whole template</h3>
 
@@ -133,7 +204,7 @@
 
 {{shot:spore_design_snap|Dragging the text lines its middle up with the counter's, 40 px to its right}}
 
-<p>While you drag or resize, a block snaps to the canvas edges and center and to the edges and centers of the other blocks. Pink guide lines show what it lined up with, and a pink label shows the gap to the nearest lined-up block. A block inside a container snaps to the inside of that container and the blocks next to it.</p>
+<p>While you drag or resize, a block snaps to the canvas edges and center and to the edges and centers of the other blocks. Pink guide lines show what it lined up with, and a pink label shows the gap to the nearest lined-up block. A block inside a container snaps to the inside of that container and the blocks next to it. A turned block snaps with the upright box around it; it doesn't snap while you resize it.</p>
 
 <ul>
   <li>Hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) while dragging to place freely, without snapping, for as long as you hold it. Alt only turns snapping off; it doesn't change which container a block lands in.</li>
@@ -154,6 +225,12 @@
 
 <p>The toolbar sits above the block, or below it when there is no room at the top of the view, and never covers the block itself. It hides while you drag, resize or pan. In a narrow window (under 1366 pixels wide) <strong>Animate</strong> and <strong>React to…</strong> show their icons only; point at one for its name.</p>
 
+<h3>Vertical overlays</h3>
+
+<p>For TikTok, Shorts, Reels or a vertical stream, choose <strong>Vertical</strong> (1080 × 1920) as the canvas size: in the New template dialog, as a starter on the home screen, or under <span class="hx-path"><span>Settings</span><span>General</span></span> for the open template.</p>
+
+<p>Phone apps draw their own buttons, name and caption over the picture. On a tall canvas the zoom bar has a <strong>Phone areas</strong> switch that shades those parts: a strip at the top, the buttons at the right and the caption at the bottom. Keep text and alerts out of them. The areas are approximate, because each app is a little different and they change. You only see them in the editor, never in the overlay.</p>
+
 <h3>Zoom and pan</h3>
 
 {{shot:spore_design_zoom_bar|The zoom bar at the bottom of the canvas}}
@@ -163,6 +240,7 @@
   <li>The <strong>Hand tool</strong> (<kbd>H</kbd>). While it is on, any drag on the canvas moves the view, even over blocks, and blocks can't be picked. Handy when you are zoomed in and blocks fill the view. <kbd>H</kbd> or <kbd>Esc</kbd> turns it off.</li>
   <li><strong>Outlines</strong>: shows the block outlines, the <em>anim</em> badges on animated blocks, and the stand-ins for blocks that draw nothing until they play (sound, confetti, emote rain). Turn it off for a cleaner view. Blocks that start hidden still show faintly so you can edit them; <strong>Preview</strong> shows the overlay as it really plays.</li>
   <li><strong>Snap</strong> on or off.</li>
+  <li><strong>Phone areas</strong>, on a tall canvas only: see <a href="#hx-vertical-overlays">Vertical overlays</a>.</li>
   <li>Zoom out, the zoom level, zoom in. Click the percentage to go back to 100%.</li>
   <li><strong>Fit</strong>: fits the whole canvas in the window.</li>
 </ol>
@@ -197,6 +275,34 @@
 
 <p>A block inside a container gets <strong>Placement in container</strong> in its Position section: a 3 × 3 grid of anchors (↖ ↑ ↗ ← ◎ → ↙ ↓ ↘) and <strong>Offset X</strong> / <strong>Offset Y</strong> for fine tuning. Picking an anchor resets the offset. Dragging changes the offset and keeps the anchor.</p>
 
+<h2>Line blocks up in a container</h2>
+
+<p>A container can keep its blocks in a neat line by itself, so “[picture] [name] subscribed for 12 months” stays together with a short name and with a long one. Select the container and open <strong>Content</strong>.</p>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Arrange</strong></td><td><em>Free</em>: every block stays where you put it. <em>Side by side</em> and <em>Top to bottom</em> line the blocks up. Going back to Free puts them where they were.</td></tr>
+    <tr><td><strong>Gap</strong> and <strong>Padding</strong></td><td>The space between the blocks, and between the container's edge and its blocks. Both can show in Source Settings.</td></tr>
+    <tr><td><strong>Align</strong></td><td>How blocks of different heights (or widths) line up: top, middle or bottom, or left, center or right.</td></tr>
+    <tr><td><strong>Box fits its content</strong></td><td>The container is as big as what is in it, and grows and shrinks with a longer or shorter name.</td></tr>
+    <tr><td><strong>Stays in place</strong></td><td>The side that doesn't move when the box gets bigger. Pick the right side for an alert at the right edge, or the middle for one in the middle. For a container inside another one, the anchor in its Position section decides this.</td></tr>
+    <tr><td><strong>Max width</strong></td><td>The widest a box that fits its content can get. 0 is no limit. Set one on alerts with viewer names, so a very long name can't run off the screen. A container inside another one can have its own.</td></tr>
+    <tr><td><strong>If it doesn't fit</strong></td><td><em>Go on to the next line</em> (or <em>Break the text into lines</em>), or <em>Make everything smaller</em>.</td></tr>
+    <tr><td><strong>Spread</strong></td><td>Where the blocks go when there is room left: at the start, in the middle, at the end, or over the full width or height.</td></tr>
+  </tbody>
+</table></div>
+
+<ul>
+  <li><strong>Order</strong>: the first block in <a href="#hx-layers">Layers</a> comes first. Drag a block along the line on the canvas, drag its row in Layers, press an arrow key, or click <strong>Earlier</strong> or <strong>Later</strong> in its Position section.</li>
+  <li><strong>Add and take out</strong>: drop a block on the container and a line shows where it will go. Drag it past the container's edge to take it out; the rest closes up.</li>
+  <li><strong>Hidden blocks take no room.</strong> When a rule shows or hides a block, the rest makes room or closes up; a block that fades out keeps its room until it is gone. In the editor a block that starts hidden still shows. Hide it with the eye in Layers to see the line without it.</li>
+  <li><strong>As wide as its text</strong> (Position section of a text, counter or data display): on by default in a line. Turn it on for a clock or timer if you want that; it is off there because the blocks after it would jump along every second.</li>
+  <li><strong>Place</strong> (Position section): <em>Its own place</em> takes a block out of the line, for a badge on a corner. <em>Background, as big as the container</em> is for a shape, gradient, picture or video. A block that already covered the whole container becomes its background by itself. Dragging a background moves the container.</li>
+  <li>Dragging a handle or typing W or H turns off <strong>Box fits its content</strong> or <strong>As wide as its text</strong> for that block: your size counts.</li>
+  <li>A container can go inside another one: two lines of text in a column, next to a picture in a row.</li>
+</ul>
+
 <h2>Layers</h2>
 
 <p>Click <strong>Layers</strong> in the left rail. Layers lists every block in its true front-to-back order: <strong>higher in the list is in front</strong>, exactly as the overlay draws it. The blocks inside a container are listed under it, indented. The number next to the title is how many blocks the template has.</p>
@@ -219,6 +325,7 @@
   <thead><tr><th>Do this</th><th>Result</th></tr></thead>
   <tbody>
     <tr><td>Click a row</td><td>Selects the block on the canvas and in the inspector</td></tr>
+    <tr><td><kbd>Ctrl</kbd>-click (<kbd>⌘</kbd>-click on a Mac) or <kbd>Shift</kbd>-click a row</td><td><a href="#hx-select-several-blocks">Selects several blocks</a></td></tr>
     <tr><td>Drag a row</td><td>Changes the order (a line shows where it will go). Drop on the middle of a container's row to put the block inside; drop between rows outside it to take it out. In the grouped view, dropping in another group moves the block to that group.</td></tr>
     <tr><td>Double-click a row, or <kbd>F2</kbd></td><td>Renames the block in place. <kbd>Enter</kbd> keeps the name, <kbd>Esc</kbd> cancels. This is the block's name in code, so rules and controls that use it are updated.</td></tr>
     <tr><td>Right-click a row</td><td>Opens <a href="#hx-the-block-menu">the block menu</a></td></tr>
@@ -240,7 +347,7 @@
 {{shot:spore_design_layer_menu|Right-click on a layer row}}
   </div>
   <div>
-    <p>The same menu opens from a right-click on a layer row or on a block on the canvas, from <strong>⋯</strong> on the inspector's header card and from <strong>⋯</strong> on the floating toolbar. Greyed-out items say why, for example <em>Already behind the blocks next to it</em>.</p>
+    <p>The same menu opens from a right-click on a layer row or on a block on the canvas, from <strong>⋯</strong> on the inspector's header card and from <strong>⋯</strong> on the floating toolbar. With several blocks selected it works on all of them. Greyed-out items say why, for example <em>Already behind the blocks next to it</em>.</p>
   </div>
 </div>
 
@@ -249,12 +356,16 @@
   <tbody>
     <tr><td><strong>Select block underneath</strong></td><td><kbd>Ctrl</kbd>-click</td><td><kbd>⌘</kbd>-click</td><td>Canvas only, when another block lies under this one at that spot</td></tr>
     <tr><td><strong>Duplicate</strong></td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><kbd>⌘</kbd><kbd>D</kbd></td><td>Copies the block (and what is inside it)</td></tr>
+    <tr><td><strong>Copy</strong> / <strong>Cut</strong> / <strong>Paste</strong></td><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></td><td><kbd>⌘</kbd><kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></td><td><a href="#hx-copy-and-paste">Copies or moves</a> the block, also to another template. Paste shows once something was copied.</td></tr>
+    <tr><td><strong>Copy style</strong> / <strong>Paste style</strong></td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd> / <kbd>V</kbd></td><td>Takes over the colors, font and other looks</td></tr>
     <tr><td><strong>Scale…</strong></td><td colspan="2"></td><td>Makes the block bigger or smaller <a href="#hx-scale-a-block-or-the-whole-template">with everything in it</a></td></tr>
-    <tr><td><strong>Bring forward</strong> / <strong>Send backward</strong></td><td><kbd>Ctrl</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>[</kbd></td><td><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌘</kbd><kbd>[</kbd></td><td>One step in front of or behind the block next to it. In the grouped view the step stays inside the block's layer group.</td></tr>
+    <tr><td><strong>Put in a container</strong></td><td colspan="2"></td><td>Makes a new, see-through container around it</td></tr>
+    <tr><td><strong>Bring forward</strong> / <strong>Send backward</strong></td><td><kbd>Ctrl</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>[</kbd></td><td><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌘</kbd><kbd>[</kbd></td><td>One step in front of or behind the block next to it. In the grouped view the step stays inside the block's layer group. On a keyboard without bracket keys, use <kbd>Page Up</kbd> / <kbd>Page Down</kbd> instead of the brackets, here and in the next row.</td></tr>
     <tr><td><strong>Bring to front</strong> / <strong>Send to back</strong></td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd></td><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>[</kbd></td><td>In front of or behind everything next to it (inside a container: everything else in that container)</td></tr>
     <tr><td><strong>Hide in editor</strong> / <strong>Show in editor</strong></td><td colspan="2"><kbd>Shift</kbd>+<kbd>H</kbd> on a layer row</td><td>The eye</td></tr>
     <tr><td><strong>Lock</strong> / <strong>Unlock</strong></td><td colspan="2"><kbd>Shift</kbd>+<kbd>L</kbd> on a layer row</td><td>The lock</td></tr>
     <tr><td><strong>Rename…</strong></td><td colspan="2"><kbd>F2</kbd></td><td>Renames it in Layers</td></tr>
+    <tr><td><strong>Bring back onto the canvas</strong></td><td colspan="2"></td><td>Only when the block lies outside the canvas</td></tr>
     <tr><td><strong>Delete</strong></td><td><kbd>Delete</kbd></td><td><kbd>⌫</kbd></td><td>Removes the block and everything inside it</td></tr>
   </tbody>
 </table></div>
@@ -263,7 +374,7 @@
 
 <h3>Use Layers from the keyboard</h3>
 
-<p>Layers is one stop in the <kbd>Tab</kbd> order. On a focused row: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> move between rows, <kbd>Enter</kbd> or <kbd>Space</kbd> selects the block, <kbd>→</kbd> moves to the eye and lock buttons (<kbd>←</kbd> or <kbd>Esc</kbd> back), and the shortcuts in the table above work on the focused row, including <kbd>Delete</kbd> and <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>⌘</kbd><kbd>D</kbd>.</p>
+<p>Layers is one stop in the <kbd>Tab</kbd> order. On a focused row: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> move between rows, <kbd>Enter</kbd> or <kbd>Space</kbd> selects the block (with <kbd>Ctrl</kbd> or <kbd>⌘</kbd> it is added to the selection), <kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> selects several, <kbd>→</kbd> moves to the eye and lock buttons (then <kbd>←</kbd> to the warning sign, if there is one; <kbd>←</kbd> or <kbd>Esc</kbd> back), and the shortcuts in the table above work on the focused row, including <kbd>Delete</kbd> and <kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>⌘</kbd><kbd>D</kbd>.</p>
 
 <h2>Layer groups</h2>
 
@@ -308,9 +419,9 @@
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Section</th><th>Holds</th></tr></thead>
   <tbody>
-    <tr><td><strong>Content</strong></td><td>What the block shows or says: its text, file, poll words, timer start, wheel slices, color stops and so on. Blocks with special settings (Counter, Data display, Timer, Image source, Progress bar, Slices and Result on a wheel, List, Color stops) have them here. Summary: the words it shows, the file it plays, or a count.</td></tr>
-    <tr><td><strong>Style</strong></td><td>Colors, fonts, sizes, borders and the other looks, in small groups such as Text, Alignment &amp; spacing, Background &amp; highlight. Bold, Italic, Underline and Strikethrough are one <strong>Text style</strong> row of B I U S buttons. Summary: font and size.</td></tr>
-    <tr><td><strong>Position</strong></td><td>X, Y, W and H in pixels, <a href="#hx-scale-a-block-or-the-whole-template">Scale (%)</a>, and <a href="#hx-containers-on-the-canvas">Placement in container</a> for a block inside a container. Summary: position and size.</td></tr>
+    <tr><td><strong>Content</strong></td><td>What the block shows or says: its text, file, poll words, timer start, wheel slices, color stops and so on. Blocks with special settings (Counter, Data display, Timer, Image source, Progress bar, Slices and Result on a wheel, List, Color stops) have them here. On a container: how it <a href="#hx-line-blocks-up-in-a-container">lines up its blocks</a>. Summary: the words it shows, the file it plays, or a count.</td></tr>
+    <tr><td><strong>Style</strong></td><td>Colors, fonts, sizes, borders and the other looks, in small groups such as Text, Alignment &amp; spacing, Background &amp; highlight. A setting that does nothing at the moment is hidden, such as the scroll speed while Scroll is off. Bold, Italic, Underline and Strikethrough are one <strong>Text style</strong> row of B I U S buttons. Summary: font and size.</td></tr>
+    <tr><td><strong>Position</strong></td><td>X, Y, W and H in pixels (a border counts inside W and H; blocks made in an older version keep drawing it around them), <a href="#hx-scale-a-block-or-the-whole-template">Scale (%)</a>, <a href="#hx-turn-a-block">Rotation (°)</a>, and <a href="#hx-containers-on-the-canvas">Placement in container</a> for a block inside a container. A block in a container that lines its blocks up has its order here instead of X and Y. Summary: position and size.</td></tr>
     <tr><td><strong>Visibility</strong></td><td><strong>On overlay load</strong>: <em>Auto</em>, <em>Start hidden until shown</em> or <em>Start visible</em>. Auto hides the block while it has a Show rule that is on. See <a href="help:spore_studio_bindings">Rules</a>. Summary: Visible or Starts hidden.</td></tr>
     <tr><td><strong>Transformations</strong></td><td>Grows, moves, rotates or skews the block from a live value (below). Summary: None or how many are on.</td></tr>
     <tr><td><strong>Outputs</strong></td><td>Only some blocks (wheel, poll, timer, counter, progress bar, list): results the block announces for other templates to use. Summary: how many are on.</td></tr>
@@ -331,7 +442,7 @@
       <li>The <strong>Text style</strong> row: B I U S, each with its own chip.</li>
       <li>A <strong>Show in Source Settings</strong> chip, here lit.</li>
     </ol>
-    <p>Most settings in Content and Style have a small sliders chip at the right end of the label. Lit up in the accent color means the setting also shows in Source Settings, so it can be changed without opening Spore Studio. Click the chip to turn it on or off. A one-line legend at the top of the first section that has chips explains this. New blocks start with it on.</p>
+    <p>Most settings in Content and Style have a small sliders chip at the right end of the label. Lit up in the accent color means the setting also shows in Source Settings, so it can be changed without opening Spore Studio. Click the chip to turn it on or off. A one-line legend at the top of the first section that has chips explains this. New blocks start with it on. There it reads like here, after the block's name. An overlay you made before this gets the new names the next time you save it here.</p>
   </div>
 </div>
 
@@ -345,13 +456,33 @@
 
 <p>Light the chip on the colors, text and web addresses you change often on stream. Leave it off for sizes you don't need to change live.</p>
 
+<h3>Put a setting back</h3>
+
+<p>A number, color, font or list in Style that isn't at its default has a small curved arrow next to its name. Click it to put that one setting back to what a new block has.</p>
+
+<h3>Text effects, shadows and borders</h3>
+
+<div class="hx-table-wrap"><table>
+  <thead><tr><th>Setting in Style</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Text effect</strong></td><td>Shadow, Outline or Glow, so text stays readable over a game. <strong>Effect color</strong> is black when empty (a glow takes the color of the text); <strong>Effect strength (px)</strong> is how thick the outline is or how far the shadow or glow reaches. On every block that shows text.</td></tr>
+    <tr><td><strong>Shadow</strong></td><td>Shadow or Glow around the whole block, with its own color and strength. Behind a picture it follows the shape of the picture, so a PNG with see-through parts gets a fitting shadow.</td></tr>
+    <tr><td><strong>Padding</strong>, <strong>Corner radius</strong>, <strong>Border width</strong>, <strong>Border color</strong></td><td>The box of a block. Together with a Background, a Text block becomes a name tag without a container. They count inside W and H.</td></tr>
+    <tr><td><strong>Opacity (0–1)</strong></td><td>Makes the whole block see-through: 0 is invisible, 1 is solid. Entrances fade up to this value.</td></tr>
+  </tbody>
+</table></div>
+
+<p>Each block offers the settings that do something for it.</p>
+
 <h3>Fonts</h3>
 
-<p>The <strong>Font</strong> list shows each font by its real name (<em>Alfa Slab One</em>, <em>Roboto</em>), not its file name. The list holds the fonts that come with Mycelian. A font that isn't one of them, such as the default <em>Arial</em> or another font installed on your computer, shows as itself. Pick <strong>(custom name…)</strong> to type a font family name or a .ttf file name.</p>
+<p>The <strong>Font</strong> list shows each font by its real name (<em>Alfa Slab One</em>, <em>Roboto</em>), not its file name. Fonts you uploaded in <strong>Media</strong> come first, under <em>This template's fonts</em>; then the fonts that come with Mycelian. Your own fonts go along when you duplicate or rename the template. A font that isn't in the list, such as the default <em>Arial</em> or another font installed on your computer, shows as itself. Pick <strong>(custom name…)</strong> to type a font family name or the file name of a font in Media.</p>
 
 <h3>Colors and gradients</h3>
 
-<p>A color row has a swatch and a text box. Click the swatch to open the <a href="help:color_picker">color picker</a>, titled with the setting's name. The canvas follows while you pick; <strong>Done</strong> or a click outside keeps the color, <strong>Cancel</strong> or <kbd>Esc</kbd> puts the old one back. The opacity bar and chips make a color see-through, down to <strong>Fully transparent</strong>. Fills (Background, Fill, Highlight background and some block colors such as a progress bar's fill) also get a <strong>Gradient</strong> tab for linear and radial gradients. You can type any CSS color into the text box too, and a CSS gradient on a fill.</p>
+<p>A color row has a swatch and a text box. Click the swatch to open the <a href="help:color_picker">color picker</a>, titled with the setting's name. The canvas follows while you pick; <strong>Done</strong> or a click outside keeps the color, <strong>Cancel</strong> or <kbd>Esc</kbd> puts the old one back. The opacity bar and chips make a color see-through, down to <strong>Fully transparent</strong>. Fills (Background, Fill, Highlight background and some block colors such as a progress bar's fill) also get a <strong>Gradient</strong> tab for linear and radial gradients. You can type any CSS color into the text box too, and a CSS gradient on a fill. Something that isn't a color is marked, and the last good color stays.</p>
+
+<p>The picker shows <strong>Template colors</strong>, every color this template already uses with the most used first, and <strong>Recent</strong>, the last colors you picked in any template. Click one to use it.</p>
 
 <h3>Transformations</h3>
 
@@ -371,7 +502,7 @@
 
 <h3>Text, Counter and Data display</h3>
 
-<p>A Text block is words you type. A <a href="help:spore_studio_counters">Counter</a> holds a number that rules change, and a Data display shows one live value (see <a href="help:spore_studio_data_sources">Data sources</a>). Older templates that used a Text block in counter or data mode are converted to the new block types when you open them, and stay that way after you save. An Image can switch pictures by a counter's value (<em>From counter</em>); see <a href="help:spore_studio_counters">Counters</a>.</p>
+<p>A Text block is words you type. A <a href="help:spore_studio_counters">Counter</a> holds a number that rules change, and a Data display shows one live value (see <a href="help:spore_studio_data_sources">Data sources</a>). Older templates that used a Text block in counter or data mode are converted to the new block types when you open them, and stay that way after you save. An Image can switch pictures by a counter's value (<em>Changes with a counter</em>); see <a href="help:spore_studio_counters">Counters</a>.</p>
 
 <h2>Motion</h2>
 
@@ -388,12 +519,13 @@
     <tr><td>{{icon:folder}} <strong>Reveal folder</strong></td><td>Opens the folder on your computer</td></tr>
     <tr><td>Drag a file onto the canvas</td><td>Adds an Image, Video or Audio block for it where you drop it</td></tr>
     <tr><td>Double-click a file, or press <kbd>Enter</kbd> on it</td><td>With a block of the same kind selected (an image for a picture), puts the file in that block. Otherwise adds a new block for it in the middle of the canvas.</td></tr>
-    <tr><td>{{icon:delete}} on a file</td><td>Asks <em>Delete {file}?</em>; <strong>Delete file</strong> removes it from the folder</td></tr>
+    <tr><td>{{icon:delete}} on a file</td><td>Asks <em>Delete {file}?</em> and says which blocks, rules, templates and connectors use it; <strong>Delete file</strong> removes it from the folder</td></tr>
+    <tr><td>{{icon:play_arrow}} on a sound or video</td><td>Plays it here</td></tr>
     <tr><td>Copy files into the folder yourself</td><td>The list updates on its own while the editor is open</td></tr>
   </tbody>
 </table></div>
 
-<p>Fonts can't go on the canvas. An empty folder shows <em>Drop images, sounds or videos here, or click Upload.</em> Saved overlays load their files from the overlay server, for example:</p>
+<p>Fonts can't go on the canvas: select a text block and pick your font at the top of the <strong>Font</strong> list. An empty folder shows <em>Drop images, sounds or videos here, or click Upload.</em> Saved overlays load their files from the overlay server, for example:</p>
 
 <pre>/assets/my_alert/alert.gif
 /assets/my_alert/sfx.mp3</pre>

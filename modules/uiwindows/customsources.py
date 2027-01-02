@@ -36,7 +36,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from nicegui import ui
 from ..ui_kit import esc as _shared_esc
@@ -54,6 +54,7 @@ from ..template_copy_progress import (
     template_copy_is_active,
 )
 from ..path_utils import get_assets_path, get_template_path
+from ..spore_studio.fonts_registry import list_template_fonts
 from ..template_config_parser import TemplateConfigParser
 from ..template_preview_settings import (
     PREVIEW_HEIGHT_MAX,
@@ -3415,18 +3416,30 @@ def _render_control(element, element_type, element_id, element_label, element_va
         return _value_setter(control)
 
     if element_type == "select":
-        options: List[Any] = list(element.get("options", []))
+        options: Any = list(element.get("options", []))
         if element.get("options_from") == "fonts":
             options = _list_default_font_basenames()
             ev_str = str(element_value).strip() if element_value is not None else ""
-            if ev_str and ev_str not in options:
+            own = list_template_fonts(config_name) if element.get("own_fonts") and config_name else []
+            if own or ev_str.startswith("/assets/"):
+                # A font from the overlay's own media folder is stored by its address and shown by its name.
+                labels = {font["url"]: f"{font['name']} (this overlay's own)" for font in own}
+                if ev_str and ev_str not in labels and ev_str not in options:
+                    labels[ev_str] = unquote(ev_str.rsplit("/", 1)[-1])
+                options = {**labels, **{name: name for name in options}}
+            elif ev_str and ev_str not in options:
                 options = [ev_str] + options
-            if not options and ev_str:
-                options = [ev_str]
+        option_labels = element.get("option_labels")
+        if isinstance(option_labels, dict) and isinstance(options, list):
+            # The saved value stays as it is ("to_time"); people read "Count down to a clock time".
+            options = {option: str(option_labels.get(str(option)) or option) for option in options}
         if element.get("display", "dropdown") == "color_grid":
             return _render_color(element_id, element_value, list(element.get("options", [])) or None, commit)
         if element_value not in (None, "") and element_value not in options:
-            options = [element_value] + options
+            if isinstance(options, dict):
+                options = {element_value: str(element_value), **options}
+            else:
+                options = [element_value] + options
 
         def shown(value: Any) -> Any:
             # An empty value that is not an option shows as no selection (ui.select rejects it)
@@ -4046,13 +4059,14 @@ def _rename_template_files(source_name: str, raw_name: str, config_parser) -> st
     from ..spore_studio.save_pipeline import (
         SporeStudioError,
         _refresh_web_engine_routes,
-        _validate_name,
         move_saved_data,
+        validate_new_name,
     )
+    from ..spore_studio import earlier_versions, template_versions, unsaved_work
 
     if has_fixed_name(source_name):
         raise SporeStudioError(_fixed_name_text(source_name))
-    new_name = _validate_name(raw_name or "")
+    new_name = validate_new_name(raw_name or "")
     if new_name == source_name:
         raise SporeStudioError("Choose a different name.")
 
@@ -4080,6 +4094,7 @@ def _rename_template_files(source_name: str, raw_name: str, config_parser) -> st
 
     config, html_text, sidecar = _files_under_new_name(source_name, new_name, config_parser, copy_of=False)
     move_saved_data(sidecar, source_name, new_name)
+    opened = template_versions.revision(source_name)
 
     created: List[str] = []
     moved_assets = False
@@ -4154,9 +4169,14 @@ def _rename_template_files(source_name: str, raw_name: str, config_parser) -> st
     config_parser.invalidate_cache()
     _invalidate_preview_route_cache(source_name)
     _invalidate_preview_route_cache(new_name)
+    renamed = template_versions.revision(new_name)
+    template_versions.note_moved(opened, renamed)
+    unsaved_work.renamed(unsaved_work.TEMPLATE, source_name, new_name, before=opened, after=renamed)
+    earlier_versions.renamed(source_name, new_name)
     _repoint_users_of(source_name, new_name, own_events(sidecar or config, new_name, new_name))
     _refresh_web_engine_routes()
     _invalidate_webengine_template_cache()
+    template_versions.tell_renamed(source_name, new_name)
     return new_name
 
 
@@ -4168,11 +4188,12 @@ def _repoint_users_of(old_name: str, new_name: str, own: Dict[str, str]) -> None
     """Everything that uses a renamed overlay follows it: scenes, templates, connectors, alerts, polls."""
     from .. import overlay_users
     from ..overlay_names import APP_EVENTS
-    from ..spore_studio import containers, template_outputs
+    from ..spore_studio import containers, kept_files, template_outputs
     from ..spore_studio.save_pipeline import repoint_other_templates
 
     events = {f"{old_name}{event[len(new_name):]}": event for event in own}
     events = {old: new for old, new in events.items() if old not in APP_EVENTS}
+    kept_files.note_rename(old_name, new_name, events)
     failed: List[str] = []
     try:
         failed += containers.rename_template(old_name, new_name)[1]
@@ -4382,7 +4403,7 @@ def duplicate_config_action(
     source_name, raw_name, config_parser, config_select, config_container, dialog
 ):
     """Validate the new name, then copy the template on a background thread."""
-    from ..spore_studio.save_pipeline import SporeStudioError, _validate_name
+    from ..spore_studio.save_pipeline import SporeStudioError, validate_new_name
 
     if _config_is_dirty(source_name):
         _notify_save_first("duplicating")
@@ -4392,7 +4413,7 @@ def duplicate_config_action(
         return
 
     try:
-        new_name = _validate_name(raw_name or "")
+        new_name = validate_new_name(raw_name or "")
         if new_name == source_name:
             raise SporeStudioError("Choose a different name for the copy.")
         if _template_name_is_taken(new_name, config_parser):
@@ -4465,6 +4486,15 @@ def _notify_result_lost(action: str) -> None:
     )
 
 
+def _has_streamdeck_keys(config_name: str, config_parser) -> bool:
+    try:
+        config = config_parser.load_config(config_name, include_streamdeck_options=True)
+    except Exception:
+        return False
+    options = config.get("streamdeck_options") if isinstance(config, dict) else None
+    return bool(options.get("actions")) if isinstance(options, dict) else False
+
+
 def rename_config(config_parser, config_select, config_container):
     """Ask for a new name, then rename the selected template's files."""
     config_name = config_select.value
@@ -4491,6 +4521,11 @@ def rename_config(config_parser, config_select, config_container):
             "Renames the HTML file, configuration, and Spore Studio file. Saved counters, scenes, rules, "
             "connectors, tied alerts, polls and predictions follow. In OBS, change the address of its browser source to the new name."
         ).classes("text-sm opacity-75 mb-2")
+        if _has_streamdeck_keys(config_name, config_parser):
+            ui.label(
+                "Stream Deck keys don't follow: in the Stream Deck app, pick the new name in every Template Action "
+                "key of this template."
+            ).classes("text-sm opacity-75 mb-2")
         name_input = form_input(
             tooltip="New name for this template",
             label="Template Name",
@@ -4607,6 +4642,9 @@ def _finish_template_rename(
     if _active_config_name == source_name:
         _active_config_name = None
 
+    from .spore_studio.editor_view import tell_template_renamed
+
+    tell_template_renamed(source_name, new_name)
     notify("", type="success", source="source_settings", title=f"Renamed {source_name} to {new_name}")
     dialog.close()
     _show_duplicated_config(
@@ -4637,15 +4675,19 @@ def _delete_template_files(
     config_parser,
     on_progress: Optional[Callable[[str, int, int], None]] = None,
 ) -> None:
-    """Delete HTML, JSON, the Spore sidecar, and the asset folder."""
-    from ..spore_studio.save_pipeline import SporeStudioError
+    """Move HTML, JSON, the Spore sidecar, the asset folder and what the overlay saved to the bin."""
+    from ..spore_studio import template_bin, template_parser_back, template_versions, unsaved_work
+    from ..spore_studio.save_pipeline import SporeStudioError, forget_saved_data
 
     def report(phase: str, done: int, total: int) -> None:
         if on_progress is not None:
             on_progress(phase, done, total)
 
+    report("preparing", 0, 0)
+    model = template_parser_back.load_sidecar(config_name)
+    template_bin.put_files(config_name)
     assets = _template_assets_dir(config_name)
-    asset_files = _list_asset_files(assets)
+    asset_files = _list_asset_files(assets)  # none, unless a file was in use and the folder was copied
     singles = [
         path
         for path in (
@@ -4686,6 +4728,10 @@ def _delete_template_files(
         remove_file(path)
         done += 1
         report("deleting", done, total)
+    if not os.path.isfile(get_template_path(f"{config_name}.html")):
+        forget_saved_data(model, config_name)
+        unsaved_work.drop(unsaved_work.TEMPLATE, config_name)
+        template_versions.tell_deleted(config_name)
     if errors:
         raise SporeStudioError(
             f"Could not fully delete '{config_name}': {errors[0]}"
@@ -4769,6 +4815,9 @@ def _finish_template_delete(
             exc_info=True,
         )
     if error is None:
+        from .spore_studio.editor_view import tell_template_deleted
+
+        tell_template_deleted(config_name)
         notify("", type="success", source="source_settings", title=f"Deleted {config_name}")
         return
     if not isinstance(error, SporeStudioError):
@@ -4826,7 +4875,7 @@ def delete_config_action(
     def work() -> None:
         error: Optional[BaseException] = None
         try:
-            _delete_template_files(config_name, config_parser, report)
+            _one_template_write_at_a_time(_delete_template_files, config_name, config_parser, report)
         except Exception as exc:
             error = exc
         try:

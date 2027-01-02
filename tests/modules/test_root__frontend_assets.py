@@ -36,6 +36,7 @@ import jinja2  # noqa: E402
 import pytest  # noqa: E402
 
 from modules import web_engine as we  # noqa: E402
+from modules.spore_studio.text_format import format_text  # noqa: E402
 from modules.template_config_parser import TemplateConfigParser  # noqa: E402
 from modules.web_engine import WebEngine  # noqa: E402
 
@@ -145,12 +146,15 @@ def node_compile_errors(items: List[Dict[str, Any]]) -> List[str]:
 
 
 def jinja_env(undefined=jinja2.Undefined) -> jinja2.Environment:
-    """The parts of Flask's Jinja environment overlays rely on: file loader + .html autoescape."""
-    return jinja2.Environment(
+    """The parts of Flask's Jinja environment overlays rely on: file loader, .html autoescape and
+    the filter for typed text."""
+    env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(str(TEMPLATES)),
         autoescape=jinja2.select_autoescape(["html", "htm", "xml"]),
         undefined=undefined,
     )
+    env.filters["spore_text"] = format_text
+    return env
 
 
 def repo_parser() -> TemplateConfigParser:
@@ -172,7 +176,9 @@ def render_spore_model(model: Dict[str, Any], stem: str) -> str:
 
     html, config = tc.compile_model(copy.deepcopy(model))
     variables = WebEngine._template_variable_map(config)
-    out = jinja2.Environment(autoescape=True).from_string(html).render(
+    env = jinja2.Environment(autoescape=True)
+    env.filters["spore_text"] = format_text
+    out = env.from_string(html).render(
         **variables, mycelian_html_stem=stem, mycelian_preview_mode=False
     )
     return we._finalize_served_overlay_html(out)
@@ -721,6 +727,10 @@ def _random_container(rng, percents: bool = True) -> Dict[str, Any]:
             "w": rng.randint(1, 1200), "h": rng.randint(1, 900), "fit": rng.choice(["native", "native", "scale"]),
             "padding": {k: rng.choice([0, 0, rng.randint(0, 40)]) for k in "trbl"},
         }
+        if rng.random() < 0.2:
+            slot["visible"] = False
+        if rng.random() < 0.2:
+            slot["name"] = f"Box {i}"
         if rng.random() < 0.3:
             slot["design_width"], slot["design_height"] = rng.randint(1, 1920), rng.randint(1, 1080)
         if rng.random() < 0.8:

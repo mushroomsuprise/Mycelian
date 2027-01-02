@@ -319,8 +319,8 @@
 }
 .mc-slot__tag.is-selected .mc-slot__role,
 .mc-slot__tag.is-selected .mc-badge { color: inherit; }
-.mc-slot__tag.is-missing { border-color: var(--ss-error); color: var(--ss-error); }
-.mc-slot__tag.is-selected.is-missing { background: var(--ss-error); color: #fff; }
+.mc-slot__tag.is-missing { border-color: var(--ss-error); color: var(--ss-error-text); }
+.mc-slot__tag.is-selected.is-missing { background: var(--ss-error); color: var(--ss-on-error); }
 
 .mc-placeholder {
     position: absolute;
@@ -350,7 +350,27 @@
 
 .mc-gutter--v { cursor: ns-resize; }
 .mc-gutter--h { cursor: ew-resize; }
+.mc-gutter.is-dragging { background: color-mix(in srgb, var(--ss-accent) 65%, transparent); }
+/* How wide the gap is, while you drag its bar; next to the arrow in the middle. */
+.mc-gutter__size {
+    position: absolute;
+    left: 75%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    padding: calc(3px / var(--mc-zoom, 1)) calc(7px / var(--mc-zoom, 1));
+    border-radius: calc(5px / var(--mc-zoom, 1));
+    background: var(--ss-accent);
+    color: #fff;
+    font-size: calc(11px / var(--mc-zoom, 1));
+    font-weight: 650;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.mc-gutter--h .mc-gutter__size { left: 50%; top: 75%; }
 
+/* The snap lines of the template canvas (editor.css, canvas_tools.js). */
+#mc-canvas { --ss-guide: #ff2d8f; }
 .mc-guide {
     position: absolute;
     background: var(--ss-warn);
@@ -528,6 +548,48 @@
 }
 
 .mc-actions { margin: 0 0 10px; }
+.mc-obs-add { margin-bottom: 8px; gap: 6px; }
+.mc-obs-add .ss-ic, .mc-duplicate .ss-ic { width: 14px; height: 14px; }
+.mc-duplicate { margin-top: 12px; gap: 6px; }
+
+/* Boxes: every box of the scene, front first. */
+.mc-boxes { margin: 0 0 8px; padding: 0; list-style: none; }
+.mc-boxes__row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 4px;
+    padding-right: 4px;
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius);
+    background: var(--ss-card);
+}
+.mc-boxes__row:hover { border-color: var(--ss-accent-line); }
+.mc-boxes__pick {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 4px 6px 10px;
+    border: 0;
+    border-radius: var(--ss-radius);
+    background: none;
+    color: var(--ss-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.mc-boxes__pick:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: -2px; }
+.mc-boxes__name, .mc-boxes__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-boxes__name { font-size: 12.5px; font-weight: 600; }
+.mc-boxes__meta { color: var(--ss-text-muted); font-size: 11px; }
+.mc-boxes__row.is-hidden .mc-boxes__name { color: var(--ss-text-muted); }
+.mc-boxes__btn { flex: none; width: 24px; height: 26px; color: var(--ss-text-muted); }
+.mc-boxes__btn.is-on { color: var(--ss-text-2); }
+.mc-boxes__btn .ss-ic { width: 14px; height: 14px; }
+.mc-boxes__btn:disabled { opacity: 0.35; }
+
 .mc-remove { margin-top: 12px; gap: 6px; }
 .mc-remove .ss-ic { width: 14px; height: 14px; }
 .mc-inline--4 { gap: 6px; }
@@ -896,3 +958,22 @@
     line-height: 1;
     pointer-events: none;
 }
+
+/* Add to OBS (obs_dialog.js): for a scene, and for any page that opens the dialog. */
+.ss-obs .ss-modal__body { display: flex; flex-direction: column; gap: 10px; }
+.ss-obs p { margin: 0; }
+.ss-obs__wait, .ss-obs__hint { color: var(--ss-text-muted); font-size: 12.5px; }
+.ss-obs__note { margin: 0; }
+.ss-obs__hand ol { margin: 8px 0 10px; padding-left: 20px; line-height: 1.6; }
+.ss-obs__copy { display: flex; gap: 8px; }
+.ss-obs__copy input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: var(--ss-radius);
+    background: var(--ss-bg-input);
+    color: var(--ss-text);
+    font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.ss-obs__again { align-self: flex-start; }

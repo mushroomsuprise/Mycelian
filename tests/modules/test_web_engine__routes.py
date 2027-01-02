@@ -169,7 +169,7 @@ def test_register_container_routes(make_engine, dirs, monkeypatch):
     _write_template(dirs, "tpl", PAGE)
     monkeypatch.setattr(containers_mod, "list_enabled_routes", lambda: ["tpl", "box", "box"])
     monkeypatch.setattr(containers_mod, "load_container", lambda r: {"enabled": True, "route": r})
-    monkeypatch.setattr(containers_mod, "render_shell", lambda m: f"<shell {m['route']}>")
+    monkeypatch.setattr(containers_mod, "render_shell", lambda m, **_k: f"<shell {m['route']}>")
     eng = make_engine()
     assert eng._registered_container_routes == {"box"}
     del eng._registered_container_routes
@@ -192,7 +192,7 @@ def test_container_route_falls_back_when_container_gone(make_engine, dirs, monke
     state = {"model": {"enabled": True}}
     monkeypatch.setattr(containers_mod, "list_enabled_routes", lambda: ["box"])
     monkeypatch.setattr(containers_mod, "load_container", lambda r: state["model"])
-    monkeypatch.setattr(containers_mod, "render_shell", lambda m: "<shell>")
+    monkeypatch.setattr(containers_mod, "render_shell", lambda m, **_k: "<shell>")
     eng = make_engine()
     client = eng.app.test_client()
     state["model"] = None
@@ -223,10 +223,15 @@ def test_container_shell_response_variants(engine, monkeypatch):
     with engine.app.test_request_context("/"):
         monkeypatch.setattr(containers_mod, "load_container", lambda r: None)
         assert engine._container_shell_response("x") is None
+        # Switched off: an empty page that says hello, so it comes back by itself when it is on.
         monkeypatch.setattr(containers_mod, "load_container", lambda r: {"enabled": False})
-        assert engine._container_shell_response("x") is None
+        monkeypatch.setattr(engine, "overlay_revisions", lambda r: ("rev1", ""))
+        off = engine._container_shell_response("x")
+        page = off.get_data(as_text=True)
+        assert off.status_code == 200 and '"html":"rev1"' in page
+        assert "overlay_recovery.js" in page and "<iframe" not in page
 
-        def bad_render(model):
+        def bad_render(model, **_k):
             raise RuntimeError("broken")
 
         monkeypatch.setattr(containers_mod, "load_container", lambda r: {"route": r})
@@ -356,7 +361,7 @@ def test_template_route_deleted_file_uses_fallback(served, monkeypatch):
     eng, client = served
     (Path(eng.template_dir) / "alpha.html").unlink()
     monkeypatch.setattr(containers_mod, "load_container", lambda r: {"enabled": True})
-    monkeypatch.setattr(containers_mod, "render_shell", lambda m: "<container>")
+    monkeypatch.setattr(containers_mod, "render_shell", lambda m, **_k: "<container>")
     assert client.get("/alpha").data == b"<container>"
 
 
@@ -410,7 +415,7 @@ def test_fallback_rejects_bad_names(engine):
 
 def test_fallback_container(engine, client, monkeypatch):
     monkeypatch.setattr(containers_mod, "load_container", lambda r: {"enabled": True})
-    monkeypatch.setattr(containers_mod, "render_shell", lambda m: "<c>")
+    monkeypatch.setattr(containers_mod, "render_shell", lambda m, **_k: "<c>")
     assert client.get("/boxy").data == b"<c>"
 
 

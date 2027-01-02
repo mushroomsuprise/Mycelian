@@ -54,6 +54,7 @@ import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from .bar_shapes import BAR_SHAPE_CSS, uses_bar_shapes
 from .kit_blocks import KIT_FIELDS
 from .timing import anim_chain_steps
 
@@ -61,43 +62,49 @@ from .timing import anim_chain_steps
 # Animation CSS injected into the head when at least one binding asks for
 # an animation that needs keyframes. Kept tiny and standalone so it does
 # not clash with template-author CSS.
+# A block can have a turn, size or opacity of its own. Animations run on top of it: every movement
+# is followed by --spore-tf (the block's own transform, set together with style.transform or the
+# CSS that turns it) and --spore-op is its own opacity (sporeMarkOwnOpacity). Start and end frames
+# without an opacity use the block's own one. Custom properties are inherited, so each block starts
+# without them: a block in a turned container isn't turned twice.
 ANIMATION_CSS = """
-@keyframes sporeFadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sporeFadeOut { from { opacity: 1; } to { opacity: 0; } }
-@keyframes sporeSlideIn { from { transform: translateX(-30px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-@keyframes sporeSlideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(30px); opacity: 0; } }
-@keyframes sporeScaleIn { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes sporeScaleOut { from { transform: scale(1); opacity: 1; } to { transform: scale(0.6); opacity: 0; } }
+.spore-element, .spore-counter-image-host { --spore-tf: initial; --spore-op: initial; }
+@keyframes sporeFadeIn { from { opacity: 0; } }
+@keyframes sporeFadeOut { to { opacity: 0; } }
+@keyframes sporeSlideIn { from { transform: translateX(-30px) var(--spore-tf, scale(1)); opacity: 0; } to { transform: translateX(0) var(--spore-tf, scale(1)); } }
+@keyframes sporeSlideOut { from { transform: translateX(0) var(--spore-tf, scale(1)); } to { transform: translateX(30px) var(--spore-tf, scale(1)); opacity: 0; } }
+@keyframes sporeScaleIn { from { transform: scale(0.6) var(--spore-tf, scale(1)); opacity: 0; } to { transform: scale(1) var(--spore-tf, scale(1)); } }
+@keyframes sporeScaleOut { from { transform: scale(1) var(--spore-tf, scale(1)); } to { transform: scale(0.6) var(--spore-tf, scale(1)); opacity: 0; } }
 @keyframes sporeShake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-6px); }
-  40% { transform: translateX(6px); }
-  60% { transform: translateX(-4px); }
-  80% { transform: translateX(4px); }
+  0%, 100% { transform: translateX(0) var(--spore-tf, scale(1)); }
+  20% { transform: translateX(-6px) var(--spore-tf, scale(1)); }
+  40% { transform: translateX(6px) var(--spore-tf, scale(1)); }
+  60% { transform: translateX(-4px) var(--spore-tf, scale(1)); }
+  80% { transform: translateX(4px) var(--spore-tf, scale(1)); }
 }
 @keyframes sporePop {
-  0% { transform: scale(0.92); opacity: 0.85; }
-  55% { transform: scale(1.04); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
+  0% { transform: scale(0.92) var(--spore-tf, scale(1)); opacity: calc(var(--spore-op, 1) * 0.85); }
+  55% { transform: scale(1.04) var(--spore-tf, scale(1)); opacity: var(--spore-op, 1); }
+  100% { transform: scale(1) var(--spore-tf, scale(1)); }
 }
-@keyframes sporeBounceIn { 0% { opacity: 0; transform: translateY(-60px); } 50% { opacity: 1; transform: translateY(12px); } 70% { transform: translateY(-6px); } 85% { transform: translateY(3px); } 100% { opacity: 1; transform: none; } }
-@keyframes sporeBounceOut { 0% { opacity: 1; transform: none; } 25% { opacity: 1; transform: translateY(-10px); } 100% { opacity: 0; transform: translateY(60px); } }
+@keyframes sporeBounceIn { 0% { opacity: 0; transform: translateY(-60px) var(--spore-tf, scale(1)); } 50% { opacity: var(--spore-op, 1); transform: translateY(12px) var(--spore-tf, scale(1)); } 70% { transform: translateY(-6px) var(--spore-tf, scale(1)); } 85% { transform: translateY(3px) var(--spore-tf, scale(1)); } 100% { transform: translateY(0) var(--spore-tf, scale(1)); } }
+@keyframes sporeBounceOut { 0% { transform: translateY(0) var(--spore-tf, scale(1)); } 25% { opacity: var(--spore-op, 1); transform: translateY(-10px) var(--spore-tf, scale(1)); } 100% { opacity: 0; transform: translateY(60px) var(--spore-tf, scale(1)); } }
 @keyframes sporeTypeIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes sporeTypeOut { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 100% 0 0); } }
-@keyframes sporeFlipIn { from { opacity: 0; transform: perspective(600px) rotateY(90deg); } to { opacity: 1; transform: perspective(600px) rotateY(0); } }
-@keyframes sporeFlipOut { from { opacity: 1; transform: perspective(600px) rotateY(0); } to { opacity: 0; transform: perspective(600px) rotateY(-90deg); } }
-@keyframes sporeZoomIn { from { opacity: 0; transform: scale(0.05); } to { opacity: 1; transform: scale(1); } }
-@keyframes sporeZoomOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.8); } }
-@keyframes sporeSpringIn { 0% { opacity: 0; transform: scale(0.3); } 45% { opacity: 1; transform: scale(1.12); } 65% { transform: scale(0.94); } 82% { transform: scale(1.03); } 100% { opacity: 1; transform: scale(1); } }
-@keyframes sporeSpringOut { 0% { opacity: 1; transform: scale(1); } 30% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(0.3); } }
-@keyframes sporeBlurIn { from { opacity: 0; filter: blur(14px); } to { opacity: 1; filter: blur(0); } }
-@keyframes sporeBlurOut { from { opacity: 1; filter: blur(0); } to { opacity: 0; filter: blur(14px); } }
-@keyframes sporeEmphBounce { 0%, 20%, 53%, 80%, 100% { transform: translateY(0); } 40%, 43% { transform: translateY(-18px); } 70% { transform: translateY(-9px); } 90% { transform: translateY(-3px); } }
-@keyframes sporeEmphPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
-@keyframes sporeEmphWobble { 0%, 100% { transform: none; } 15% { transform: translateX(-8%) rotate(-5deg); } 30% { transform: translateX(6%) rotate(3deg); } 45% { transform: translateX(-4%) rotate(-3deg); } 60% { transform: translateX(3%) rotate(2deg); } 75% { transform: translateX(-1%) rotate(-1deg); } }
-@keyframes sporeEmphTada { 0%, 100% { transform: scale(1) rotate(0); } 10%, 20% { transform: scale(0.92) rotate(-3deg); } 30%, 50%, 70%, 90% { transform: scale(1.1) rotate(3deg); } 40%, 60%, 80% { transform: scale(1.1) rotate(-3deg); } }
-@keyframes sporeEmphFlip { from { transform: perspective(600px) rotateY(0); } to { transform: perspective(600px) rotateY(360deg); } }
-@keyframes sporeEmphSpring { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.15); } 50% { transform: scale(0.92); } 70% { transform: scale(1.05); } 85% { transform: scale(0.98); } }
+@keyframes sporeFlipIn { from { opacity: 0; transform: perspective(600px) rotateY(90deg) var(--spore-tf, scale(1)); } to { transform: perspective(600px) rotateY(0) var(--spore-tf, scale(1)); } }
+@keyframes sporeFlipOut { from { transform: perspective(600px) rotateY(0) var(--spore-tf, scale(1)); } to { opacity: 0; transform: perspective(600px) rotateY(-90deg) var(--spore-tf, scale(1)); } }
+@keyframes sporeZoomIn { from { opacity: 0; transform: scale(0.05) var(--spore-tf, scale(1)); } to { transform: scale(1) var(--spore-tf, scale(1)); } }
+@keyframes sporeZoomOut { from { transform: scale(1) var(--spore-tf, scale(1)); } to { opacity: 0; transform: scale(1.8) var(--spore-tf, scale(1)); } }
+@keyframes sporeSpringIn { 0% { opacity: 0; transform: scale(0.3) var(--spore-tf, scale(1)); } 45% { opacity: var(--spore-op, 1); transform: scale(1.12) var(--spore-tf, scale(1)); } 65% { transform: scale(0.94) var(--spore-tf, scale(1)); } 82% { transform: scale(1.03) var(--spore-tf, scale(1)); } 100% { transform: scale(1) var(--spore-tf, scale(1)); } }
+@keyframes sporeSpringOut { 0% { transform: scale(1) var(--spore-tf, scale(1)); } 30% { opacity: var(--spore-op, 1); transform: scale(1.1) var(--spore-tf, scale(1)); } 100% { opacity: 0; transform: scale(0.3) var(--spore-tf, scale(1)); } }
+@keyframes sporeBlurIn { from { opacity: 0; filter: blur(14px); } to { filter: blur(0); } }
+@keyframes sporeBlurOut { from { filter: blur(0); } to { opacity: 0; filter: blur(14px); } }
+@keyframes sporeEmphBounce { 0%, 20%, 53%, 80%, 100% { transform: translateY(0) var(--spore-tf, scale(1)); } 40%, 43% { transform: translateY(-18px) var(--spore-tf, scale(1)); } 70% { transform: translateY(-9px) var(--spore-tf, scale(1)); } 90% { transform: translateY(-3px) var(--spore-tf, scale(1)); } }
+@keyframes sporeEmphPulse { 0%, 100% { transform: scale(1) var(--spore-tf, scale(1)); } 50% { transform: scale(1.08) var(--spore-tf, scale(1)); } }
+@keyframes sporeEmphWobble { 0%, 100% { transform: translateX(0) rotate(0) var(--spore-tf, scale(1)); } 15% { transform: translateX(-8%) rotate(-5deg) var(--spore-tf, scale(1)); } 30% { transform: translateX(6%) rotate(3deg) var(--spore-tf, scale(1)); } 45% { transform: translateX(-4%) rotate(-3deg) var(--spore-tf, scale(1)); } 60% { transform: translateX(3%) rotate(2deg) var(--spore-tf, scale(1)); } 75% { transform: translateX(-1%) rotate(-1deg) var(--spore-tf, scale(1)); } }
+@keyframes sporeEmphTada { 0%, 100% { transform: scale(1) rotate(0) var(--spore-tf, scale(1)); } 10%, 20% { transform: scale(0.92) rotate(-3deg) var(--spore-tf, scale(1)); } 30%, 50%, 70%, 90% { transform: scale(1.1) rotate(3deg) var(--spore-tf, scale(1)); } 40%, 60%, 80% { transform: scale(1.1) rotate(-3deg) var(--spore-tf, scale(1)); } }
+@keyframes sporeEmphFlip { from { transform: perspective(600px) rotateY(0) var(--spore-tf, scale(1)); } to { transform: perspective(600px) rotateY(360deg) var(--spore-tf, scale(1)); } }
+@keyframes sporeEmphSpring { 0%, 100% { transform: scale(1) var(--spore-tf, scale(1)); } 30% { transform: scale(1.15) var(--spore-tf, scale(1)); } 50% { transform: scale(0.92) var(--spore-tf, scale(1)); } 70% { transform: scale(1.05) var(--spore-tf, scale(1)); } 85% { transform: scale(0.98) var(--spore-tf, scale(1)); } }
 @keyframes sporeEmphGlow { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); } 50% { filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.9)); } }
 
 .spore-anim-fade-in { animation: sporeFadeIn 0.3s ease-out both; }
@@ -131,22 +138,26 @@ ANIMATION_CSS = """
 """.strip()
 
 VALUE_CHANGE_ANIMATION_CSS = """
-@keyframes sporeValueFadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sporeValueFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sporeValueFadeIn { from { opacity: 0; } }
+@keyframes sporeValueFadeOut { to { opacity: 0; } }
 @keyframes sporeValueSlideIn {
-  from { transform: translateX(-30px); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+  from { transform: translateX(-30px) var(--spore-tf, scale(1)); opacity: 0; }
+  to { transform: translateX(0) var(--spore-tf, scale(1)); }
 }
 @keyframes sporeValueBounce {
-  0%, 20%, 53%, 80%, 100% { transform: translate3d(0, 0, 0); }
-  40%, 43% { transform: translate3d(0, -12px, 0); }
-  70% { transform: translate3d(0, -6px, 0); }
-  90% { transform: translate3d(0, -2px, 0); }
+  0%, 20%, 53%, 80%, 100% { transform: translate3d(0, 0, 0) var(--spore-tf, scale(1)); }
+  40%, 43% { transform: translate3d(0, -12px, 0) var(--spore-tf, scale(1)); }
+  70% { transform: translate3d(0, -6px, 0) var(--spore-tf, scale(1)); }
+  90% { transform: translate3d(0, -2px, 0) var(--spore-tf, scale(1)); }
 }
 @keyframes sporeValuePulse {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.06); }
-  100% { transform: scale(1); }
+  0% { transform: scale(1) var(--spore-tf, scale(1)); }
+  50% { transform: scale(1.06) var(--spore-tf, scale(1)); }
+  100% { transform: scale(1) var(--spore-tf, scale(1)); }
+}
+/* First: the animation for a new value plays over the continuous pulse. */
+.spore-value-pulse {
+  animation: sporeValuePulse var(--spore-va-dur, 0.5s) var(--spore-va-ease, ease-out) infinite;
 }
 .spore-value-fade-in {
   animation: sporeValueFadeIn var(--spore-va-dur, 0.5s) var(--spore-va-ease, ease-out) both;
@@ -159,9 +170,6 @@ VALUE_CHANGE_ANIMATION_CSS = """
 }
 .spore-value-bounce {
   animation: sporeValueBounce var(--spore-va-dur, 0.5s) var(--spore-va-ease, ease-out) both;
-}
-.spore-value-pulse {
-  animation: sporeValuePulse var(--spore-va-dur, 0.5s) var(--spore-va-ease, ease-out) infinite;
 }
 """.strip()
 
@@ -178,40 +186,39 @@ COUNTER_IMAGE_TRANSITION_CSS = """
   top: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   box-sizing: border-box;
 }
 .spore-counter-image-alt {
   pointer-events: none;
   z-index: 2;
 }
-@keyframes sporeCiFadeOut { from { opacity: 1; } to { opacity: 0; } }
-@keyframes sporeCiFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sporeCiFadeOut { to { opacity: 0; } }
+@keyframes sporeCiFadeIn { from { opacity: 0; } }
 @keyframes sporeCiSlideOut {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(-100%); opacity: 0; }
+  from { transform: translateX(0) var(--spore-tf, scale(1)); }
+  to { transform: translateX(-100%) var(--spore-tf, scale(1)); opacity: 0; }
 }
 @keyframes sporeCiSlideIn {
-  from { transform: translateX(100%); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+  from { transform: translateX(100%) var(--spore-tf, scale(1)); opacity: 0; }
+  to { transform: translateX(0) var(--spore-tf, scale(1)); }
 }
 @keyframes sporeCiBounceOut {
-  0% { transform: scale(1); opacity: 1; }
-  35% { transform: scale(1.08); opacity: 0.9; }
-  100% { transform: scale(0.4); opacity: 0; }
+  0% { transform: scale(1) var(--spore-tf, scale(1)); }
+  35% { transform: scale(1.08) var(--spore-tf, scale(1)); opacity: calc(var(--spore-op, 1) * 0.9); }
+  100% { transform: scale(0.4) var(--spore-tf, scale(1)); opacity: 0; }
 }
 @keyframes sporeCiBounceIn {
-  0% { transform: scale(0.4); opacity: 0; }
-  55% { transform: scale(1.08); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
+  0% { transform: scale(0.4) var(--spore-tf, scale(1)); opacity: 0; }
+  55% { transform: scale(1.08) var(--spore-tf, scale(1)); opacity: var(--spore-op, 1); }
+  100% { transform: scale(1) var(--spore-tf, scale(1)); }
 }
 @keyframes sporeCiRollOut {
-  from { transform: perspective(400px) rotateY(0deg); opacity: 1; }
-  to { transform: perspective(400px) rotateY(90deg); opacity: 0; }
+  from { transform: perspective(400px) rotateY(0deg) var(--spore-tf, scale(1)); }
+  to { transform: perspective(400px) rotateY(90deg) var(--spore-tf, scale(1)); opacity: 0; }
 }
 @keyframes sporeCiRollIn {
-  from { transform: perspective(400px) rotateY(-90deg); opacity: 0; }
-  to { transform: perspective(400px) rotateY(0deg); opacity: 1; }
+  from { transform: perspective(400px) rotateY(-90deg) var(--spore-tf, scale(1)); opacity: 0; }
+  to { transform: perspective(400px) rotateY(0deg) var(--spore-tf, scale(1)); }
 }
 .spore-ci-fade-out {
   animation: sporeCiFadeOut var(--spore-ci-dur, 0.25s) var(--spore-ci-ease, ease-in) both;
@@ -529,6 +536,15 @@ def _compile_twitch_emit_iife(binding: Dict[str, Any], request_id: str) -> str:
         "            console.error('[spore-studio] twitch-api-request emit', e);\n"
         "        }\n"
         "    };\n"
+        # Mycelian may still be signing in to Twitch: ask again, less and less often.
+        "    var __wait = 5000;\n"
+        "    if (socket && socket.on && typeof sporeTwitchNotReady === 'function') {\n"
+        "        socket.on('twitch-api-response', function (data) {\n"
+        "            if (!data || data.requestId !== __payload.requestId || !sporeTwitchNotReady(data)) { return; }\n"
+        "            setTimeout(__go, __wait);\n"
+        "            __wait = Math.min(300000, __wait * 2);\n"
+        "        });\n"
+        "    }\n"
         "    if (socket && socket.connected) { __go(); }\n"
         "    else if (socket) { socket.once('connect', __go); }\n"
         "})();"
@@ -1093,7 +1109,8 @@ def _elements_need_value_change_css(elements: List[Dict[str, Any]]) -> bool:
 WIDGET_CSS = """
 .spore-list { overflow: hidden; display: flex; flex-direction: column; }
 .spore-list-rows { display: flex; flex-direction: column; width: 100%; }
-.spore-list-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-list-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.spore-list[data-spore-list-newest="bottom"] .spore-list-rows { min-height: 0; overflow: hidden; justify-content: flex-end; }
 .spore-list-row.spore-list-in-fade { animation: sporeListIn 0.35s ease-out; }
 .spore-list-row.spore-list-in-slide { animation: sporeListSlide 0.35s ease-out; }
 .spore-list-row.spore-list-out-fade { animation: sporeListOut 0.3s ease-in forwards; }
@@ -1120,17 +1137,18 @@ WIDGET_CSS = """
 .spore-mg-title { font-weight: 800; font-size: 1.05em; }
 .spore-mg-sub { opacity: .75; font-size: .75em; flex: 1; }
 .spore-mg-left { font-weight: 700; font-size: .8em; font-variant-numeric: tabular-nums; }
-.spore-mg-timer { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
+.spore-mg-timer { flex: none; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
 .spore-mg-timer i { display: block; height: 100%; width: 100%; background: var(--spore-accent, #a855f7); transition: width .25s linear; }
-.spore-mg-foot { font-size: .75em; opacity: .85; min-height: 1em; }
-.spore-trivia-q { font-weight: 700; font-size: 1.1em; line-height: 1.3; }
-.spore-trivia-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.spore-trivia-choice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, .08); transition: background .3s, opacity .3s; }
+.spore-mg-foot { font-size: .75em; opacity: .85; min-height: 1em; flex: none; }
+.spore-trivia, .spore-bar_race { overflow: hidden; }
+.spore-trivia-q { font-weight: 700; font-size: calc(1.1em * var(--spore-mg-fit, 1)); line-height: 1.3; flex: none; }
+.spore-trivia-choices { display: grid; grid-template-columns: 1fr 1fr; gap: calc(8px * var(--spore-mg-fit, 1)); font-size: calc(1em * var(--spore-mg-fit, 1)); flex: none; }
+.spore-trivia-choice { display: flex; align-items: center; gap: 10px; padding: calc(8px * var(--spore-mg-fit, 1)) 12px; border-radius: 10px; background: rgba(255, 255, 255, .08); transition: background .3s, opacity .3s; }
 .spore-trivia-choice b { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--spore-accent, #a855f7); font-size: .8em; flex: none; }
 .spore-trivia-choice.is-right { background: rgba(34, 197, 94, .35); }
 .spore-trivia-choice.is-wrong { opacity: .45; }
 .spore-marble-canvas { flex: 1; min-height: 0; width: 100%; display: block; }
-.spore-bars { display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: center; }
+.spore-bars { display: flex; flex-direction: column; gap: calc(8px * var(--spore-mg-fit, 1)); font-size: calc(1em * var(--spore-mg-fit, 1)); flex: 1 0 auto; justify-content: center; }
 .spore-bar-row { display: grid; grid-template-columns: minmax(60px, 22%) 1fr auto; align-items: center; gap: 10px; }
 .spore-bar-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spore-bar-track { height: 1.1em; border-radius: 6px; background: rgba(255, 255, 255, .1); overflow: hidden; }
@@ -1183,32 +1201,32 @@ WIDGET_CSS = """
 .spore-song_queue.is-empty[data-spore-sq-hide-empty="true"] { opacity: 0; transform: translateY(10px); }
 .spore-sq-title { font-size: .65em; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--spore-accent, #1db954); }
 .spore-sq-title:empty, .spore-sq-by:empty, .spore-sq-list:empty { display: none; }
-.spore-sq-now { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-sq-now { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .spore-song_queue:not(.is-empty) .spore-sq-now::before { content: '\\266A  '; color: var(--spore-accent, #1db954); }
 .spore-song_queue.is-empty .spore-sq-now { font-weight: 500; opacity: .75; white-space: normal; }
 .spore-sq-by { font-size: .7em; opacity: .75; }
-.spore-sq-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.spore-sq-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; min-height: 0; overflow: hidden; }
 .spore-viewer_queue { display: flex; flex-direction: column; gap: 6px; padding: 14px 18px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); border-left: 6px solid var(--spore-accent, #38bdf8); overflow: hidden; transition: opacity .35s ease, transform .35s ease; }
 .spore-viewer_queue.is-closed[data-spore-vq-hide-closed="true"] { opacity: 0; transform: translateY(10px); }
 .spore-vq-head { display: flex; align-items: baseline; gap: 8px; }
 .spore-vq-title { flex: 1; font-size: .65em; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--spore-accent, #38bdf8); }
 .spore-vq-count { font-size: .65em; font-weight: 700; opacity: .8; font-variant-numeric: tabular-nums; }
 .spore-vq-title:empty, .spore-vq-playing:empty, .spore-vq-foot:empty { display: none; }
-.spore-vq-playing { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-vq-playing { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .spore-vq-playing::before { content: '\\25B6  '; color: var(--spore-accent, #38bdf8); }
-.spore-vq-list { display: flex; flex-direction: column; gap: 2px; }
-.spore-vq-row { font-size: .75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-vq-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
+.spore-vq-row { flex: none; font-size: .75em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spore-vq-row b { display: inline-block; min-width: 1.8em; opacity: .7; font-variant-numeric: tabular-nums; }
 .spore-vq-note { opacity: .65; }
 .spore-vq-foot { font-size: .7em; opacity: .75; }
 .spore-ad_countdown { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 12px 18px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); transition: opacity .35s ease, transform .35s ease; }
 .spore-ad_countdown.is-idle { opacity: 0; transform: translateY(10px); pointer-events: none; }
-.spore-ad-text { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spore-ad-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
+.spore-ad-text { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-ad-bar { flex: none; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; }
 .spore-ad-bar i { display: block; height: 100%; width: 100%; background: var(--spore-accent, #f59e0b); transition: width .25s linear; }
 .spore-ad_countdown[data-spore-ad-bar="false"] .spore-ad-bar { display: none; }
 .spore-ad_countdown[data-state="break"] .spore-ad-bar i { background: #22c55e; }
-.spore-sq-row { font-size: .7em; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spore-sq-row { flex: none; font-size: .7em; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spore-sq-row-by { opacity: .7; }
 .spore-qa_card { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 16px 20px; box-sizing: border-box; border-radius: 14px; background: rgba(15, 15, 25, .85); border-left: 6px solid var(--spore-accent, #22c55e); transition: opacity .35s ease, transform .35s ease; }
 .spore-qa_card.is-empty[data-spore-qa-hide-empty="true"] { opacity: 0; transform: translateY(10px); }
@@ -1228,6 +1246,7 @@ WIDGET_CSS = """
 .spore-instant_replay[data-spore-replay-fit="contain"] .spore-replay-video { object-fit: contain; }
 .spore-replay-label { position: absolute; top: 12px; left: 12px; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: .8em; background: var(--spore-accent, #ef4444); text-transform: uppercase; letter-spacing: .05em; }
 .spore-replay-label:empty { display: none; }
+.spore-replay-sample { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1em; box-sizing: border-box; text-align: center; font-weight: 700; color: rgba(255, 255, 255, .8); background: repeating-linear-gradient(45deg, #1f2937 0 24px, #111827 24px 48px); }
 .spore-so-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .spore-so-avatar { width: 72px; height: 72px; border-radius: 50%; flex: none; object-fit: cover; border: 3px solid var(--spore-accent, #9146ff); background: rgba(255, 255, 255, .1); }
 .spore-so-text { display: flex; flex-direction: column; min-width: 0; }
@@ -1255,12 +1274,12 @@ WIDGET_CSS = """
 .spore-train_meter.is-idle { opacity: 0; transform: translateY(8px); }
 .spore-train-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-weight: 800; }
 .spore-train-level { opacity: .9; }
-.spore-train-bar { position: relative; height: 18px; border-radius: 999px; overflow: hidden; }
+.spore-train-bar { position: relative; flex: none; height: 18px; border-radius: 999px; overflow: hidden; }
 .spore-train-fill { height: 100%; width: 0; border-radius: inherit; transition: width .5s cubic-bezier(.2,.8,.2,1); }
 .spore-train_meter.is-done .spore-train-fill { animation: sporeTrainPulse .9s ease-in-out infinite alternate; }
 @keyframes sporeTrainPulse { from { filter: brightness(1); } to { filter: brightness(1.5); } }
 .spore-train-foot { display: flex; justify-content: space-between; font-size: .8em; opacity: .85; }
-.spore-train-timer { height: 4px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.12); }
+.spore-train-timer { flex: none; height: 4px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.12); }
 .spore-train-timer-fill { height: 100%; width: 0; transition: width .25s linear; }
 .spore-emote_rain .spore-emote { position: absolute; left: 0; top: 0; object-fit: contain; will-change: transform, opacity; }
 .spore-confetti-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
@@ -1397,6 +1416,9 @@ WIDGET_CSS = """
 .spore-pred-timer-track { height: 4px; border-radius: 2px; background: var(--sp-track); overflow: hidden; }
 .spore-pred-timer-fill { height: 100%; width: 0; border-radius: 2px; background: #22c55e; }
 .spore-pred-outcomes { display: flex; flex-direction: column; min-height: 0; }
+.spore-pred-outcome[hidden] { display: none; }
+.spore-pred-outcome.is-turned { animation: sporePredTurn .4s ease both; }
+@keyframes sporePredTurn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
 .spore-pred-outcome { --sp-pc: #387aff; position: relative; min-width: 0; transition: opacity 0.4s ease; }
 .spore-pred-row { display: flex; align-items: baseline; gap: 0.4em; min-width: 0; }
 .spore-pred-name { flex: 0 1 auto; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sp-pc); }
@@ -1725,6 +1747,8 @@ def compile_bindings(elements: List[Dict[str, Any]]) -> Dict[str, str]:
         css_parts.append(COUNTER_IMAGE_TRANSITION_CSS)
     if _elements_need_progress_bar_css(elements):
         css_parts.append(PROGRESS_BAR_CSS)
+        if uses_bar_shapes(elements):
+            css_parts.append(BAR_SHAPE_CSS)
     if _elements_need_widget_css(elements):
         css_parts.append(_widget_css(elements))
     if _elements_need_marquee_css(elements):

@@ -40,14 +40,14 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
@@ -97,18 +97,45 @@
             "description": "Color for 'keyword'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "keyword_font_family",
             "label": "keyword font family",
             "value": "Roboto-Bold.ttf",
-            "description": "Font Family for 'keyword'."
+            "description": "Font Family for 'keyword'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "color",
+            "id": "keyword_accent_color",
+            "label": "keyword accent color",
+            "value": "#ffffff",
+            "description": "Accent color for 'keyword'."
+        },
+        {
+            "type": "color",
+            "id": "keyword_accent_background",
+            "label": "keyword highlight background",
+            "value": "#7c3aed",
+            "description": "Highlight background for 'keyword'."
+        },
+        {
+            "type": "select",
             "id": "keyword_text_align",
             "label": "keyword text align",
             "value": "center",
-            "description": "Text Align for 'keyword'."
+            "description": "Text Align for 'keyword'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -131,18 +158,31 @@
             "description": "Color for 'count'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "count_font_family",
             "label": "count font family",
             "value": "Roboto-Bold.ttf",
-            "description": "Font Family for 'count'."
+            "description": "Font Family for 'count'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "count_text_align",
             "label": "count text align",
             "value": "center",
-            "description": "Text Align for 'count'."
+            "description": "Text Align for 'count'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -158,7 +198,7 @@
             "id": "count_letter_spacing",
             "label": "count letter spacing",
             "value": 1,
-            "min": 0,
+            "min": -100,
             "max": 4096,
             "description": "Letter Spacing for 'count' (pixels)."
         },
@@ -181,18 +221,31 @@
             "description": "Color for 'closed'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "closed_font_family",
             "label": "closed font family",
             "value": "Roboto-Bold.ttf",
-            "description": "Font Family for 'closed'."
+            "description": "Font Family for 'closed'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "closed_text_align",
             "label": "closed text align",
             "value": "center",
-            "description": "Text Align for 'closed'."
+            "description": "Text Align for 'closed'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -208,7 +261,7 @@
             "id": "closed_letter_spacing",
             "label": "closed letter spacing",
             "value": 1,
-            "min": 0,
+            "min": -100,
             "max": 4096,
             "description": "Letter Spacing for 'closed' (pixels)."
         },
@@ -224,11 +277,14 @@
             "description": "Color for 'entrants'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "entrants_font_family",
             "label": "entrants font family",
             "value": "Roboto-Regular.ttf",
-            "description": "Font Family for 'entrants'."
+            "description": "Font Family for 'entrants'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
             "type": "number",
@@ -242,72 +298,102 @@
         {
             "type": "number",
             "id": "entrants_max_items",
-            "label": "entrants max items",
+            "label": "entrants: Max rows",
             "value": 200.0,
-            "description": "Max Items for 'entrants'."
+            "description": "Max rows (entrants)."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "entrants_newest",
-            "label": "entrants newest",
+            "label": "entrants: New rows go",
             "value": "top",
-            "description": "Newest for 'entrants'."
+            "description": "New rows go (entrants).",
+            "options": [
+                "top",
+                "bottom"
+            ],
+            "option_labels": {
+                "top": "To the top",
+                "bottom": "To the bottom"
+            }
         },
         {
             "type": "text",
             "id": "entrants_row_template",
-            "label": "entrants row template",
+            "label": "entrants: Row text",
             "value": "{username}",
-            "description": "Row Template for 'entrants'."
+            "description": "Row text (entrants)."
         },
         {
             "type": "number",
             "id": "entrants_row_gap",
-            "label": "entrants row gap",
+            "label": "entrants: Row spacing (px)",
             "value": 4.0,
-            "description": "Row Gap for 'entrants'."
+            "description": "Row spacing (px) (entrants)."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "entrants_add_animation",
-            "label": "entrants add animation",
+            "label": "entrants: Add animation",
             "value": "slide side",
-            "description": "Add Animation for 'entrants'."
+            "description": "Add animation (entrants).",
+            "options": [
+                "none",
+                "fade",
+                "slide",
+                "slide side",
+                "bounce"
+            ],
+            "option_labels": {
+                "none": "None",
+                "fade": "Fade",
+                "slide": "Slide",
+                "slide side": "Slide from the side",
+                "bounce": "Bounce"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "entrants_remove_animation",
-            "label": "entrants remove animation",
+            "label": "entrants: Remove animation",
             "value": "fade",
-            "description": "Remove Animation for 'entrants'."
+            "description": "Remove animation (entrants).",
+            "options": [
+                "none",
+                "fade"
+            ],
+            "option_labels": {
+                "none": "None",
+                "fade": "Fade"
+            }
         },
         {
             "type": "number",
             "id": "entrants_row_lifetime_s",
-            "label": "entrants row lifetime s",
+            "label": "entrants: Remove rows after (seconds)",
             "value": 0.0,
-            "description": "Row Lifetime S for 'entrants'."
+            "description": "Remove rows after (seconds) (entrants)."
         },
         {
             "type": "color",
             "id": "entrants_row_background",
-            "label": "entrants row background",
+            "label": "entrants: Row background",
             "value": "rgba(255,255,255,0.06)",
-            "description": "Row Background for 'entrants'."
+            "description": "Row background (entrants)."
         },
         {
             "type": "number",
             "id": "entrants_row_padding",
-            "label": "entrants row padding",
+            "label": "entrants: Row padding (px)",
             "value": 6.0,
-            "description": "Row Padding for 'entrants'."
+            "description": "Row padding (px) (entrants)."
         },
         {
             "type": "number",
             "id": "entrants_row_radius",
-            "label": "entrants row radius",
+            "label": "entrants: Row corner radius (px)",
             "value": 6.0,
-            "description": "Row Radius for 'entrants'."
+            "description": "Row corner radius (px) (entrants)."
         },
         {
             "type": "separator",
@@ -344,18 +430,31 @@
             "description": "Color for 'winner_heading'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "winner_heading_font_family",
             "label": "winner_heading font family",
             "value": "Roboto-Bold.ttf",
-            "description": "Font Family for 'winner_heading'."
+            "description": "Font Family for 'winner_heading'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "winner_heading_text_align",
             "label": "winner_heading text align",
             "value": "center",
-            "description": "Text Align for 'winner_heading'."
+            "description": "Text Align for 'winner_heading'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -374,18 +473,31 @@
             "description": "Color for 'winner_names'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "winner_names_font_family",
             "label": "winner_names font family",
             "value": "Roboto-Bold.ttf",
-            "description": "Font Family for 'winner_names'."
+            "description": "Font Family for 'winner_names'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "winner_names_text_align",
             "label": "winner_names text align",
             "value": "center",
-            "description": "Text Align for 'winner_names'."
+            "description": "Text Align for 'winner_names'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -403,56 +515,61 @@
         {
             "type": "number",
             "id": "confetti_particle_count",
-            "label": "confetti particle count",
+            "label": "confetti: Pieces",
             "value": 150.0,
-            "description": "Particle Count for 'confetti'."
+            "description": "Pieces (confetti)."
         },
         {
             "type": "number",
             "id": "confetti_duration_s",
-            "label": "confetti duration s",
+            "label": "confetti: Duration (seconds)",
             "value": 5.0,
-            "description": "Duration S for 'confetti'."
+            "description": "Duration (seconds) (confetti)."
         },
         {
             "type": "number",
             "id": "confetti_spread",
-            "label": "confetti spread",
+            "label": "confetti: Spread (degrees)",
             "value": 70.0,
-            "description": "Spread for 'confetti'."
+            "description": "Spread (degrees) (confetti)."
         },
         {
             "type": "select",
             "id": "confetti_origin",
-            "label": "confetti origin",
+            "label": "confetti: Burst from",
             "value": "sides",
-            "description": "Origin for 'confetti'.",
+            "description": "Burst from (confetti).",
             "options": [
                 "sides",
                 "center",
                 "top"
-            ]
+            ],
+            "option_labels": {
+                "sides": "Both sides",
+                "center": "Center",
+                "top": "Top edge"
+            }
         },
         {
             "type": "number",
             "id": "confetti_particle_size",
-            "label": "confetti particle size",
+            "label": "confetti: Piece size (px)",
             "value": 10.0,
-            "description": "Particle Size for 'confetti'."
+            "description": "Piece size (px) (confetti)."
         },
         {
             "type": "number",
             "id": "confetti_gravity",
-            "label": "confetti gravity",
+            "label": "confetti: Gravity",
             "value": 1.0,
-            "description": "Gravity for 'confetti'."
+            "description": "Gravity (confetti)."
         },
         {
             "type": "text",
             "id": "confetti_colors",
-            "label": "confetti colors",
+            "label": "confetti: Colors",
             "value": "#7c3aed\n#2563eb\n#e11d48\n#16a34a\n#d97706\n#facc15",
-            "description": "Colors for 'confetti'."
+            "description": "Colors (confetti)."
         }
     ],
     "streamdeck_options": {

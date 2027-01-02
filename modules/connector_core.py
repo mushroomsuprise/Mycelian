@@ -443,6 +443,7 @@ class ActionType(Enum):
     # Alerts and the chat banner
     ALERT_CONTROL = "alert_control"
     CLEAR_BANNER = "clear_banner"
+    SCENE_BOX = "scene_box"
 
     # Chatbot features
     GIVEAWAY_CONTROL = "giveaway_control"

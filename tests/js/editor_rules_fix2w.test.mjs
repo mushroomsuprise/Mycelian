@@ -216,6 +216,15 @@ test("Text fields: the picture action asks for its own file; own text starts fro
     setValue(s.win, actionCard(s, 0).querySelector('[data-fd="action-text"]'), "logo.png", ["input"]);
     assert.equal(w.actions[0].text, "logo.png");
     assert.ok(fdLines(s).some((l) => l === "act:At 0 s: Change the picture to logo.png"), fdLines(s).join(" | "));
+    // the file can be chosen right here; typing an address shows in the same field
+    const files = () => actionCard(s, 0).querySelector('[data-fd="action-file"] select');
+    assert.equal(files().value, "__custom__");
+    s.E.state.assetSnapshot = { files: [{ kind: "image", url: "/assets/zz/cat.png", name: "cat.png" }, { kind: "audio", url: "/a.mp3", name: "a.mp3" }] };
+    s.win.SporeMediaField.refresh();
+    assert.deepEqual(files().options.map((o) => o.textContent), ["Choose a picture", "cat.png", "What is typed below"]);
+    setValue(s.win, files(), "/assets/zz/cat.png", ["change"]);
+    assert.equal(w.actions[0].text, "/assets/zz/cat.png");
+    assert.equal(actionCard(s, 0).querySelector('[data-fd="action-text"]').value, "/assets/zz/cat.png");
     s.E.closeFeedDialog();
     // "Its own text" on a key press that sends no username starts empty, kept as own text and flagged
     const t = await s.add("text");

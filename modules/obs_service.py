@@ -808,7 +808,7 @@ class ObsServiceImpl:
                 if fut is not None:
                     fut.set_result((False, "OBS is not connected", None))
                 continue
-            if op == "__scene_browser_urls__":
+            if op in ("__scene_browser_urls__", "__repoint_browser_sources__"):
                 if fut is not None:
                     fut.set_result((False, "OBS is not connected", None))
                 continue
@@ -880,6 +880,12 @@ class ObsServiceImpl:
                         if fut:
                             fut.set_result((True, None))
                     continue
+                if op == "__read_mutes__":
+                    if self._req_client is not None:
+                        self._tell_overlays()
+                    if fut:
+                        fut.set_result((self._req_client is not None, None))
+                    continue
                 if op == "__browser_source_size__":
                     if self._req_client is None:
                         if fut:
@@ -930,6 +936,20 @@ class ObsServiceImpl:
                             if fut:
                                 fut.set_result((False, str(e), None))
                     continue
+                if op == "__program_screenshot__":
+                    if self._req_client is None:
+                        if fut:
+                            fut.set_result((False, "Not connected", None))
+                    else:
+                        try:
+                            picture = self._program_screenshot_locked()
+                            if fut:
+                                fut.set_result((True, None, picture))
+                        except Exception as e:
+                            self._note_request_error(e)
+                            if fut:
+                                fut.set_result((False, str(e), None))
+                    continue
                 if op == "__health_stats__":
                     if self._req_client is None:
                         if fut:
@@ -968,6 +988,20 @@ class ObsServiceImpl:
                             payload = self._scene_browser_urls_locked()
                             if fut:
                                 fut.set_result((True, None, payload))
+                        except Exception as e:
+                            self._note_request_error(e)
+                            if fut:
+                                fut.set_result((False, str(e), None))
+                    continue
+                if op == "__repoint_browser_sources__":
+                    if self._req_client is None:
+                        if fut:
+                            fut.set_result((False, "Not connected", None))
+                    else:
+                        try:
+                            names = self._repoint_browser_sources_locked(**(kw or {}))
+                            if fut:
+                                fut.set_result((True, None, names))
                         except Exception as e:
                             self._note_request_error(e)
                             if fut:
@@ -1299,6 +1333,12 @@ class ObsServiceImpl:
                 logger.debug("OBS ReqClient disconnect: %s", e)
         self._set_phase("disconnected")
         try:
+            from . import stream_state
+
+            stream_state.obs_disconnected()
+        except Exception:
+            logger.debug("Overlays weren't told that OBS is gone", exc_info=True)
+        try:
             from .obs_browser_docks import schedule_dock_boot_migrate_if_obs_exits
 
             schedule_dock_boot_migrate_if_obs_exits()
@@ -1317,7 +1357,28 @@ class ObsServiceImpl:
             except Exception:
                 pass
 
+    def _tell_overlays(self) -> None:
+        """Give overlays the scene, the recording and the mutes they asked about (on the OBS thread)."""
+        try:
+            from . import stream_state
+
+            mutes: Dict[str, bool] = {}
+            for name in stream_state.wanted_inputs():
+                try:
+                    mutes[name] = bool(_attr(self._req_client.get_input_mute(name), "input_muted", "inputMuted"))
+                except Exception as e:
+                    logger.debug("OBS has no mute for %r: %s", name, e)  # renamed, or no sound
+            stream_state.obs_snapshot(self.get_connector_snapshot(), mutes)
+        except Exception:
+            logger.debug("Overlays weren't told about OBS", exc_info=True)
+
     def _enqueue_connector_event(self, event_data: Dict[str, Any]) -> None:
+        try:
+            from . import stream_state
+
+            stream_state.obs_event(event_data)
+        except Exception:
+            logger.debug("OBS event didn't reach overlays", exc_info=True)
         loop = self._connector_loop
         if loop is None or not loop.is_running():
             return
@@ -1616,6 +1677,7 @@ class ObsServiceImpl:
             self._snapshot["sources_by_scene"] = by_scene
             self._snapshot["current_program_scene_name"] = current_program_scene_name
             self._snapshot["filters_by_source"] = filters
+        self._tell_overlays()
 
     def lookup_browser_source_size(
         self,
@@ -1723,6 +1785,25 @@ class ObsServiceImpl:
         if isinstance(raw, tuple) and raw and raw[0] and isinstance(payload, dict):
             return True, payload
         return False, empty
+
+    def repoint_browser_sources_blocking(
+        self, *, port: Any, old_route: str, new_route: str, apply: bool, timeout_s: float = 12.0
+    ) -> Tuple[bool, List[str]]:
+        """Browser sources that open ``/old_route``; with *apply* they open ``/new_route`` from now on.
+
+        For an overlay page that got another address. Returns ``(ok, source names)``.
+        Do not call from the NiceGUI main thread.
+        """
+        if not self.is_connected():
+            return False, []
+        fut = self.enqueue_obs_request("__repoint_browser_sources__", {
+            "port": port, "old_route": old_route, "new_route": new_route, "apply": bool(apply)})
+        try:
+            ok, _error, names = fut.result(timeout=timeout_s)
+        except Exception as e:
+            logger.debug("OBS browser address change failed: %s", e)
+            return False, []
+        return bool(ok), [str(n) for n in names or []]
 
     def enqueue_refresh_mycelian_browser_sources(
         self,
@@ -2049,6 +2130,64 @@ class ObsServiceImpl:
                         urls.append(found)
             urls_by_scene[scene_name] = urls
         return {"taken_names": taken_names, "urls_by_scene": urls_by_scene}
+
+    def program_screenshot_blocking(self, timeout_s: float = 10.0) -> Tuple[bool, str]:
+        """A JPEG of what OBS sends out now, as a ``data:`` address. Not for the main thread."""
+        if not self.is_connected():
+            return False, "OBS is not connected"
+        try:
+            raw = self.enqueue_obs_request("__program_screenshot__").result(timeout=timeout_s)
+        except Exception as e:
+            logger.debug("OBS screenshot failed: %s", e)
+            return False, str(e) or "No answer from OBS"
+        if isinstance(raw, tuple) and len(raw) > 2 and raw[0]:
+            return True, str(raw[2])
+        return False, str((raw[1] if isinstance(raw, tuple) and len(raw) > 1 else "") or "OBS sent no picture")
+
+    def _program_screenshot_locked(self) -> str:
+        cl = self._req_client
+        scene = (cl.send("GetCurrentProgramScene", {}, raw=True) or {}).get("currentProgramSceneName")
+        if not scene:
+            raise RuntimeError("OBS has no scene on air")
+        answer = cl.send("GetSourceScreenshot", {"sourceName": scene, "imageFormat": "jpg"}, raw=True) or {}
+        return str(answer.get("imageData") or "")
+
+    def _repoint_browser_sources_locked(
+        self, port: Any, old_route: str, new_route: str, apply: bool
+    ) -> List[str]:
+        """Worker-thread: find (and with *apply* change) the sources that open ``/old_route``."""
+        from urllib.parse import quote, unquote
+
+        from .obs_browser_source_match import is_mycelian_overlay_url, parse_browser_source_url
+
+        cl = self._req_client
+        if cl is None:
+            raise RuntimeError("OBS is not connected")
+        found: List[str] = []
+        for row in self._list_browser_source_input_rows_locked():
+            name = str(_attr(row, "input_name", "inputName") or "")
+            if not name:
+                continue
+            try:
+                settings_resp = cl.get_input_settings(name)
+            except Exception as e:
+                logger.debug("OBS browser URL skip %s: %s", name, e)
+                continue
+            settings = _attr(settings_resp, "input_settings", "inputSettings")
+            if not isinstance(settings, dict) or settings.get("is_local_file"):
+                continue
+            url = settings.get("url")
+            if not is_mycelian_overlay_url(url, int(port), [old_route, quote(old_route)]):
+                continue
+            parsed = parse_browser_source_url(url)
+            if unquote(parsed.path or "").strip("/") == new_route:  # only upper/lower case changed
+                continue
+            if apply:
+                # Only the page's name: the host, port and anything after ? stay.
+                new_url = parsed._replace(path="/" + quote(new_route)).geturl()
+                cl.set_input_settings(name, {"url": new_url}, True)
+            found.append(name)
+        return found
 
     def _source_showing_locked(self, source_name: str) -> bool:
         """True when OBS shows the source anywhere; True too when OBS can't say."""

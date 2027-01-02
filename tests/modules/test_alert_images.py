@@ -149,6 +149,15 @@ def test_lists_are_fetched_once_and_a_failure_is_not_repeated_at_once(services):
     assert ai._sources["badges"].data is None
 
 
+def test_chat_badges_for_the_chat_box(services):
+    services.api.is_connected = False
+    assert ai.chat_badges() == {}
+    ai._reset_for_tests()
+    services.api.is_connected = True
+    found = ai.chat_badges()
+    assert found["subscriber"]["3"] == CDN + "b3" and ai.chat_badges() is found
+
+
 def test_anonymous_viewers_and_made_up_preview_viewers_are_not_looked_up(services):
     assert images({"type": "cheer", "username": "Anonymous", "amt_cheered": 5}) == {}
     assert images({"type": "cheer", "anonymous": True, "amt_cheered": 5}) == {}

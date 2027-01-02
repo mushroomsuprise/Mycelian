@@ -343,9 +343,9 @@ test("rename from Layers: double-click, Enter renames with refs; duplicates keep
 test("element menu items and disabled states", async () => {
     const s = await boot();
     const labels = (id) => [...s.E.elementMenuItems(id).filter((i) => i !== "-").map((i) => (i.disabled ? "-" : "+") + i.label)];
-    assert.deepEqual(labels("a"), ["+Duplicate", "+Scale…", "+Bring forward", "-Send backward", "+Bring to front", "-Send to back",
+    assert.deepEqual(labels("a"), ["+Duplicate", "+Copy", "+Cut", "+Copy style", "+Scale…", "+Put in a container", "+Bring forward", "-Send backward", "+Bring to front", "-Send to back",
         "+Hide in editor", "+Lock", "+Rename…", "+Delete"]);
-    assert.deepEqual(labels("b").slice(2, 6), ["-Bring forward", "+Send backward", "-Bring to front", "+Send to back"]);
+    assert.deepEqual(labels("b").slice(6, 10), ["-Bring forward", "+Send backward", "-Bring to front", "+Send to back"]);
     s.E.setLocked("b", true);
     s.E.setEditorHidden("b", true);
     assert.ok(labels("b").includes("+Unlock") && labels("b").includes("+Show in editor"));
@@ -367,7 +367,7 @@ test("right-click on a layer row or a canvas block opens the menu; picking runs 
     const ev = fire(s.win, row(s, "a"), "contextmenu", { clientX: 20, clientY: 20 });
     assert.ok(ev.defaultPrevented, "no browser menu");
     assert.equal(s.E.state.selectedId, "a");
-    assert.equal(menuItems(s).length, 10);
+    assert.equal(menuItems(s).length, 14);
     assert.equal(row(s, "a").getAttribute("aria-expanded"), "true", "anchored on the row");
     s.$$(".ss-menu .ss-menu__item").find((b) => b.textContent.includes("Bring to front")).click();
     assert.deepEqual(ids(s), ["box", "b", "a", "top"]);

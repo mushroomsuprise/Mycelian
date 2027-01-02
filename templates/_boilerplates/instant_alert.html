@@ -63,6 +63,58 @@
             scaleOut: { in: 'spore-anim-scalein', out: 'spore-anim-scaleout' },
             none: { in: '', out: '' }
         };
+        /* Takes every entrance and exit class off a block and ends one that is still running. */
+        function sporeClearAnimClasses(el) {
+            el._sporeAnimRun = (el._sporeAnimRun || 0) + 1;
+            var k;
+            for (k in SPORE_ANIM_CLASS_MAP) {
+                if (!Object.prototype.hasOwnProperty.call(SPORE_ANIM_CLASS_MAP, k)) { continue; }
+                if (SPORE_ANIM_CLASS_MAP[k].in) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].in); }
+                if (SPORE_ANIM_CLASS_MAP[k].out) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].out); }
+            }
+            el.style.animationDuration = '';
+            el.style.animationTimingFunction = '';
+        }
+        /* A see-through block animates up to its own opacity, not to solid (--spore-op in the keyframes). */
+        function sporeMarkOwnOpacity(el) {
+            /* In the middle of an entrance or exit, which marked it, it is not the block's own. */
+            if (/\bspore-anim-/.test(el.className || '')) { return; }
+            var own = NaN;
+            try { own = parseFloat(window.getComputedStyle(el).opacity); } catch (eOp) {}
+            el.style.setProperty('--spore-op', isNaN(own) ? '1' : String(own));
+        }
+        /* Videos that play automatically start when their block appears, and every video stops
+           when its block is hidden. A loop that is already running goes on. */
+        function sporePlayShownVideos(el, restart) {
+            if (typeof sporeSoundShown === 'function') { sporeSoundShown(el, restart); }
+            var nodes = el.querySelectorAll('video.spore-video-visual');
+            for (var i = 0; i < nodes.length; i++) {
+                var v = nodes[i];
+                if (!v.autoplay || v.closest('[data-spore-hidden="true"]')) { continue; }
+                if (!v.paused && !v.ended && (v.loop || !restart)) { continue; }
+                try {
+                    v.currentTime = 0;
+                    var p = v.play();
+                    if (p && typeof p.catch === 'function') { p.catch(function () {}); }
+                } catch (eVid) {}
+            }
+        }
+        function sporePauseVideos(el) {
+            var nodes = el.querySelectorAll('video.spore-video-visual');
+            for (var i = 0; i < nodes.length; i++) {
+                try { nodes[i].pause(); } catch (ePause) {}
+            }
+            if (typeof sporeSoundHidden === 'function') { sporeSoundHidden(el); }
+        }
+        /* Ends a volume fade that is still running. Returns it, or null: volume (where the fade
+           leaves the sound) and done (what had to happen after a fade-out). */
+        function sporeStopFade(au) {
+            var fade = au._sporeFade;
+            if (!fade) { return null; }
+            clearInterval(fade.timer);
+            au._sporeFade = null;
+            return fade;
+        }
         /* Elements this alert revealed; a skip hides them again at once. */
         var sporeShownIds = {};
         function sporeHideShownNow() {
@@ -72,18 +124,65 @@
                 var el = document.getElementById(id);
                 if (!el) { continue; }
                 el._sporeVisToken = (el._sporeVisToken || 0) + 1;
-                var k;
-                for (k in SPORE_ANIM_CLASS_MAP) {
-                    if (!Object.prototype.hasOwnProperty.call(SPORE_ANIM_CLASS_MAP, k)) { continue; }
-                    if (SPORE_ANIM_CLASS_MAP[k].in) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].in); }
-                    if (SPORE_ANIM_CLASS_MAP[k].out) { el.classList.remove(SPORE_ANIM_CLASS_MAP[k].out); }
-                }
-                el.style.animationDuration = '';
-                el.style.animationTimingFunction = '';
+                el._sporeLeaving = false;
+                sporeClearAnimClasses(el);
                 el.style.visibility = '';
                 el.setAttribute('data-spore-hidden', 'true');
+                sporePauseVideos(el);
             }
             sporeShownIds = {};
+        }
+        /* What the alert on screen still has planned ("then after" steps, the end of "Show for").
+           sporeRunning is set only while rules of an alert run. */
+        var sporeAlertRun = null;
+        var sporeRunning = null;
+        /* setTimeout that belongs to the alert whose rules are running, if any. A skip cancels it
+           and calls onSkip(run) instead. */
+        function sporeLater(fn, ms, onSkip) {
+            var run = sporeRunning;
+            if (!run) { return setTimeout(fn, ms); }
+            var job = { onSkip: onSkip || null, id: null };
+            job.id = setTimeout(function () {
+                var at = run.jobs.indexOf(job);
+                if (at >= 0) { run.jobs.splice(at, 1); }
+                var before = sporeRunning;
+                sporeRunning = run;
+                try { fn(); } finally { sporeRunning = before; }
+            }, ms);
+            run.jobs.push(job);
+            return job.id;
+        }
+        /* Runs the rules on one alert. */
+        function sporeRunAlert(eventName, data) {
+            sporeShownIds = {};
+            sporeAlertRun = { jobs: [], hid: {}, back: [] };
+            sporeRunning = sporeAlertRun;
+            try {
+                sporeApplyBindings(eventName, data);
+            } finally {
+                sporeRunning = null;
+            }
+        }
+        /* The alert on screen is skipped: nothing of it may happen later. Blocks it showed are
+           hidden, and blocks it had hidden for its duration come back. */
+        function sporeSkipAlertRun() {
+            var run = sporeAlertRun;
+            var i;
+            sporeAlertRun = null;
+            if (run) {
+                var jobs = run.jobs;
+                run.jobs = [];
+                for (i = 0; i < jobs.length; i++) { clearTimeout(jobs[i].id); }
+                for (i = 0; i < jobs.length; i++) {
+                    try {
+                        if (jobs[i].onSkip) { jobs[i].onSkip(run); }
+                    } catch (errSkip) {
+                        console.error('[__TEMPLATE_NAME__] skip error', errSkip);
+                    }
+                }
+            }
+            sporeHideShownNow();
+            for (i = 0; run && i < run.back.length; i++) { sporeShow(run.back[i], null); }
         }
         function sporeAnimClassFor(type, dir) {
             var m = SPORE_ANIM_CLASS_MAP[type] || SPORE_ANIM_CLASS_MAP.none;
@@ -120,14 +219,17 @@
             if (!el) { if (done) { done(); } return; }
             var cfg = sporeReadAnimConfig(el, override);
             var cls = sporeAnimClassFor(cfg.animIn, 'in');
+            sporeClearAnimClasses(el);
             if (!cls || cfg.animIn === 'none') { if (done) { done(); } return; }
             var ms = cfg.animInMs == null ? 300 : Math.max(0, cfg.animInMs);
-            el.classList.remove(cls);
+            var animRun = el._sporeAnimRun;
+            sporeMarkOwnOpacity(el);
             void el.offsetWidth;
             el.style.animationDuration = (ms / 1000) + 's';
             el.style.animationTimingFunction = cfg.easing || 'ease-out';
             el.classList.add(cls);
             setTimeout(function () {
+                if (el._sporeAnimRun !== animRun) { return; } /* a newer animation took over */
                 try { el.classList.remove(cls); } catch (e0) {}
                 el.style.animationDuration = '';
                 el.style.animationTimingFunction = '';
@@ -138,14 +240,17 @@
             if (!el) { if (done) { done(); } return; }
             var cfg = sporeReadAnimConfig(el, override);
             var cls = sporeAnimClassFor(cfg.animOut, 'out');
+            sporeClearAnimClasses(el);
             if (!cls || cfg.animOut === 'none') { if (done) { done(); } return; }
             var ms = cfg.animOutMs == null ? 300 : Math.max(0, cfg.animOutMs);
-            el.classList.remove(cls);
+            var animRun = el._sporeAnimRun;
+            sporeMarkOwnOpacity(el);
             void el.offsetWidth;
             el.style.animationDuration = (ms / 1000) + 's';
             el.style.animationTimingFunction = cfg.easing || 'ease-in';
             el.classList.add(cls);
             setTimeout(function () {
+                if (el._sporeAnimRun !== animRun) { return; } /* a newer animation took over */
                 try { el.classList.remove(cls); } catch (e1) {}
                 el.style.animationDuration = '';
                 el.style.animationTimingFunction = '';
@@ -160,6 +265,8 @@
             el._sporeVisToken = (el._sporeVisToken || 0) + 1;
             var cfg = sporeReadAnimConfig(el, override);
             var showToken = el._sporeVisToken;
+            var appears = el.getAttribute('data-spore-hidden') === 'true' || !!el._sporeLeaving;
+            el._sporeLeaving = false;
             /* Laid out at once but invisible until the entrance delay ends. */
             el.style.visibility = cfg.delayMs > 0 ? 'hidden' : '';
             el.removeAttribute('data-spore-hidden');
@@ -171,6 +278,7 @@
                 }
                 el.style.visibility = '';
                 sporeAnimateIn(el, override, null);
+                sporePlayShownVideos(el, appears);
             };
             if (cfg.delayMs > 0) {
                 setTimeout(run, cfg.delayMs);
@@ -190,38 +298,51 @@
             /* Already hidden: nothing to fade (audio still gets paused below). */
             if (!au && el.getAttribute('data-spore-hidden') === 'true') { return; }
             var token = el._sporeVisToken = (el._sporeVisToken || 0) + 1;
+            if (sporeRunning && !sporeShownIds[id] && el.getAttribute('data-spore-hidden') !== 'true') { sporeRunning.hid[id] = true; }
+            el._sporeLeaving = true;
+            function hideNow() {
+                el._sporeLeaving = false;
+                el.setAttribute('data-spore-hidden', 'true');
+                el.style.visibility = '';
+                sporePauseVideos(el);
+            }
             function applyHidden() {
                 /* A show since this hide (e.g. during an audio fade) cancels it. */
                 if (el._sporeVisToken !== token) { return; }
                 var cfg = sporeReadAnimConfig(el, override);
                 var cls = sporeAnimClassFor(cfg.animOut, 'out');
                 if (!cls || cfg.animOut === 'none') {
-                    el.setAttribute('data-spore-hidden', 'true');
-                    el.style.visibility = '';
+                    hideNow();
                     return;
                 }
                 sporeAnimateOut(el, override, function () {
-                    if (el._sporeVisToken === token) {
-                        el.setAttribute('data-spore-hidden', 'true');
-                        el.style.visibility = '';
-                    }
+                    if (el._sporeVisToken === token) { hideNow(); }
                 });
             }
+            /* Hidden when every sound in it has faded out. */
+            var waits = 1;
+            function quiet() {
+                waits -= 1;
+                if (waits === 0) { applyHidden(); }
+            }
+            if (typeof sporeFadeVideosOut === 'function') { waits += sporeFadeVideosOut(el, quiet); }
             if (!au) {
-                applyHidden();
+                quiet();
                 return;
             }
+            var oldFade = sporeStopFade(au);
             var fadeRaw = au.getAttribute('data-spore-audio-fade-out');
             var fadeMs = fadeRaw ? parseInt(fadeRaw, 10) : 0;
             if (!fadeMs || fadeMs <= 0 || isNaN(fadeMs)) {
                 try { au.pause(); } catch (e1) {}
-                applyHidden();
+                quiet();
                 return;
             }
             var steps = Math.max(8, Math.floor(fadeMs / 40));
             var iv = fadeMs / steps;
             var startVol = (typeof au.volume === 'number' && !isNaN(au.volume)) ? au.volume : 1;
             var step = startVol / steps;
+            var fullVol = oldFade ? oldFade.volume : startVol;
             var n = 0;
             var t = setInterval(function () {
                 n += 1;
@@ -230,13 +351,15 @@
                 } catch (e2) {}
                 if (n >= steps) {
                     clearInterval(t);
-                    try {
-                        au.volume = startVol;
-                    } catch (e3) {}
+                    au._sporeFade = null;
                     try { au.pause(); } catch (e4) {}
-                    applyHidden();
+                    try {
+                        au.volume = fullVol;
+                    } catch (e3) {}
+                    quiet();
                 }
             }, iv);
+            au._sporeFade = { timer: t, volume: fullVol, done: quiet };
         }
         /**
          * @param {?Object} overrides - optional volume / fade_in_ms from binding args
@@ -253,6 +376,12 @@
             if (!au || typeof au.play !== 'function') {
                 return;
             }
+            /* A fade-out of the last time must not turn this one down and stop it. Its block
+               still gets hidden, unless it was shown again. */
+            var oldFade = sporeStopFade(au);
+            if (oldFade && oldFade.done) { oldFade.done(); }
+            /* Plays by itself, or is the music behind everything: not part of an alert. */
+            au._sporeAuto = !!overrides.auto || (au.loop && au.hasAttribute('data-spore-audio-auto'));
             var tgtVolRaw = overrides.volume;
             if (tgtVolRaw === undefined || tgtVolRaw === '') {
                 var dv = au.getAttribute('data-spore-audio-volume');
@@ -277,7 +406,9 @@
             var doPlay = function () {
                 var p = au.play();
                 if (p && typeof p.catch === 'function') {
-                    p.catch(function () {});
+                    p.catch(function (errPlay) {
+                        if (overrides.auto && typeof sporeWaitForClick === 'function') { sporeWaitForClick(au, errPlay); }
+                    });
                 }
             };
             if (fadeInMs > 0) {
@@ -293,6 +424,7 @@
                     var v = tgtVol * (nPi / stepsPi);
                     if (nPi >= stepsPi) {
                         clearInterval(tPi);
+                        au._sporeFade = null;
                         try {
                             au.volume = tgtVol;
                         } catch (e7) {}
@@ -302,6 +434,7 @@
                         } catch (e8) {}
                     }
                 }, ivPi);
+                au._sporeFade = { timer: tPi, volume: tgtVol, done: null };
             } else {
                 try {
                     au.volume = tgtVol;
@@ -364,8 +497,7 @@
             try {
                 console.log('[__TEMPLATE_NAME__] instant_alert (debug)', data);
                 sporeLastInstantAlertId = (data && data.alert_id) || null;
-                sporeShownIds = {};
-                sporeApplyBindings('instant_alert', data || {});
+                sporeRunAlert('instant_alert', data || {});
             } catch (err) {
                 console.error('[__TEMPLATE_NAME__] binding error', err);
             }
@@ -374,8 +506,7 @@
         socket.on('instant_alert_replay', function (data) {
             try {
                 sporeLastInstantAlertId = (data && data.alert_id) || null;
-                sporeShownIds = {};
-                sporeApplyBindings('instant_alert', data || {});
+                sporeRunAlert('instant_alert', data || {});
             } catch (err) {
                 console.error('[__TEMPLATE_NAME__] binding error', err);
             }
@@ -387,9 +518,11 @@
             var root = document.getElementById('sporeRoot');
             var nodes = root ? root.querySelectorAll('audio, video') : [];
             for (var i = 0; i < nodes.length; i++) {
-                try { nodes[i].pause(); nodes[i].currentTime = 0; } catch (eStop) {}
+                /* A background loop isn't part of an alert and would never start again. */
+                if ((nodes[i].autoplay && nodes[i].loop) || nodes[i]._sporeAuto) { continue; }
+                try { sporeStopFade(nodes[i]); nodes[i].pause(); nodes[i].currentTime = 0; } catch (eStop) {}
             }
-            sporeHideShownNow();
+            sporeSkipAlertRun();
             sporeLastInstantAlertId = null;
         });
 

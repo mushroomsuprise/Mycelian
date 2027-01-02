@@ -1,0 +1,23 @@
+/* Spore Studio: the shaded parts that phone apps cover on a vertical canvas (phone_areas.js). */
+.ss-phone-areas { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+/* Over any overlay, whatever the theme: dark stripes with white words on a dark tag. */
+.ss-phone-areas__part {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: repeating-linear-gradient(135deg, rgba(20, 20, 28, 0.5) 0 0.7em, rgba(110, 110, 125, 0.45) 0.7em 1.4em);
+    outline: 0.08em dashed rgba(255, 255, 255, 0.65);
+    outline-offset: -0.08em;
+}
+.ss-phone-areas__part span {
+    padding: 0.2em 0.5em;
+    border-radius: 0.4em;
+    background: rgba(12, 12, 18, 0.82);
+    color: #fff;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+}
+#ss-zoom-phone[hidden] { display: none; }

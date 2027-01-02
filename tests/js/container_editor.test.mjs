@@ -11,6 +11,8 @@ import { makeFetch, fire, settle, plain, loadScript } from "./helpers/env.mjs";
 import { makeStudioWindow, fireDomReady } from "./helpers/studio.mjs";
 import { frameDoc, RED } from "./helpers/frame_doc.mjs";
 
+const SCRIPTS = ["canvas_tools.js", "container_layout.js", "container_measure.js", "obs_dialog.js", "container_tools.js", "container_editor.js"];
+
 function slot(id, over = {}) {
     return Object.assign({
         id, template: "t_" + id, x: 0, y: 0, w: 400, h: 300, z: 1, opacity: 100, visible: true, locked_position: false,
@@ -60,7 +62,7 @@ function setup(opts = {}) {
         }],
         ["/api/spore-studio/containers", () => opts.listReply || { containers: Object.values(data.containers).map((c) => ({ name: c.name, route: c.route })) }],
     ]);
-    const { win, internals } = makeStudioWindow({ scripts: ["container_layout.js", "container_measure.js", "container_editor.js"], fetch, localStorage: opts.localStorage, confirm: opts.confirm, url: opts.url });
+    const { win, internals } = makeStudioWindow({ scripts: SCRIPTS, fetch, localStorage: opts.localStorage, confirm: opts.confirm, url: opts.url });
     const C = internals.container_editor;
     const notes = [];
     if (!opts.noNotify) { win.sporeNotify = (o) => notes.push(plain(o)); }
@@ -143,10 +145,9 @@ test("snapValue, clamp, embedSrc, suggestRoute, blankSlot", async () => {
     s.C.__eval("state.model.snap = 0");
     assert.equal(s.C.snapValue(23.6), 24);
     assert.equal(s.C.clamp(5, 0, 3), 3);
-    assert.equal(s.C.embedSrc(slot("x", { template: "boo chat" })), "/boo%20chat?mycelian_embed=1&mycelian_volume=100&mycelian_muted=0");
-    assert.equal(s.C.embedSrc(slot("x", { audio: { muted: true, volume: 80 } })), "/t_x?mycelian_embed=1&mycelian_volume=0&mycelian_muted=1");
-    assert.equal(s.C.embedSrc(slot("x", { audio: { muted: false, volume: 0 } })), "/t_x?mycelian_embed=1&mycelian_volume=0&mycelian_muted=1");
-    assert.equal(s.C.embedSrc(slot("x", { audio: null })), "/t_x?mycelian_embed=1&mycelian_volume=100&mycelian_muted=0");
+    // SCENES-1: pages on the canvas only pretend and never make a sound, whatever the box's volume is.
+    assert.equal(s.C.embedSrc(slot("x", { template: "boo chat" })), "/boo%20chat?mycelian_embed=1&mycelian_volume=0&mycelian_muted=1&mycelian_pretend=1");
+    assert.equal(s.C.embedSrc(slot("x", { audio: { muted: false, volume: 80 } })), "/t_x?mycelian_embed=1&mycelian_volume=0&mycelian_muted=1&mycelian_pretend=1");
     assert.equal(s.C.suggestRoute("  My Stream Layout! "), "my_stream_layout");
     // Only a suggestion for the New scene form; saved addresses named "container" keep working.
     assert.equal(s.C.suggestRoute("API"), "scene");
@@ -155,7 +156,7 @@ test("snapValue, clamp, embedSrc, suggestRoute, blankSlot", async () => {
     assert.equal(s.C.suggestRoute("x".repeat(60)).length, 48);
     const b = plain(s.C.blankSlot("poll", 10.4, 20.6));
     assert.equal(b.template, "poll");
-    assert.deepEqual([b.x, b.y, b.w, b.h, b.z], [10, 21, 960, 360, 3]);
+    assert.deepEqual([b.x, b.y, b.w, b.h, b.z], [10, 21, 960, 360, 2]);
     assert.match(b.id, /^slot[a-z0-9]+$/);
 });
 
@@ -194,7 +195,7 @@ test("an empty container list shows the empty inspector; list failures notify", 
 });
 
 test("init does nothing without the container markup", () => {
-    const { win, internals } = makeStudioWindow({ scripts: ["container_layout.js", "container_measure.js", "container_editor.js"], body: "<div></div>" });
+    const { win, internals } = makeStudioWindow({ scripts: SCRIPTS, body: "<div></div>" });
     fireDomReady(win);
     assert.equal(internals.container_editor.state.mode, "templates");
 });
@@ -258,7 +259,7 @@ test("renderCanvas draws slots, frames, missing templates, ghosts and gutters", 
     const s = setup({ containers: { main: m } });
     await containersMode(s);
     const frameA = slotEl(s, "a").querySelector("iframe");
-    assert.equal(frameA.getAttribute("src"), "/alerts?mycelian_embed=1&mycelian_volume=100&mycelian_muted=0");
+    assert.equal(frameA.getAttribute("src"), "/alerts?mycelian_embed=1&mycelian_volume=0&mycelian_muted=1&mycelian_pretend=1");
     assert.equal(frameA.getAttribute("allow"), "autoplay");
     assert.ok(slotEl(s, "c").classList.contains("is-missing"));
     assert.equal(tagEl(s, "c").querySelector(".mc-slot__label").textContent, "gone (missing)");
@@ -398,7 +399,7 @@ test("dragging a slot moves it on the snap grid and is undoable", async () => {
 });
 
 test("locked-position slots select without dragging; linked slots still move", async () => {
-    const m = model({ slots: [slot("a", { locked_position: true }), slot("b", { x: 500, link: { id: "L", axis: "horizontal", role: "locked" } }), slot("c", { x: 900, y: 10, link: { id: "M", axis: "vertical", role: "locked" } })] });
+    const m = model({ slots: [slot("a", { locked_position: true }), slot("b", { x: 500, link: { id: "L", axis: "horizontal", role: "locked" } }), slot("c", { x: 900, y: 600, link: { id: "M", axis: "vertical", role: "locked" } })] });
     const s = setup({ containers: { main: m } });
     await containersMode(s);
     fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 0, clientY: 0 });
@@ -406,11 +407,11 @@ test("locked-position slots select without dragging; linked slots still move", a
     assert.equal(s.C.state.model.slots[0].x, 0);
     for (const id of ["b", "c"]) {
         fire(s.win, slotEl(s, id), "mousedown", { button: 0, clientX: 0, clientY: 0 });
-        fire(s.win, s.doc, "mousemove", { clientX: 10, clientY: 10 });
+        fire(s.win, s.doc, "mousemove", { clientX: 20, clientY: 20 });
         fire(s.win, s.doc, "mouseup", {});
     }
-    assert.equal(s.C.state.model.slots[1].y, 20);
-    assert.equal(s.C.state.model.slots[2].y, 30);
+    assert.equal(s.C.state.model.slots[1].y, 40);
+    assert.equal(s.C.state.model.slots[2].y, 640);
 });
 
 test("resize handles change size from each edge with a 20px minimum", async () => {
@@ -517,6 +518,7 @@ test("container inspector edits name, route, resolution, size, background, spaci
     assert.equal(preset.value, "1920x1080");
     preset.value = "1280x720";
     fire(s.win, preset, "change");
+    await confirmDialog(s, false);    // GAP-6: make the boxes fit too? No.
     assert.deepEqual([s.C.state.model.width, s.C.state.model.height], [1280, 720]);
     const preset2 = host.querySelector("select");
     preset2.value = "0x0";
@@ -1030,7 +1032,7 @@ test("save posts the model with the previous route and clears dirty state", asyn
     assert.equal(s.C.state.dirty, false);
     assert.equal(s.C.state.savedRoute, "renamed");
     assert.deepEqual(told, ["main>renamed"]);
-    assert.equal(s.notes.at(-1).title, "Saved scene “/renamed”");
+    assert.ok(s.notes.some((n) => n.title === "Saved scene “/renamed”"));
 });
 
 test("edits made while a save is in flight stay unsaved", async () => {
@@ -1228,7 +1230,6 @@ test("duplicate needs a saved container and posts the new name and route", async
 test("delete confirms, deletes, then opens the next container or shows the empty state", async () => {
     const s = setup();
     s.C.deleteContainer();
-    s.C.deleteContainerNow();
     await containersMode(s);
     s.$("mc-btn-delete").click();
     await confirmDialog(s, false);
@@ -1241,19 +1242,19 @@ test("delete confirms, deletes, then opens the next container or shows the empty
     const t = setup({ containers: { only: model({ route: "only" }) }, listReply: { containers: [] } });
     await containersMode(t);
     t.C.__eval("state.model = " + JSON.stringify(model({ route: "only" })) + "; state.savedRoute = 'only'");
-    t.C.deleteContainerNow();
+    t.C.deleteContainerNow("only");
     await settle();
     assert.equal(t.C.state.model, null);
     assert.ok(t.doc.querySelector("#mc-inspector-host .ss-empty"));
     const f = setup({ deleteReply: { status: 500, body: {} } });
     await containersMode(f);
-    f.C.deleteContainerNow();
+    f.C.deleteContainerNow("main");
     await settle();
     assert.equal(f.notes.at(-1).title, "Couldn't delete scene “/main”");
     const g = setup();
     await containersMode(g);
     g.fetch.on("/api/spore-studio/container-templates", { status: 500, body: {} });
-    g.C.deleteContainerNow();
+    g.C.deleteContainerNow("main");
     await settle();
     assert.equal(g.notes.at(-1).title, "Couldn't load your scenes");
 });
@@ -1395,11 +1396,14 @@ test("arrow keys nudge the selected box (snap aware, one undo step), Escape dese
     s.clock.tick(700);
     s.C.state.model.snap = 10;
     s.C.selectedSlot().x = 503;
+    // SCENES-15: one pixel, as in the template editor; Shift goes to the next grid line.
     fire(s.win, el, "keydown", { key: "ArrowRight" });
+    assert.equal(s.C.selectedSlot().x, 504, "one pixel, grid or not");
+    fire(s.win, el, "keydown", { key: "ArrowRight", shiftKey: true });
     assert.equal(s.C.selectedSlot().x, 510, "next grid line");
     fire(s.win, el, "keydown", { key: "ArrowLeft", shiftKey: true });
     assert.equal(s.C.selectedSlot().x, 500);
-    fire(s.win, el, "keydown", { key: "ArrowLeft" });
+    fire(s.win, el, "keydown", { key: "ArrowLeft", shiftKey: true });
     assert.equal(s.C.selectedSlot().x, 490);
     s.C.selectedSlot().locked_position = true;
     fire(s.win, el, "keydown", { key: "ArrowLeft" });
@@ -1408,7 +1412,7 @@ test("arrow keys nudge the selected box (snap aware, one undo step), Escape dese
     s.C.selectedSlot().locked_position = false;
     s.C.selectedSlot().y = 25;
     s.win.dispatchEvent(Object.assign(new s.win.Event("message"), { data: { source: "mycelian-host", type: "spore-nudge", key: "ArrowUp", shiftKey: false } }));
-    assert.equal(s.C.selectedSlot().y, 20);
+    assert.equal(s.C.selectedSlot().y, 24);
     fire(s.win, el, "keydown", { key: "Escape" });
     assert.equal(s.C.state.selectedId, null);
     // clicking the grey area around the canvas deselects too
@@ -1571,7 +1575,7 @@ test("deleting the last container clears the canvas and disables container butto
     assert.equal(s.$("mc-btn-undo").disabled, false);
     s.C.state.simulate.a = "empty";
     s.fetch.on("/api/spore-studio/containers", { containers: [] });
-    s.C.deleteContainerNow();
+    s.C.deleteContainerNow("only");
     await settle();
     assert.equal(s.C.state.model, null);
     assert.equal(s.doc.querySelectorAll("#mc-canvas .mc-slot").length, 0);
@@ -1722,7 +1726,7 @@ test("click-to-add: template size from its design, a free spot that overlaps not
     const s = setup({ models: { poll: { design: { width: 460, height: 480 } } } });
     await containersMode(s);
     await settle();
-    assert.deepEqual(plain(s.C.state.sizes), { poll: { w: 460, h: 480 }, giveaway: null });
+    assert.deepEqual(plain(s.C.state.sizes), { poll: { w: 460, h: 480 }, giveaway: null, alerts: null, chat: null });
     const card = (name) => s.doc.querySelectorAll(".mc-template").find((i) => i.dataset.name === name);
     assert.equal(card("poll").querySelector(".mc-template__meta").textContent, "Spore · 460×480");
     assert.equal(card("giveaway").querySelector(".mc-template__meta").textContent, "Spore");
@@ -2052,9 +2056,9 @@ test("SC3: a click with pixel jitter, a drag back to the start or an edit to the
     assert.equal(s.C.state.history.length, 0);
     // A real drag moves on the grid (the canvas is drawn at 0.5).
     fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 100, clientY: 100 });
-    fire(s.win, s.doc, "mousemove", { clientX: 100, clientY: 105 });
+    fire(s.win, s.doc, "mousemove", { clientX: 100, clientY: 110 });
     fire(s.win, s.doc, "mouseup", {});
-    assert.deepEqual([a().x, a().y], [0, 10]);
+    assert.deepEqual([a().x, a().y], [0, 20]);
     assert.equal(s.C.state.history.length, 1);
     // Away and back again: the drag's undo step is taken back out, redo survives.
     s.C.undo();
@@ -2452,7 +2456,7 @@ test("an arrow key right after Undo is an undo step of its own", async () => {
     s.clock.tick(200);
     key("z", { ctrlKey: true });
     key("ArrowRight");
-    assert.equal(s.C.slotById("b").x, 510);
+    assert.equal(s.C.slotById("b").x, 501);
     assert.deepEqual([s.C.state.history.length, s.C.state.future.length], [1, 0]);
     key("z", { ctrlKey: true });
     assert.equal(s.C.slotById("b").x, 500);
@@ -2495,4 +2499,441 @@ test("a press on empty canvas, and a redraw, save a value still being typed in t
     await typeW("444");
     s.C.renderAll();
     assert.equal(s.C.slotById("a").w, 444);
+});
+
+/* ------------------------------------------------------------------ bug hunt: SCENES-1 … SCENES-22 */
+
+const emit = (s, type, detail) => s.doc.dispatchEvent(new s.win.CustomEvent(type, { detail }));
+const posts = (s, end) => s.fetch.calls.filter((c) => c.url.endsWith(end)).map((c) => JSON.parse(c.body));
+const ids = (s) => s.doc.querySelectorAll("#mc-canvas .mc-slot").map((el) => el.dataset.slot);
+const key = (s, k, init = {}) => fire(s.win, s.$("mc-canvas"), "keydown", Object.assign({ key: k }, init));
+const button = (host, text) => host.querySelectorAll("button").find((b) => b.textContent.trim() === text);
+
+test("SCENES-1: leaving Scenes empties the canvas, so no template page keeps running; coming back draws it again", async () => {
+    const s = setup();
+    await containersMode(s);
+    const frames = s.doc.querySelectorAll("#mc-canvas iframe");
+    assert.equal(frames.length, 2);
+    let stopped = 0;
+    frames.forEach((f) => { f._mcWatch = { stop: () => { stopped += 1; } }; });
+    s.$("ss-mode-templates").click();
+    await settle();
+    assert.equal(s.doc.querySelectorAll("#mc-canvas iframe").length, 0);
+    assert.equal(stopped, 2);
+    s.C.renderAll();
+    assert.equal(s.doc.querySelectorAll("#mc-canvas iframe").length, 0, "nothing draws it while it is out of sight");
+    await containersMode(s);
+    assert.equal(s.doc.querySelectorAll("#mc-canvas iframe").length, 2);
+});
+
+test("SCENES-4: a renamed template is followed in the open scene, its unsaved changes and its undo steps", async () => {
+    const s = setup({ templates: { spore: ["poll"], builtin: ["alerts_2"], legacy: ["chat"] } });
+    await containersMode(s);
+    s.C.commit(() => { s.C.slotById("a").x = 40; });
+    emit(s, "spore-studio:template-renamed", { old: "alerts", new: "alerts_2" });
+    await settle();
+    assert.equal(s.C.slotById("a").template, "alerts_2");
+    assert.ok(!slotEl(s, "a").classList.contains("is-missing"));
+    s.C.undo();
+    assert.deepEqual([s.C.slotById("a").template, s.C.slotById("a").x], ["alerts_2", 0]);
+    assert.equal(s.C.state.dirty, false, "only the rename: the server saved that itself");
+    emit(s, "spore-studio:template-renamed", {});
+    assert.equal(s.C.slotById("a").template, "alerts_2");
+});
+
+test("SCENES-4: a deleted template shows as missing at once", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.fetch.on("/api/spore-studio/container-templates", { spore: [], builtin: ["alerts"], legacy: [] });
+    emit(s, "spore-studio:template-deleted", { name: "chat" });
+    await settle();
+    assert.ok(slotEl(s, "b").classList.contains("is-missing"));
+});
+
+test("SCENES-4: coming back to Scenes shows the saved scene as it is now; a deleted one makes room for the next", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.$("ss-mode-templates").click();
+    await settle();
+    s.data.containers.main.slots[0].template = "poll";
+    await containersMode(s);
+    assert.equal(s.C.slotById("a").template, "poll");
+    s.$("ss-mode-templates").click();
+    await settle();
+    delete s.data.containers.main;
+    await containersMode(s);
+    assert.equal(s.C.state.savedRoute, "side");
+});
+
+test("SCENES-4: a scene that changed on disk is only replaced after asking", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.commit(() => { s.C.state.model.name = "Mine"; });
+    const changed = { status: 409, body: { error: "This scene changed since you opened it.", changed: true } };
+    s.fetch.on("/api/spore-studio/containers/save", (u, init) => (JSON.parse(init.body).force ? { container: JSON.parse(init.body).container } : changed));
+    let p = s.C.saveCurrent();
+    await confirmDialog(s, false);
+    assert.equal(await p, false);
+    assert.equal(s.C.state.dirty, true, "Keep editing keeps the changes");
+    assert.equal(posts(s, "/containers/save")[0].base.name, "Main", "the server gets what this editor loaded");
+    p = s.C.saveCurrent();
+    await confirmDialog(s, true);
+    assert.equal(await p, true);
+    assert.equal(posts(s, "/containers/save").at(-1).force, true);
+    assert.equal(s.C.state.dirty, false);
+});
+
+test("SCENES-5: a box on a full-screen background pairs with the box next to it, not with the background", async () => {
+    const m = model({ slots: [
+        slot("bg", { template: "poll", w: 1920, h: 1080, z: 0 }),
+        slot("a", { template: "alerts", x: 100, y: 100, h: 200 }),
+        slot("b", { template: "chat", x: 100, y: 310, h: 200 }),
+    ] });
+    const s = setup({ containers: { main: m } });
+    await containersMode(s);
+    assert.equal(s.C.stackNeighbour(s.C.slotById("a")).other.id, "b");
+});
+
+test("SCENES-6: the warning bar stays as it is while a box is dragged (it would move the canvas)", async () => {
+    const s = setup();
+    await containersMode(s);
+    fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 0, clientY: 0 });
+    fire(s.win, s.doc, "mousemove", { clientX: -500, clientY: 0 });
+    assert.ok(s.C.slotById("a").x <= -400);
+    assert.equal(s.$("mc-warnings").hidden, true);
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.$("mc-warnings").hidden, false);
+    assert.match(s.$("mc-warnings").textContent, /“alerts” is outside the scene/);
+});
+
+test("SCENES-8: Scale from design size starts at the template's own size and follows a template swap", async () => {
+    const s = setup({ models: { alerts: { design: { width: 800, height: 600 } }, poll: { design: { width: 460, height: 480 } } } });
+    await containersMode(s);
+    await settle(30);
+    let host = await selectSlot(s, "a");
+    const pick = (label, value) => {
+        const row = host.querySelectorAll(".ss-form-row").find((r) => r.querySelector("label") && r.querySelector("label").textContent === label);
+        const sel = row.querySelector("select");
+        sel.value = value;
+        fire(s.win, sel, "change");
+        host = s.$("mc-inspector-host");
+    };
+    pick("Fit", "scale");
+    const a = () => s.C.slotById("a");
+    assert.deepEqual([a().design_width, a().design_height], [800, 600]);
+    pick("Template", "poll");
+    assert.deepEqual([a().design_width, a().design_height], [460, 480]);
+    a().design_width = 500;
+    pick("Template", "alerts");
+    assert.equal(a().design_width, 500, "a size someone typed stays");
+});
+
+test("SCENES-10: a double click on Save saves once; changes made meanwhile are saved right after", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.commit(() => { s.C.state.model.name = "A"; });
+    s.$("mc-btn-save").click();
+    s.$("mc-btn-save").click();
+    await settle();
+    assert.equal(posts(s, "/containers/save").length, 1);
+    s.C.commit(() => { s.C.state.model.name = "B"; });
+    const first = s.C.saveCurrent();
+    s.C.commit(() => { s.C.state.model.name = "C"; });
+    s.C.saveCurrent();
+    await first;
+    await settle();
+    assert.deepEqual(posts(s, "/containers/save").map((b) => b.container.name), ["A", "B", "C"]);
+    assert.equal(s.C.state.dirty, false);
+});
+
+test("SCENES-10: a save that finishes after another scene opened leaves that scene alone", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.commit(() => { s.C.state.model.name = "A"; });
+    let answer;
+    s.fetch.on("/api/spore-studio/containers/save", (u, init) => new Promise((r) => { answer = () => r({ container: JSON.parse(init.body).container }); }));
+    const p = s.C.saveCurrent();
+    await settle();
+    await s.C.loadContainer("side");
+    answer();
+    await p;
+    await settle();
+    assert.deepEqual([s.C.state.model.route, s.C.state.savedRoute], ["side", "side"]);
+});
+
+test("SCENES-10: of two scenes asked for quickly, the last one opens", async () => {
+    const s = setup();
+    await containersMode(s);
+    let slow;
+    s.fetch.on("/api/spore-studio/containers/main", () => new Promise((r) => { slow = () => r(model()); }));
+    const one = s.C.loadContainer("main");
+    await s.C.loadContainer("side");
+    slow();
+    await one;
+    assert.equal(s.C.state.savedRoute, "side");
+});
+
+test("SCENES-11: keys do nothing to the scene while All templates covers it", async () => {
+    const s = setup();
+    await containersMode(s);
+    await selectSlot(s, "b");
+    let home = true;
+    s.win.SporeStudioShell = { homeVisible: () => home };
+    key(s, "Delete");
+    key(s, "ArrowRight");
+    assert.equal(s.C.slotById("b").x, 500);
+    home = false;
+    key(s, "ArrowRight");
+    assert.equal(s.C.slotById("b").x, 501);
+});
+
+test("SCENES-12: dragging the gap bar shows the boxes share the space and how wide the gap is", async () => {
+    const link = (role) => ({ id: "L", axis: "vertical", role, when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null });
+    const s = setup({ containers: { main: model({ slots: [slot("a", { link: link("flexible") }), slot("b", { y: 300, link: link("flexible") })] }) } });
+    await containersMode(s);
+    fire(s.win, s.doc.querySelector(".mc-gutter--v"), "mousedown", { clientX: 0, clientY: 0 });
+    fire(s.win, s.doc, "mousemove", { clientX: 0, clientY: 30 });
+    const bar = s.doc.querySelector(".mc-gutter.is-dragging");
+    assert.equal(bar.querySelector(".mc-gutter__size").textContent, "60 px");
+    const top = parseFloat(slotEl(s, "b").style.top);
+    const bottom = parseFloat(slotEl(s, "a").style.top) + parseFloat(slotEl(s, "a").style.height);
+    assert.equal(top - bottom, 60, "the boxes give way while dragging, as they will live");
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.doc.querySelector(".mc-gutter.is-dragging"), null);
+    assert.equal(s.C.state.history.length, 1);
+});
+
+test("SCENES-14: a built-in or legacy template's box starts at the size that template has", async () => {
+    const s = setup({ models: { chat: { legacy: true, design: { width: 420, height: 700 } } } });
+    await containersMode(s);
+    await settle(30);
+    assert.deepEqual(plain(s.C.newBoxSize("chat")), { w: 420, h: 700 });
+});
+
+test("SCENES-20: boxes with the same Z-order are drawn in the scene's order, also after a template comes back", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a"), slot("b"), slot("c")] }) } });
+    await containersMode(s);
+    assert.deepEqual(ids(s), ["a", "b", "c"]);
+    const all = s.C.state.model.slots;
+    s.C.state.model.slots = [all[0], all[2]];
+    s.C.renderCanvas();
+    s.C.state.model.slots = all;
+    s.C.renderCanvas();
+    assert.deepEqual(ids(s), ["a", "b", "c"]);
+    // A new box is in front even when the highest number is taken.
+    s.C.slotById("b").z = 999;
+    s.win.MycelianContainerEditor.addTemplate("poll");
+    const slots = s.C.state.model.slots;
+    assert.ok(slots.at(-1).z <= 999 && slots.slice(0, -1).every((o) => o.z < slots.at(-1).z));
+    assert.ok(s.C.slotById("a").z < s.C.slotById("c").z && s.C.slotById("c").z < s.C.slotById("b").z, "the others keep their order");
+});
+
+test("SCENES-22: Delete asks about, and deletes, the saved scene while its new address isn't saved yet", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.C.commit(() => { s.C.state.model.route = "side"; });
+    s.$("mc-btn-delete").click();
+    await settle();
+    assert.match(s.doc.querySelector(".ss-create-overlay").textContent, /Delete scene \/main\?/);
+    await confirmDialog(s, true);
+    assert.deepEqual(posts(s, "/containers/delete"), [{ route: "main" }]);
+});
+
+/* ------------------------------------------------------------------ gaps: SCENES-GAP-1 … SCENES-GAP-7 */
+
+test("SCENES-GAP-1: Add to OBS opens the dialog for this scene, saves first, and uses the saved address", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.fetch.on("/api/spore-studio/obs-link", (u, init) => (init && init.method === "POST" ? { ok: true }
+        : { connected: true, scenes: ["Live"], current: "Live", in_scenes: [], url: "http://127.0.0.1:5000/main", width: 1920, height: 1080 }));
+    s.C.commit(() => { s.C.state.model.spacing = 12; });
+    s.doc.querySelector("#mc-inspector-host .mc-obs-add").click();
+    await settle();
+    const add = s.doc.querySelector("[data-obs=add]");
+    assert.equal(add.textContent, "Save and add");
+    add.click();
+    await settle();
+    assert.equal(s.C.state.dirty, false);
+    assert.deepEqual(posts(s, "/obs-link"), [{ name: "main", scene: "Live" }]);
+});
+
+test("SCENES-GAP-2: after an address change, the browser sources in OBS follow when you say so", async () => {
+    const s = setup();
+    await containersMode(s);
+    s.fetch.on("/api/spore-studio/obs-link", { connected: true, sources: ["Overlay"] });
+    s.C.commit(() => { s.C.state.model.route = "live"; });
+    await s.C.saveCurrent();
+    await settle();
+    assert.match(s.doc.querySelector(".ss-create-overlay").textContent, /“Overlay” still opens the old address \/main/);
+    await confirmDialog(s, true);
+    assert.deepEqual(posts(s, "/obs-link").map((b) => [b.op, b.from, b.name, b.apply]), [["move", "main", "live", false], ["move", "main", "live", true]]);
+    assert.equal(s.notes.at(-1).title, "OBS opens /live now");
+    // Nothing in OBS opens it: no question. Not connected: say what to change.
+    s.fetch.on("/api/spore-studio/obs-link", { connected: true, sources: [] });
+    s.C.commit(() => { s.C.state.model.route = "live_2"; });
+    await s.C.saveCurrent();
+    await settle();
+    assert.equal(s.doc.querySelector(".ss-create-overlay"), null);
+    assert.equal(s.notes.at(-1).title, "Saved scene “/live_2”");
+    s.fetch.on("/api/spore-studio/obs-link", { connected: false, sources: [] });
+    s.C.commit(() => { s.C.state.model.route = "live_3"; });
+    await s.C.saveCurrent();
+    await settle();
+    assert.match(s.notes.at(-1).message, /change the address to http:\/\/127\.0\.0\.1:5000\/live_3/);
+});
+
+test("SCENES-GAP-3: duplicate, copy and paste a box, also into another scene; each is one undo step", async () => {
+    const link = { id: "L", axis: "vertical", role: "flexible", when_empty: "collapse", min_px: 0, min_pct: 0, max_px: null, max_pct: null };
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "alerts", opacity: 60, link })] }), side: model({ route: "side", slots: [] }) } });
+    await containersMode(s);
+    await selectSlot(s, "a");
+    const d = key(s, "d", { ctrlKey: true });
+    assert.equal(d.defaultPrevented, true);
+    const copy = s.C.state.model.slots.at(-1);
+    assert.deepEqual([copy.template, copy.opacity, copy.x, copy.y, copy.link, copy.z], ["alerts", 60, 20, 20, null, 2]);
+    assert.notEqual(copy.id, "a");
+    assert.equal(s.C.state.selectedId, copy.id);
+    s.C.undo();
+    assert.equal(s.C.state.model.slots.length, 1);
+    await selectSlot(s, "a");
+    key(s, "c", { ctrlKey: true });
+    key(s, "v", { ctrlKey: true });
+    key(s, "v", { ctrlKey: true });
+    assert.deepEqual(plain(s.C.state.model.slots.map((o) => o.x)), [0, 20, 40], "pastes don't land on each other");
+    s.C.discardContainerEdits();
+    await s.C.loadContainer("side");
+    key(s, "v", { ctrlKey: true });
+    assert.equal(s.C.state.model.slots.length, 1);
+    button(s.$("mc-inspector-host"), "Duplicate box").click();
+    assert.equal(s.C.state.model.slots.length, 2);
+});
+
+test("SCENES-GAP-3: right-click on a box opens its menu", async () => {
+    const s = setup();
+    await containersMode(s);
+    let menu = null;
+    s.win.SporeStudioShell = { homeVisible: () => false, menu: (at, items, opts) => { menu = { at, items: items.filter((i) => i && i.label), label: opts.label }; } };
+    const ev = fire(s.win, slotEl(s, "b"), "contextmenu", { clientX: 50, clientY: 60 });
+    assert.equal(ev.defaultPrevented, true);
+    assert.equal(s.C.state.selectedId, "b");
+    assert.equal(menu.label, "Box “chat”");
+    assert.deepEqual(plain(menu.items.map((i) => i.label)), ["Duplicate", "Copy", "Paste", "Bring forward", "Send backward", "Lock position", "Hide", "Remove from scene"]);
+    const run = (label) => menu.items.find((i) => i.label === label).onSelect();
+    run("Hide");
+    assert.equal(s.C.slotById("b").visible, false);
+    run("Lock position");
+    assert.equal(s.C.slotById("b").locked_position, true);
+    run("Remove from scene");
+    assert.equal(s.C.state.model.slots.length, 1);
+    s.C.undo();
+    assert.equal(s.C.state.model.slots.length, 2);
+});
+
+test("SCENES-GAP-4: a dragged box lines up with the others and the scene's middle; Alt moves it freely", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { w: 403, h: 307 }), slot("b", { x: 900, y: 457, w: 200, h: 100 })] }) } });
+    await containersMode(s);
+    // Canvas at 0.5: 226 screen pixels down is 452; the top of b is at 457.
+    fire(s.win, slotEl(s, "a"), "mousedown", { button: 0, clientX: 0, clientY: 0 });
+    fire(s.win, s.doc, "mousemove", { clientX: 52, clientY: 226 });
+    assert.deepEqual([s.C.slotById("a").x, s.C.slotById("a").y], [100, 457]);
+    assert.ok(s.doc.querySelector("#mc-canvas .ss-guides, #mc-canvas [class*=guide]"), "a line shows what it lines up with");
+    fire(s.win, s.doc, "mousemove", { clientX: 52, clientY: 226, altKey: true });
+    assert.deepEqual([s.C.slotById("a").x, s.C.slotById("a").y], [104, 452]);
+    fire(s.win, s.doc, "mouseup", {});
+    assert.equal(s.doc.querySelector("#mc-canvas [class*=guide]"), null);
+});
+
+test("SCENES-GAP-4: Fill scene and Center", async () => {
+    const s = setup();
+    await containersMode(s);
+    const host = await selectSlot(s, "b");
+    button(host, "Center").click();
+    const b = () => s.C.slotById("b");
+    assert.deepEqual([b().x, b().y], [760, 390]);
+    button(s.$("mc-inspector-host"), "Fill scene").click();
+    assert.deepEqual([b().x, b().y, b().w, b().h], [0, 0, 1920, 1080]);
+});
+
+test("SCENES-GAP-5: a box has its own name, shown on its tag, in the list and in warnings", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { template: "alerts" }), slot("b", { template: "alerts", x: 3000, name: "" })] }) } });
+    await containersMode(s);
+    const host = await selectSlot(s, "b");
+    const name = rowInput(host, "Box name");
+    assert.equal(name.placeholder, "alerts");
+    name.value = "  Big   <b>alert</b> ";
+    fire(s.win, name, "change");
+    assert.equal(s.C.slotById("b").name, "Big <b>alert</b>");
+    assert.equal(host.querySelector(".mc-head .ss-elhead__id").textContent, "Big <b>alert</b>");
+    assert.equal(tagEl(s, "b").querySelector(".mc-slot__label").textContent, "Big <b>alert</b>");
+    assert.match(s.$("mc-warnings").textContent, /“Big <b>alert<\/b>” is outside the scene/);
+    button(s.$("mc-warnings"), "Bring it back").click();
+    assert.equal(s.C.slotById("b").x, 1520);
+    assert.equal(s.$("mc-warnings").hidden, true);
+});
+
+test("SCENES-GAP-5: the Boxes list picks, hides, locks and reorders, front first, and keeps the keyboard", async () => {
+    const s = setup();
+    await containersMode(s);
+    const rows = () => s.doc.querySelectorAll("#mc-inspector-host .mc-boxes__row");
+    const names = () => rows().map((r) => r.querySelector(".mc-boxes__name").textContent);
+    const btn = (row, label) => rows()[row].querySelectorAll("button").find((b) => b.getAttribute("aria-label").startsWith(label));
+    assert.deepEqual(names(), ["chat", "alerts"], "same number: the later one is in front");
+    const hide = btn(0, "Hide");
+    hide.focus();
+    hide.click();
+    assert.equal(s.C.slotById("b").visible, false);
+    assert.ok(rows()[0].classList.contains("is-hidden"));
+    assert.equal(s.doc.activeElement.getAttribute("aria-label"), "Show chat");
+    btn(1, "Lock position").click();
+    assert.equal(s.C.slotById("a").locked_position, true);
+    assert.equal(btn(0, "Bring forward").disabled, true);
+    btn(1, "Bring forward").click();
+    assert.deepEqual(names(), ["alerts", "chat"]);
+    rows()[1].querySelector(".mc-boxes__pick").click();
+    assert.equal(s.C.state.selectedId, "b");
+});
+
+test("SCENES-GAP-6: a new resolution can take its boxes along, leave them, or not happen", async () => {
+    const s = setup({ containers: { main: model({ slots: [slot("a", { x: 1500, y: 600, w: 300, h: 300 })] }) } });
+    await containersMode(s);
+    const pick = (value) => {
+        const sel = s.$("mc-inspector-host").querySelector('[data-mc-section="canvas"] select');
+        sel.value = value;
+        fire(s.win, sel, "change");
+    };
+    pick("1280x720");
+    await confirmDialog(s, true);
+    const a = () => plain(s.C.slotById("a"));
+    assert.deepEqual([s.C.state.model.width, a().x, a().y, a().w, a().h], [1280, 1000, 400, 200, 200]);
+    s.C.undo();
+    assert.deepEqual([s.C.state.model.width, a().x], [1920, 1500], "one undo step for all of it");
+    pick("1280x720");
+    await confirmDialog(s, false);
+    assert.deepEqual([s.C.state.model.width, a().x], [1280, 1500]);
+    pick("1920x1080");
+    await settle();
+    fire(s.win, s.doc, "keydown", { key: "Escape" });
+    await settle();
+    assert.equal(s.C.state.model.width, 1280);
+    assert.equal(s.$("mc-inspector-host").querySelector('[data-mc-section="canvas"] select').value, "1280x720");
+});
+
+test("SCENES-GAP-7: duplicating and deleting another scene leaves the open one alone", async () => {
+    const s = setup();
+    await containersMode(s);
+    let changes = 0;
+    s.doc.addEventListener("spore-studio:scenes-changed", () => { changes += 1; });
+    const E = s.win.MycelianContainerEditor;
+    E.duplicateScene("side", "Side");
+    await settle();
+    const form = s.doc.querySelector(".ss-create-overlay");
+    assert.deepEqual(form.querySelectorAll("input").map((i) => i.value), ["Side copy", "side_copy"]);
+    form.querySelectorAll(".ss-modal__foot button")[1].click();
+    await settle();
+    assert.deepEqual(posts(s, "/containers/duplicate"), [{ route: "side", name: "Side copy", new_route: "side_copy" }]);
+    const gone = E.deleteScene("side");
+    await confirmDialog(s, true);
+    assert.equal(await gone, true);
+    assert.equal(s.C.state.savedRoute, "main");
+    assert.equal(changes, 2);
 });

@@ -4,6 +4,9 @@
     if (window.__sporeDataRuntimeLoaded) { return; }
     window.__sporeDataRuntimeLoaded = true;
 
+    /* Style settings shared with the editor: long texts, number formats, slides, rotation. */
+    var SBS = window.SporeBlockStyle || null;
+
     window.__sporeCounters = window.__sporeCounters || {};
     window.__sporeCounterMeta = window.__sporeCounterMeta || {};
     window.__sporeDataDisplays = window.__sporeDataDisplays || [];
@@ -14,6 +17,74 @@
     window.__sporeTwitchCache = window.__sporeTwitchCache || {};
     window.__sporeConfigCache = window.__sporeConfigCache || {};
     window.__sporeLastPayload = window.__sporeLastPayload || {};
+
+    /* Live values read from an alert come from the alert on screen, chat values from the last chat
+       message and so on, so the last event of each kind is kept apart. __sporeLastPayload.event
+       is whatever came last. */
+    var SPORE_EVENT_FAMILY = {
+        next_alert: 'alert', instant_alert: 'alert', instant_alert_replay: 'alert', 'new-message': 'chat',
+        chat_add_message: 'connector', alerts_paused: 'pause', alerts_resumed: 'pause', pause_status_update: 'pause'
+    };
+    var sporeLastOf = {};        /* family -> payload */
+    var sporeLastAlertOn = {};   /* alert event -> payload */
+    var sporeFamilies = new WeakMap();
+
+    function sporeMarkFamily(payload, family) {
+        if (payload && typeof payload === 'object') { sporeFamilies.set(payload, family || 'other'); }
+        return payload;
+    }
+
+    function sporeRemember(payload, eventName) {
+        payload = (payload && typeof payload === 'object') ? payload : (payload == null ? {} : { value: payload });
+        window.__sporeLastPayload.event = payload;
+        var family = SPORE_EVENT_FAMILY[eventName];
+        /* Another event that carries an alert (a template's own output) is read as one. */
+        sporeMarkFamily(payload, family || (payload.alert_type ? 'alert' : ''));
+        if (family === 'alert') {
+            sporeLastAlertOn[eventName] = payload;
+            /* Overlays hear an alert twice: when it arrives and when its turn comes. The one this
+               overlay's alert system shows counts. */
+            var sys = window.__sporeAlertSystem;
+            var shown = sporeFeedHookedEvent() || (sys === 'queue' ? 'next_alert' : sys === 'instant' ? 'instant_alert' : '');
+            if (shown && eventName !== shown) { return payload; }
+        }
+        if (family) { sporeLastOf[family] = payload; }
+        return payload;
+    }
+
+    /* Which kind of event a live value is read from ('' = not from an event). */
+    function sporeSourceFamily(sourceId) {
+        var sid = String(sourceId || '');
+        if (sid.indexOf('alert.') === 0 || sid.indexOf('sub.') === 0) { return 'alert'; }
+        if (sid === 'chat.message_text') { return 'connector'; }
+        if (sid.indexOf('chat.') === 0) { return 'chat'; }
+        return sid === 'alerts.paused' ? 'pause' : '';
+    }
+
+    function sporeIsBlank(payload) { return !payload || typeof payload !== 'object' || !Object.keys(payload).length; }
+
+    /* The event a live value reads while *payload* is being handled: that one when it is the right
+       kind, else the last one of the right kind. */
+    function sporePayloadFor(sourceId, payload) {
+        var family = sporeSourceFamily(sourceId);
+        if (!family) { return payload; }
+        var has = payload && typeof payload === 'object' ? sporeFamilies.get(payload) : undefined;
+        if (has === family || (!has && !sporeIsBlank(payload))) { return payload; }
+        return sporeLastOf[family] || (has ? {} : payload);
+    }
+
+    /* The event a live value reads on its own (a timer, a data display). ``events``: what the
+       rule is read again on; one that only listens to the other alert event reads that one. */
+    function sporeAmbientPayload(sourceId, events) {
+        var last = (window.__sporeLastPayload && window.__sporeLastPayload.event) || {};
+        var family = sporeSourceFamily(sourceId);
+        if (!family || (!sporeFamilies.has(last) && !sporeIsBlank(last))) { return last; }
+        if (family === 'alert') {
+            var on = sporeFeedEvents(events).filter(function (ev) { return SPORE_EVENT_FAMILY[ev] === 'alert'; });
+            if (on.length === 1) { return sporeLastAlertOn[on[0]] || {}; }
+        }
+        return sporeLastOf[family] || {};
+    }
 
     function sporeFormatDisplay(value, format) {
         var fmt = (format == null || format === '') ? '{value}' : String(format);
@@ -33,6 +104,13 @@
             .split('{value}').join(v)
             .split('{min}').join(sporeFormatBoundToken(minBound))
             .split('{max}').join(sporeFormatBoundToken(maxBound));
+    }
+
+    /* A counter's text with its numbers the way its block shows them. */
+    function sporeBlockNumbers(el, value, format, minBound, maxBound) {
+        if (!SBS || !SBS.numberFormat(el)) { return sporeFormatCounterDisplay(value, format, minBound, maxBound); }
+        function num(v) { return v == null || v === '' ? '' : SBS.numberText(el, v); }
+        return sporeFormatCounterDisplay(num(value), format, num(minBound), num(maxBound));
     }
 
     function sporeCoerceNumber(v, fallback) {
@@ -60,7 +138,61 @@
         Object.keys(data || {}).forEach(function (k) { payload[k] = data[k]; });
         payload.template = window.__sporeTemplateName || '';
         payload.elementId = elementId;
-        socket.emit(event, payload);
+        if (sporeOutputHops) {
+            if (sporeOutputHops >= SPORE_MAX_HOPS) {
+                if (!sporeLoopWarned[event + elementId]) {
+                    sporeLoopWarned[event + elementId] = true;
+                    console.warn('[spore-studio] Stopped: rules keep setting each other off (' + event + ' of ' + elementId + ')');
+                }
+                return;
+            }
+            payload.hops = sporeOutputHops;
+        }
+        sporeSendSoon(event, payload);
+    }
+
+    /* How many results led to the one being handled now: rules that answer each other's results
+       (A changes B, B changes A) stop after SPORE_MAX_HOPS instead of running for ever. */
+    var SPORE_MAX_HOPS = 10;
+    var sporeOutputHops = 0;
+    var sporeLoopWarned = {};
+    function sporeWithHops(hops, fn) {
+        var before = sporeOutputHops;
+        sporeOutputHops = hops;
+        try { fn(); } finally { sporeOutputHops = before; }
+    }
+    function sporeHopsAfter(data) {
+        return data && typeof data === 'object' && data.elementId != null ? (Number(data.hops) || 0) + 1 : 0;
+    }
+
+    /* Sends something that only makes sense now. Socket.IO would keep it for hours while Mycelian
+       is closed and then switch the OBS scene in the middle of something else. */
+    var SPORE_SEND_WITHIN_MS = 10000;
+    var sporeUnsent = null;
+    function sporeSendSoon(event, payload) {
+        if (socket.connected !== false) { socket.emit(event, payload); return; }
+        if (!sporeUnsent) {
+            sporeUnsent = [];
+            if (socket.on) {
+                socket.on('connect', function () {
+                    var list = sporeUnsent;
+                    sporeUnsent = [];
+                    list.forEach(function (row) {
+                        if (Date.now() - row.at <= SPORE_SEND_WITHIN_MS) { socket.emit(row.event, row.payload); }
+                    });
+                });
+            }
+        }
+        sporeUnsent.push({ at: Date.now(), event: event, payload: payload });
+        if (sporeUnsent.length > 200) { sporeUnsent.shift(); }
+    }
+
+    /* setTimeout for a step of a rule. It belongs to the alert whose rules run now, so a skip
+       stops it and calls onSkip (sporeLater in the overlay's own script). */
+    function sporeStepLater(fn, ms, onSkip) {
+        var hops = ms < 500 ? sporeOutputHops : 0;
+        var run = hops ? function () { sporeWithHops(hops, fn); } : fn;
+        return typeof sporeLater === 'function' ? sporeLater(run, ms, onSkip) : setTimeout(run, ms);
     }
 
     /* Ask Mycelian for a block's current state (the answer paints it) now and after every
@@ -75,7 +207,8 @@
         if (socket.on) { socket.on('connect', ask); }
     }
 
-    function sporeRandomDelta(spec) {
+    /* ``payload``: the event being handled, for a live value (else the last one). */
+    function sporeRandomDelta(spec, payload) {
         spec = spec || {};
         var kind = spec.kind || spec.type || 'fixed';
         if (kind === 'fixed') {
@@ -113,7 +246,7 @@
                     alert_type_filter: spec.alert_type_filter,
                     fallback: spec.fallback
                 },
-                window.__sporeLastPayload.event || {},
+                payload || window.__sporeLastPayload.event || {},
                 window.__sporeLastPayload.ctx || {}
             );
         }
@@ -209,7 +342,134 @@
         if (sourceId === 'stats') {
             return spec.source_id ? ('stats.' + spec.source_id) : '';
         }
+        if (sourceId === 'variable') {
+            return spec.source_id ? ('variable.' + spec.source_id) : '';
+        }
         return sourceId;
+    }
+
+    /* ---- Live values that tell this page themselves when they change: the stream and OBS
+       (stream_state), the channel's numbers (channel_numbers) and the user's variables. ---- */
+    var sporeStream = null;     /* {live, platforms, started_at (this computer's clock, ms), obs} */
+    var sporeChannel = null;    /* {platforms: {twitch: {followers, ...}}, chat_messages} */
+    var sporeVariables = {};    /* name -> value, for the ones that were answered */
+    var sporeStreamHeard = [];  /* called after each stream_state */
+
+    function sporeIsSelfUpdating(sid) { return /^(channel|obs|variable)\./.test(sid); }
+
+    /* undefined: not known (yet), so what is on screen stays. */
+    function sporeSelfValue(sid, spec) {
+        var which = String((spec && spec.source_id) || '').trim();
+        if (sid.indexOf('variable.') === 0) { return sporeVariables[sid.slice(9)]; }
+        if (sid.indexOf('obs.') === 0 || sid === 'channel.is_live' || sid === 'channel.uptime') {
+            if (!sporeStream) { return undefined; }
+            var obs = sporeStream.obs || {};
+            switch (sid) {
+                case 'channel.is_live': return which ? (sporeStream.platforms || []).indexOf(which) >= 0 : !!sporeStream.live;
+                case 'channel.uptime': return sporeStream.live ? Math.max(0, Math.floor((Date.now() - sporeStream.started_ms) / 1000)) : 0;
+                case 'obs.scene': return obs.scene || null;
+                case 'obs.in_scene': return which ? obs.scene === which : undefined;
+                case 'obs.recording': return !!obs.recording;
+                case 'obs.muted': return (obs.muted || {})[which];
+            }
+            return undefined;
+        }
+        if (!sporeChannel) { return undefined; }
+        var name = sid.slice(8);
+        if (name === 'chat_messages') { return sporeOr(sporeChannel.chat_messages, undefined); }
+        var all = sporeChannel.platforms || {}, found;
+        (which ? [which] : ['twitch', 'youtube', 'kick']).forEach(function (platform) {
+            var value = (all[platform] || {})[name];
+            if (value == null) { return; }
+            if (typeof value === 'number') { found = (found || 0) + value; } else { found = found || value; }
+        });
+        return found;
+    }
+
+    /* What this page wants to know, asked now, after a reconnect and every minute (the app only
+       reads the channel's numbers while a page asks). */
+    var sporeSelfWanted = { names: {}, vars: {}, inputs: {} };
+    var sporeSelfListens = {};
+    function sporeWantSelf(kind, key) {
+        var had = kind === 'state' ? sporeSelfWanted.state : sporeSelfWanted[kind][key];
+        if (had) { return; }
+        if (kind === 'state') { sporeSelfWanted.state = true; } else { sporeSelfWanted[kind][key] = true; }
+        if (kind === 'inputs') { sporeSelfWanted.state = true; }
+        sporeSelfWanted.fresh = true;
+    }
+    function sporeAskSelf(again) {
+        var want = sporeSelfWanted, names = Object.keys(want.names), vars = Object.keys(want.vars);
+        if (want.state && !again) { socket.emit('stream_state_request', { inputs: Object.keys(want.inputs) }); }
+        if (names.length) { socket.emit('channel_numbers_request', { names: names }); }
+        if (vars.length && !again) { socket.emit('overlay_variables_request', { names: vars }); }
+    }
+    function sporeListenSelf(what, event, fn) {
+        if (!what || sporeSelfListens[event]) { return; }
+        sporeSelfListens[event] = true;
+        socket.on(event, function (data) {
+            fn(data && typeof data === 'object' ? data : {});
+            sporeValuesChanged();
+        });
+    }
+    function sporeStreamState(data) {
+        var next = Object.assign({}, sporeStream || { live: false, platforms: [], started_ms: 0 }, data);
+        next.obs = Object.assign({}, (sporeStream || {}).obs, data.obs);
+        if (data.started_at) {
+            /* In this computer's time: OBS can run on another one, whose clock differs. */
+            next.started_ms = Date.now() - Math.max(0, (Number(data.now) || Date.now() / 1000) - data.started_at) * 1000;
+        } else if (data.live && !(sporeStream && sporeStream.live)) { next.started_ms = Date.now(); }
+        sporeStream = next;
+        sporeStreamHeard.forEach(function (fn) { fn(); });
+    }
+    function sporeWatchSelf() {
+        var want = sporeSelfWanted;
+        if (!want.fresh) { return; }
+        want.fresh = false;
+        sporeListenSelf(want.state, 'stream_state', sporeStreamState);
+        sporeListenSelf(Object.keys(want.names).length, 'channel_numbers', function (data) { sporeChannel = data; });
+        sporeListenSelf(Object.keys(want.vars).length, 'overlay_variables', function (data) { Object.assign(sporeVariables, data.values); });
+        sporeListenSelf(Object.keys(want.vars).length, 'overlay_variable', function (data) {
+            if (want.vars[data.name]) { sporeVariables[data.name] = data.value; }
+        });
+        sporeAskSelf();
+        if (sporeSelfListens.asks) { return; }
+        sporeSelfListens.asks = true;
+        socket.on('connect', function () { sporeAskSelf(); });
+        setInterval(function () { sporeAskSelf(true); }, 60000);
+    }
+
+    /* "Every few minutes" (source.timer), on this page's own clock. While live it counts from
+       the start of the stream, so a reload doesn't move it; otherwise from when the page opened. */
+    function sporeFeedTimer(feed) {
+        var t = (feed.source && feed.source.timer) || {};
+        var every = Math.max(0.1, sporeCoerceNumber(t.minutes, 15)) * 60000;
+        var spread = Math.min(every / 2, Math.max(0, sporeCoerceNumber(t.spread, 0) * 60000));
+        var opened = Date.now(), from = null, turn = 0, next = 0, waiting = null;
+        function plan(now) {
+            turn = Math.max(turn, Math.floor((now - from) / every)) + 1;
+            next = from + turn * every + (Math.random() * 2 - 1) * spread;
+            if (next <= now) { next = now + 1000; }
+        }
+        function look() {
+            clearTimeout(waiting);
+            var now = Date.now();
+            var start = !t.only_live ? opened : sporeStream && sporeStream.live ? sporeStream.started_ms : null;
+            if (start == null) { from = null; return; }  /* stream_state looks again */
+            if (from == null || Math.abs(start - from) > 60000 || next - now > every + 2 * spread) {
+                from = start;
+                turn = 0;
+                plan(now);
+            } else if (now >= next) {
+                var data = { count: turn, live: !!(sporeStream && sporeStream.live) };
+                plan(now);
+                sporeRemember(data, 'timer_tick');
+                sporeFeedFire(feed, data, false, false, 'timer_tick');
+            }
+            /* Short waits: after a sleep or a clock change it is right again within half a minute. */
+            waiting = setTimeout(look, Math.min(30000, Math.max(50, next - Date.now())));
+        }
+        sporeStreamHeard.push(look);
+        look();
     }
 
     function sporeSpecPassesAlertFilters(spec, payload) {
@@ -226,6 +486,59 @@
         return true;
     }
 
+    function sporeOr(value, fallback) { return value == null ? fallback : value; }
+
+    /* "Latest follower", "Top cheerer" and so on: read from the statistics (spore_stats.py). */
+    var SPORE_PERSON_SOURCE = /^(latest|top)\.([a-z_]+)\.(username|amount|currency)$/;
+
+    /* Where a live value that is read from Mycelian is: its path (may hold dots) and key.
+       `people`: the document is one person, with their name and amount. */
+    function sporeRuntimePlace(spec) {
+        var sid = String((spec && spec.source) || '');
+        var who = SPORE_PERSON_SOURCE.exec(sid);
+        if (who) {
+            return { people: true, key: who[3], path: 'statistics/' + who[1] + '/' + who[2] +
+                (who[1] === 'top' ? '/' + (/^(today|week|month|all)$/.test(spec.top_period) ? spec.top_period : 'session') : '') };
+        }
+        if (sid === 'runtime' || sid === 'runtime.{path}.{key}') {
+            return spec.runtime_path && spec.runtime_key ? { path: String(spec.runtime_path), key: String(spec.runtime_key) } : null;
+        }
+        var rest = sid.indexOf('runtime.') === 0 ? sid.slice(8) : '';
+        var dot = rest.indexOf('.');
+        return dot > 0 ? { path: rest.slice(0, dot), key: rest.slice(dot + 1) } : null;
+    }
+
+    /* Documents that live values read from the Database, kept here between reads. */
+    var sporeDocs = {};
+    function sporeLoadDoc(path, cb) {
+        var d = sporeDocs[path] || (sporeDocs[path] = { doc: null, text: '', at: 0, wait: [] });
+        if (cb) { d.wait.push(cb); }
+        if (d.busy) { return; }
+        d.busy = true;
+        d.at = Date.now();
+        sporeDbGet(path, function (doc, failed) {
+            d.busy = false;
+            var text = d.text;
+            var first = !failed && !d.read && path.indexOf('statistics/') === 0;
+            if (!failed) {
+                d.read = true;
+                d.doc = doc;
+                d.text = SFC.text(doc);
+            }
+            var wait = d.wait;
+            d.wait = [];
+            wait.forEach(function (fn) { fn(); });
+            if (d.text !== text || first) { sporeValuesChanged(); }
+        });
+    }
+
+    /* Something live values read has changed: everything that shows one reads it again. */
+    function sporeValuesChanged() {
+        sporeRefreshAllDataDisplays();
+        sporeFeedRefreshAllValues('change');
+        sporeApplyTransforms();
+    }
+
     function sporeResolveSource(spec, payload, ctx) {
         spec = spec || {};
         var kind = spec.kind || 'data_source';
@@ -237,6 +550,8 @@
         }
         var sourceId = sporeEffectiveSourceId(spec);
         if (!sourceId && kind === 'data_source') { return spec.fallback; }
+        if (sporeIsSelfUpdating(sourceId)) { return sporeOr(sporeSelfValue(sourceId, spec), spec.fallback); }
+        payload = sporePayloadFor(sourceId, payload);
 
         var alertish = sourceId.indexOf('alert.') === 0 || sourceId.indexOf('sub.') === 0;
         if (alertish && !sporeSpecPassesAlertFilters(spec, payload)) {
@@ -252,6 +567,8 @@
             return !!(payload && payload.paused);
         }
 
+        if (sourceId === 'alert.alert_type' && sporeAlertType(payload)) { return sporeAlertType(payload); }
+
         var pk = sporePayloadKeyForSource(sourceId);
         if (pk && payload && Object.prototype.hasOwnProperty.call(payload, pk)) {
             var pv = payload[pk];
@@ -263,36 +580,28 @@
 
         if (sourceId.indexOf('stats.') === 0) {
             var stats = (ctx && ctx.stats) || window.__sporeStatsCache || {};
-            return stats[sourceId.slice(6)];
+            return sporeOr(stats[sourceId.slice(6)], spec.fallback);
         }
 
         if (sourceId.indexOf('chatbot.') === 0) {
             var cb = (ctx && ctx.chatbot) || window.__sporeChatbotCache || {};
-            return cb[sourceId.slice(8)];
+            return sporeOr(cb[sourceId.slice(8)], spec.fallback);
         }
 
         if (sourceId.indexOf('counter.') === 0) {
-            var cid = sourceId.slice(8);
-            var meta = window.__sporeCounterMeta[cid];
-            if (meta && meta.elementId != null) {
-                return window.__sporeCounters[cid];
-            }
-            return window.__sporeCounters[cid];
+            return sporeOr(window.__sporeCounters[sourceId.slice(8)], spec.fallback);
         }
 
         if (sourceId.indexOf('config.') === 0) {
-            var fid = sourceId.slice(7);
-            return window.__sporeConfigCache[fid];
+            return sporeOr(window.__sporeConfigCache[sourceId.slice(7)], spec.fallback);
         }
 
-        if (sourceId.indexOf('runtime.') === 0) {
-            var rest = sourceId.slice(8);
-            var dot = rest.indexOf('.');
-            if (dot > 0) {
-                var rpath = rest.slice(0, dot);
-                var rkey = rest.slice(dot + 1);
-                var doc = (ctx && ctx.runtime && ctx.runtime[rpath]) || {};
-                return doc[rkey];
+        if (sourceId.indexOf('runtime.') === 0 || SPORE_PERSON_SOURCE.test(sourceId)) {
+            var place = sporeRuntimePlace(spec);
+            if (place) {
+                var doc = (ctx && ctx.runtime && ctx.runtime[place.path]) ||
+                    (sporeDocs[place.path] && sporeDocs[place.path].doc);
+                return sporeOr(SFC.get(doc, place.key), spec.fallback);
             }
         }
 
@@ -304,13 +613,8 @@
                 var path = tw.slice(dot2 + 1);
                 var cached = window.__sporeTwitchCache[bid];
                 if (!cached) { return spec.fallback; }
-                var parts = path.split('.');
-                var cur = cached;
-                for (var i = 0; i < parts.length; i++) {
-                    if (cur == null) { return spec.fallback; }
-                    cur = cur[parts[i]];
-                }
-                return cur;
+                /* "data.0.login" is Twitch's own answer; ours holds it in its data. */
+                return sporeOr(sporeOr(SFC.get(cached, path), SFC.get(cached.data, path)), spec.fallback);
             }
         }
 
@@ -397,9 +701,19 @@
         return 1 - Math.pow(1 - t, 3);
     }
 
+    /* Ends a number that is still ticking up: the newest value wins. */
+    function sporeStopTick(el) {
+        if (!el) { return; }
+        el._sporeTickRun = (el._sporeTickRun || 0) + 1;
+        if (SBS) { SBS.releaseText(el); }
+    }
+
+    /* format: text with {value}, or a function that turns the number into the whole text. */
     function sporeAnimateValueTick(elementId, startVal, endVal, format, spec, done, bounds) {
         var el = document.getElementById(elementId);
         if (!el) { if (done) { done(); } return; }
+        sporeStopTick(el);
+        var tickRun = el._sporeTickRun;
         var durMs = Math.max(0, spec.duration_ms != null ? spec.duration_ms : 500);
         var easing = spec.easing || 'ease-out';
         var startN = sporeCoerceNumber(startVal, 0);
@@ -408,7 +722,7 @@
         var minB = bounds && bounds.min;
         var maxB = bounds && bounds.max;
         function fmtN(n) {
-            return sporeFormatCounterDisplay(n, fmt, minB, maxB);
+            return typeof fmt === 'function' ? fmt(n) : sporeBlockNumbers(el, n, fmt, minB, maxB);
         }
         if (durMs === 0 || startN === endN) {
             if (typeof sporeSetText === 'function') {
@@ -419,24 +733,24 @@
             if (done) { done(); }
             return;
         }
-        if (spec.pulse) {
-            el.classList.add('spore-value-pulse');
-            el.style.setProperty('--spore-va-dur', (durMs / 1000) + 's');
-            el.style.setProperty('--spore-va-ease', easing);
+        /* A long text gets its size once, for the longest number on the way. */
+        if (SBS) {
+            SBS.holdText(el, [fmtN(startN), fmtN(endN)], function (text) { sporeSetTextContent(el, text); });
+            if (SBS.fitMode(el)) { sporeSetTextContent(el, fmtN(startN)); }
         }
         var t0 = null;
         function frame(ts) {
+            if (el._sporeTickRun !== tickRun) { return; }
             if (t0 == null) { t0 = ts; }
             var progress = Math.min((ts - t0) / durMs, 1);
-            var current = Math.round(startN + (endN - startN) * sporeEaseProgress(progress, easing));
+            var at = startN + (endN - startN) * sporeEaseProgress(progress, easing);
+            var current = SBS ? SBS.tickStep(el, at) : Math.round(at);
             sporeSetTextContent(el, fmtN(current));
             if (progress < 1) {
                 requestAnimationFrame(frame);
             } else {
+                if (SBS) { SBS.releaseText(el); }
                 sporeSetTextContent(el, fmtN(endN));
-                if (spec.pulse) {
-                    el.classList.remove('spore-value-pulse');
-                }
                 if (done) { done(); }
             }
         }
@@ -453,28 +767,46 @@
         var easing = spec.easing || 'ease-out';
         el.style.setProperty('--spore-va-dur', (durMs / 1000) + 's');
         el.style.setProperty('--spore-va-ease', easing);
+        /* The end of an earlier value's animation must not cut this one short. */
+        var run = el._sporeValueRun = (el._sporeValueRun || 0) + 1;
         sporeClearValueAnimationClasses(el);
-        if (spec.pulse) {
-            el.classList.add('spore-value-pulse');
-            return;
-        }
+        sporeStartValuePulse(elementId, spec);
+        if (typeof sporeMarkOwnOpacity === 'function') { sporeMarkOwnOpacity(el); }
+        void el.offsetWidth;
         if (type === 'fade-in') {
             el.classList.add('spore-value-fade-out');
             setTimeout(function () {
-                sporeClearValueAnimationClasses(el);
+                if (el._sporeValueRun !== run) { return; }
+                el.classList.remove('spore-value-fade-out');
                 el.classList.add('spore-value-fade-in');
                 setTimeout(function () {
-                    el.classList.remove('spore-value-fade-in');
+                    if (el._sporeValueRun === run) { el.classList.remove('spore-value-fade-in'); }
                 }, durMs);
             }, Math.round(durMs / 2));
             return;
         }
+        if (SBS) { SBS.slide(el, 'in', type === 'slide-in' ? 'value' : '', spec.side, spec.distance); }
         var cls = type === 'slide-in' ? 'spore-value-slide-in' :
             (type === 'bounce' ? 'spore-value-bounce' : 'spore-value-fade-in');
         el.classList.add(cls);
         setTimeout(function () {
-            el.classList.remove(cls);
+            if (el._sporeValueRun === run) { el.classList.remove(cls); }
         }, durMs);
+    }
+
+    /* "Continuous pulse" runs the whole time; the animation for a new value plays over it. */
+    function sporeStartValuePulse(elementId, spec) {
+        var el = document.getElementById(elementId);
+        if (!el || !spec || !spec.enabled || !spec.pulse) { return; }
+        el.style.setProperty('--spore-va-dur', ((spec.duration_ms != null ? spec.duration_ms : 500) / 1000) + 's');
+        el.style.setProperty('--spore-va-ease', spec.easing || 'ease-out');
+        el.classList.add('spore-value-pulse');
+    }
+
+    function sporeStartValuePulses() {
+        var metas = window.__sporeCounterMeta || {};
+        Object.keys(metas).forEach(function (id) { sporeStartValuePulse(metas[id].elementId, metas[id].value_animation); });
+        (window.__sporeDataDisplays || []).forEach(function (spec) { sporeStartValuePulse(spec.elementId, spec.value_animation); });
     }
 
     function sporeResolveCounterImageSrc(value, spec) {
@@ -511,6 +843,9 @@
         if (parent.classList && parent.classList.contains('spore-counter-image-host')) {
             return parent;
         }
+        /* It fills its block the way it did, as with the other transitions. */
+        var drawn = window.getComputedStyle(img);
+        var fit = drawn.objectFit || 'fill', focus = drawn.objectPosition || '', round = drawn.borderRadius || '';
         var host = document.createElement('div');
         host.className = 'spore-counter-image-host spore-element';
         if (img.classList) {
@@ -525,14 +860,26 @@
                 img.style[prop] = (prop === 'width' || prop === 'height') ? '100%' : '0';
             }
         });
-        if (img.getAttribute('data-spore-hidden') === 'true') {
-            host.setAttribute('data-spore-hidden', 'true');
-            img.removeAttribute('data-spore-hidden');
-        }
+        ['transform', 'transformOrigin', 'opacity', 'visibility', 'borderStyle', 'borderWidth', 'borderColor', 'boxSizing'].forEach(function (prop) {
+            if (img.style[prop]) { host.style[prop] = img.style[prop]; img.style[prop] = ''; }
+        });
+        var turned = img.style.getPropertyValue ? img.style.getPropertyValue('--spore-tf') : '';
+        if (turned) { host.style.setProperty('--spore-tf', turned); img.style.removeProperty('--spore-tf'); }
+        /* The wrapper is the block from now on: rules, show / hide and animations find it by the
+           id and read its settings. */
+        Array.prototype.slice.call(img.attributes || []).forEach(function (attr) {
+            if (attr.name.indexOf('data-') !== 0) { return; }
+            host.setAttribute(attr.name, attr.value);
+            img.removeAttribute(attr.name);
+        });
+        host.id = img.id;
+        img.removeAttribute('id');
         img.parentNode.insertBefore(host, img);
         host.appendChild(img);
         img.style.position = 'absolute';
-        img.style.objectFit = img.style.objectFit || 'contain';
+        img.style.objectFit = fit;
+        if (focus) { img.style.objectPosition = focus; }
+        if (round && parseFloat(round)) { host.style.borderRadius = round; img.style.borderRadius = 'inherit'; }
         return host;
     }
 
@@ -545,6 +892,9 @@
         alt.className = 'spore-counter-image-alt';
         alt.alt = primary.getAttribute('alt') || '';
         alt.style.opacity = '0';
+        alt.style.objectFit = primary.style.objectFit;
+        alt.style.objectPosition = primary.style.objectPosition;
+        alt.style.borderRadius = primary.style.borderRadius;
         host.appendChild(alt);
         host.__sporeCiAlt = alt;
         return alt;
@@ -594,6 +944,8 @@
         var tr = spec.range_transition || spec.transition;
         var key = spec.elementId;
         if (!img) { return; }
+        /* Before any rule holds on to the picture. */
+        if (sporeCounterImageTransitionActive(tr) && tr.type === 'crossfade') { sporeEnsureCounterImageHost(img); }
         var last = window.__sporeCounterImageLastSrc[key];
         var running = img._sporeCiRun;
         if (running) {
@@ -737,13 +1089,16 @@
                 sporeUpdateProgressBars(counterId);
             }
         };
+        /* A value that stayed the same (the counter is at its limit) has nothing to animate. */
+        if (val === prev) { skipAnim = true; }
         if (!skipAnim && anim && anim.enabled && anim.type === 'tick_up' && meta.elementId) {
             sporeAnimateValueTick(
                 meta.elementId, prev, val, fmt, anim, afterText,
                 { min: meta.min, max: displayMax }
             );
         } else {
-            var text = sporeFormatCounterDisplay(val, fmt, meta.min, displayMax);
+            var text = sporeBlockNumbers(meta.elementId ? document.getElementById(meta.elementId) : null, val, fmt, meta.min, displayMax);
+            if (meta.elementId) { sporeStopTick(document.getElementById(meta.elementId)); }
             if (meta.elementId && typeof sporeSetText === 'function') {
                 sporeSetText(meta.elementId, text);
             }
@@ -754,7 +1109,7 @@
         }
         window.__sporeCounterLastRendered[counterId] = val;
         if (typeof sporeApplyTransforms === 'function') { sporeApplyTransforms(); }
-        if (typeof sporeFeedRefreshCounterValues === 'function') { sporeFeedRefreshCounterValues(counterId); }
+        if (typeof sporeFeedRefreshCounterValues === 'function') { sporeFeedRefreshCounterValues(counterId, opts && opts.loading ? 'load' : 'change'); }
     }
 
     function sporeCounterPersist(counterId) {
@@ -794,12 +1149,28 @@
         setTimeout(function () { next(false); }, 8000);
     }
 
+    /* Counters are read one after the other. All of them wait from the first read on: one that
+       counts before its turn would save its start value over the saved number. */
+    function sporeMarkCountersUnread() {
+        var metas = window.__sporeCounterMeta;
+        Object.keys(metas).forEach(function (id) {
+            var meta = metas[id];
+            if (!meta.persist || meta.unread || meta.was_read) { return; }
+            meta.unread = { from: sporeCoerceNumber(window.__sporeCounters[id], meta.initial_value || 0), replaced: false };
+        });
+    }
+
+    /* 0.1 + 0.2 is 0.3, not 0.30000000000000004. */
+    function sporeRoundSum(n) {
+        return Math.abs(n) < 1e9 ? Math.round(n * 1e6) / 1e6 : n;
+    }
+
     function sporeCounterHydrate(counterId, cb) {
         var meta = window.__sporeCounterMeta[counterId];
         if (!meta) { if (cb) { cb(); } return; }
         if (!meta.persist) {
             window.__sporeCounters[counterId] = meta.initial_value || 0;
-            sporeCounterRender(counterId, { skipAnimation: true });
+            sporeCounterRender(counterId, { skipAnimation: true, loading: true });
             if (cb) { cb(); }
             return;
         }
@@ -807,6 +1178,7 @@
         var key = meta.database_key || counterId;
         /* Until the read works the counter counts on but saves nothing (a failed read looks like
            an empty document). What it counted meanwhile is added to the saved value. */
+        sporeMarkCountersUnread();
         var from = sporeCoerceNumber(window.__sporeCounters[counterId], meta.initial_value || 0);
         if (!meta.unread) { meta.unread = { from: from, replaced: false }; }
         sporeDbGet(path, function (doc, failed) {
@@ -821,14 +1193,16 @@
                 }
                 var counted = wait ? val - wait.from : 0;
                 val = wait && wait.replaced ? val : saved + counted;
+                val = sporeRoundSum(val);
                 meta.unread = null;
+                meta.was_read = true;
                 if (counted || (wait && wait.replaced)) {
                     window.__sporeCounters[counterId] = val;
                     sporeCounterPersist(counterId);
                 }
             }
             window.__sporeCounters[counterId] = val;
-            sporeCounterRender(counterId, { skipAnimation: true });
+            sporeCounterRender(counterId, { skipAnimation: true, loading: true });
             if (cb) { cb(); }
         });
     }
@@ -908,11 +1282,12 @@
         if (op === 'reset') {
             val = meta.initial_value || 0;
         } else if (op === 'set') {
-            val = sporeCoerceNumber(sporeRandomDelta(deltaSpec), val);
+            val = sporeCoerceNumber(sporeRandomDelta(deltaSpec, payload), val);
         } else {
-            var delta = sporeRandomDelta(deltaSpec);
+            /* Never store something that isn't a number: the saved count would be lost. */
+            var delta = sporeCoerceNumber(sporeRandomDelta(deltaSpec, payload), sporeCoerceNumber(deltaSpec && deltaSpec.fallback, 0));
             if (op === 'decrement') { delta = -delta; }
-            val = val + delta;
+            val = sporeRoundSum(val + delta);
         }
         if (op === 'reset') {
             if (meta.min != null) { val = Math.max(meta.min, val); }
@@ -940,7 +1315,7 @@
         sporeCounterPersist(counterId);
         if (val !== before) {
             sporeEmitOutput('counter_changed', meta.elementId, {
-                counterId: counterId, value: val, delta: val - before
+                counterId: counterId, value: val, delta: sporeRoundSum(val - before)
             });
         }
     }
@@ -1006,6 +1381,11 @@
         }
     }
 
+    function sporeCounterUnread(counterId) {
+        var meta = counterId ? window.__sporeCounterMeta[counterId] : null;
+        return !!(meta && meta.persist && !meta.was_read);
+    }
+
     function sporeUpdateProgressBars(counterId) {
         var bars = window.__sporeProgressBars || [];
         if (!bars.length) { return; }
@@ -1029,6 +1409,8 @@
             var reached = max > 0 && current >= max;
             if (!spec.counter_id && spec.override_value == null) {
                 /* A bar filled by rules has no value yet: the first one is where it starts. */
+            } else if (sporeCounterUnread(spec.counter_id) || sporeCounterUnread(spec.max_counter_id)) {
+                /* Saved numbers still to come: what shows now says nothing about the goal. */
             } else if (spec._goalReached === undefined) {
                 spec._goalReached = reached;
             } else if (reached && !spec._goalReached) {
@@ -1039,10 +1421,12 @@
             } else if (!reached) {
                 spec._goalReached = false;
             }
+            if (SBS) { SBS.paintBarText(root, current, max); }
             var pct = max > 0 ? Math.min(100, (current / max) * 100) : 0;
             var fill = root.querySelector('.spore-progress-fill');
             if (fill) {
                 fill.style.width = pct + '%';
+                fill.style.setProperty('--spore-pct', String(pct)); /* bars that fill up or round */
                 var effect = sporeResolveNearGoalEffect(spec);
                 if (effect !== 'none' && pct >= sporeNearGoalThreshold(spec)) {
                     sporeApplyNearGoalEffect(fill, effect);
@@ -1061,9 +1445,18 @@
         var spec = window.__sporeDataDisplays[idx];
         if (!spec) { return; }
         if (spec.feed) { return; }  /* a Data feed drives this display instead */
-        var payload = window.__sporeLastPayload.event || {};
+        var source = spec.source || {};
         var ctx = window.__sporeLastPayload.ctx || {};
-        sporeApplyDataDisplay(idx, sporeResolveSource(spec.source, payload, ctx));
+        var payload = sporeAmbientPayload(sporeEffectiveSourceId(source), spec.refresh_on);
+        sporeApplyDataDisplay(idx, sporeResolveSource(source, payload, ctx));
+    }
+
+    /* An event a data display is read again on. The alert this overlay plays comes from
+       sporeFeedAlert when it is shown, not when it joins the queue. */
+    function sporeDataDisplayEvent(eventName, data) {
+        if (eventName === sporeFeedHookedEvent()) { return; }
+        sporeRemember(data, eventName);
+        sporeRefreshAllDataDisplays();
     }
 
     /* Paint a data display from an already-resolved value (shared with Data feeds). */
@@ -1071,12 +1464,13 @@
         var spec = window.__sporeDataDisplays[idx];
         if (!spec) { return; }
         var text;
+        var block = spec.elementId ? document.getElementById(spec.elementId) : null;
         if (textOverride != null && textOverride !== '') {
-            text = String(textOverride);
+            text = SBS ? SBS.numberInText(block, String(textOverride), raw) : String(textOverride);
         } else if (raw == null || raw === '') {
             text = spec.default_text != null ? String(spec.default_text) : '';
         } else {
-            text = sporeFormatDisplay(raw, spec.format || '{value}');
+            text = sporeFormatDisplay(SBS ? SBS.numberText(block, raw) : raw, spec.format || '{value}');
         }
         var anim = spec.value_animation;
         var elId = spec.elementId;
@@ -1085,8 +1479,16 @@
         if (anim && anim.enabled && anim.type === 'tick_up') {
             var prevD = window.__sporeDisplayLastRendered[elId];
             var endN = sporeCoerceNumber(raw, NaN);
-            if (!isNaN(endN) && prevD != null && !isNaN(sporeCoerceNumber(prevD, NaN))) {
-                sporeAnimateValueTick(elId, prevD, endN, spec.format || '{value}', anim);
+            /* A rule's own text ("Ann cheered 100"): the number in it ticks. Written another way
+               ("1,000") or not in it at all, the text shows at once. */
+            var shownN = SBS ? SBS.numberText(block, raw) : String(raw);
+            var at = textOverride != null && textOverride !== '' ? text.lastIndexOf(shownN) : -1;
+            var tickFormat = at < 0 ? (spec.format || '{value}') : function (n) {
+                return n === endN ? text : text.slice(0, at) + (SBS ? SBS.numberText(block, n) : n) + text.slice(at + shownN.length);
+            };
+            if (!isNaN(endN) && prevD != null && !isNaN(sporeCoerceNumber(prevD, NaN)) &&
+                    (at >= 0 || textOverride == null || textOverride === '')) {
+                sporeAnimateValueTick(elId, prevD, endN, tickFormat, anim);
                 window.__sporeDisplayLastRendered[elId] = endN;
                 skipTick = true;
             } else if (!isNaN(endN)) {
@@ -1094,6 +1496,7 @@
             }
         }
         if (!skipTick) {
+            sporeStopTick(document.getElementById(elId));
             if (typeof sporeSetText === 'function') {
                 sporeSetText(elId, text);
             }
@@ -1124,7 +1527,7 @@
     }
 
     function sporeDispatchControlAction(action, data, templateName) {
-        data = data || {};
+        data = sporeMarkFamily(data || {});
         var a = action || '';
         if (a === 'pause_alerts') {
             if (socket) { socket.emit('pause_alerts', {}); }
@@ -1200,15 +1603,15 @@
             return;
         }
         if (a === 'element_show' && data.element_id) {
-            if (typeof sporeShow === 'function') { sporeShow(data.element_id, null); }
+            sporeFeedSetVisible(data.element_id, 'show');
             return;
         }
         if (a === 'element_hide' && data.element_id) {
-            if (typeof sporeHide === 'function') { sporeHide(data.element_id, null); }
+            sporeFeedSetVisible(data.element_id, 'hide');
             return;
         }
         if (a === 'element_toggle' && data.element_id) {
-            if (typeof sporeToggle === 'function') { sporeToggle(data.element_id); }
+            sporeFeedSetVisible(data.element_id, 'toggle');
             return;
         }
         if (a === 'twitch_api_request' && data.endpoint) {
@@ -1254,6 +1657,8 @@
     window.sporeResolveCounterImageSrc = sporeResolveCounterImageSrc;
     window.sporeRefreshDataDisplay = sporeRefreshDataDisplay;
     window.sporeRefreshAllDataDisplays = sporeRefreshAllDataDisplays;
+    window.sporeDataDisplayEvent = sporeDataDisplayEvent;
+    window.sporeRemember = sporeRemember;
     window.sporeLoadStatsCache = sporeLoadStatsCache;
     window.sporeDispatchControlAction = sporeDispatchControlAction;
     window.sporeDbGet = sporeDbGet;
@@ -1277,9 +1682,22 @@
             safe.replace(/\[\[([\s\S]*?)\]\]/g, '<span class="spore-accent">$1</span>') + '</span>';
     }
 
-    function sporeSetTextContent(el, value) {
+    /* ``rich``: the same text as typed in a rule, whose formatting tags (<b>, <br>...) work; names and
+       other values from the event are marked in it and stay plain text (SporeFeedCore.richHtml). */
+    function sporeSetTextContent(el, value, rich) {
         if (!el) { return; }
         var t = (value == null ? '' : String(value));
+        if (rich != null && SFC && SFC.richHtml) {
+            var html = SFC.richHtml(rich);
+            if (html.indexOf('[[') >= 0) {
+                html = '<span class="spore-accent-line">' +
+                    html.replace(/\[\[([\s\S]*?)\]\]/g, '<span class="spore-accent">$1</span>') + '</span>';
+            }
+            var copies = el.classList && el.classList.contains('spore-marquee') ? el.querySelectorAll('.spore-marquee-text') : [SBS ? SBS.textHost(el) : el];
+            for (var c = 0; c < copies.length; c++) { copies[c].innerHTML = html; }
+            if (SBS) { SBS.textChanged(el); }
+            return;
+        }
         var accent = t.indexOf('[[') >= 0 && t.indexOf(']]') > t.indexOf('[[');
         if (el.classList && el.classList.contains('spore-marquee')) {
             var nodes = el.querySelectorAll('.spore-marquee-text');
@@ -1288,7 +1706,9 @@
             }
             return;
         }
-        if (accent) { el.innerHTML = sporeAccentHtml(t); } else { el.textContent = t; }
+        var host = SBS ? SBS.textHost(el) : el;
+        if (accent) { host.innerHTML = sporeAccentHtml(t); } else { host.textContent = t; }
+        if (SBS) { SBS.textChanged(el); }
     }
 
     /* Static text is rendered by the server; turn its [[...]] into highlights once. */
@@ -1309,27 +1729,8 @@
         };
     }
 
-    function sporeClockDate(spec) {
-        var now = new Date();
-        if (!spec) { return now; }
-        var tz = spec.timezone || 'local';
-        if (tz === 'utc') {
-            return new Date(now.getTime() + now.getTimezoneOffset() * 60000);
-        }
-        if (tz === 'offset') {
-            var off = parseInt(spec.timezone_offset_minutes, 10) || 0;
-            return new Date(now.getTime() + now.getTimezoneOffset() * 60000 + off * 60000);
-        }
-        return now;
-    }
-
-    function sporeFormatClockDate(date, format) {
-        var fmt = format || 'HH:mm:ss';
-        var hh = sporePad2(date.getHours());
-        var mm = sporePad2(date.getMinutes());
-        var ss = sporePad2(date.getSeconds());
-        return fmt.split('HH').join(hh).split('mm').join(mm).split('ss').join(ss);
-    }
+    /* The text of clocks, timers and countdowns (spore_time_core.js, shared with the editor). */
+    var STC = window.SporeTimeCore;
 
     function sporeInitClocks() {
         if (window.__sporeClockIntervals && window.__sporeClockIntervals.length) {
@@ -1344,7 +1745,7 @@
                 var tick = function () {
                     var el = document.getElementById(spec.elementId);
                     if (!el) { return; }
-                    sporeSetTextContent(el, sporeFormatClockDate(sporeClockDate(spec), spec.format));
+                    sporeSetTextContent(el, STC.clockText(spec, new Date()));
                 };
                 tick();
                 window.__sporeClockIntervals.push(setInterval(tick, 1000));
@@ -1361,6 +1762,10 @@
 
     function sporeTimerShownSeconds(spec, elapsed) {
         var mode = (spec && spec.mode) || 'count_down';
+        /* A countdown to a clock time or date: what was left when it was paused, or is left now. */
+        if (STC.isTarget(mode)) {
+            return spec.left != null ? spec.left : STC.secondsLeft(sporeTimerTarget(spec), Date.now());
+        }
         var total = Math.floor(sporeCoerceNumber(elapsed, 0));
         if (mode === 'count_up') { return Math.max(0, total); }
         /* Below 0 when a rule set a countdown to more than its start time. */
@@ -1368,26 +1773,15 @@
     }
 
     function sporeFormatTimerElapsed(spec, elapsed) {
-        var fmt = (spec && spec.format) || '{mm}:{ss}';
-        var shown = sporeTimerShownSeconds(spec, elapsed);
-        var hh = Math.floor(shown / 3600);
-        var mm = Math.floor((shown % 3600) / 60);
-        var ss = shown % 60;
-        var tokens = [
-            ['{time}', sporePad2(hh) + ':' + sporePad2(mm) + ':' + sporePad2(ss)],
-            ['{hh}', sporePad2(hh)],
-            ['{h}', String(hh)],
-            ['{mm}', sporePad2(mm)],
-            ['{m}', String(mm)],
-            ['{total}', String(shown)],
-            ['{ss}', sporePad2(ss)],
-            ['{s}', String(ss)]
-        ];
-        var out = fmt;
-        for (var ti = 0; ti < tokens.length; ti++) {
-            out = out.split(tokens[ti][0]).join(tokens[ti][1]);
-        }
-        return out;
+        return STC.timerText(spec && spec.format, sporeTimerShownSeconds(spec, elapsed));
+    }
+
+    /* The moment a countdown to a clock time or date is counting to. It is kept until it passed
+       (the end must be seen), then worked out again: the next day's time comes by itself. */
+    function sporeTimerTarget(spec) {
+        var now = Date.now();
+        if (spec.target == null || now >= spec.target) { spec.target = STC.target(spec, now); }
+        return spec.target;
     }
 
     function sporeTimerClearInterval(id) {
@@ -1403,7 +1797,12 @@
         spec.running = false;
         spec.started_at = null;
         sporeTimerClearInterval(id);
-        sporeTimerRender(id);
+        sporeTimerFinish(id, spec, elapsed);
+    }
+
+    /* The timer is over: what it shows from now on, its output and its OBS scene. */
+    function sporeTimerFinish(id, spec, elapsed) {
+        sporeTimerSetOver(id, spec, true);
         sporeEmitOutput('timer_finished', spec.elementId || id, {
             mode: spec.mode, elapsed: elapsed
         });
@@ -1411,7 +1810,7 @@
         var endEl = document.getElementById(spec.elementId || id);
         var scene = endEl ? String(endEl.getAttribute('data-spore-timer-end-scene') || '').trim() : '';
         if (scene && spec.mode !== 'count_up' && typeof socket !== 'undefined' && socket && socket.emit) {
-            socket.emit('obs_switch_scene', { scene: scene });
+            sporeSendSoon('obs_switch_scene', { scene: scene });
         }
     }
 
@@ -1421,12 +1820,42 @@
         var el = document.getElementById(spec.elementId || id);
         if (!el) { return; }
         var elapsed = spec.elapsed || 0;
-        sporeSetTextContent(el, sporeFormatTimerElapsed(spec, elapsed));
+        var words = spec.over && spec.at_zero === 'text' ? String(spec.zero_text == null ? '' : spec.zero_text) : null;
+        sporeSetTextContent(el, words != null ? words : sporeFormatTimerElapsed(spec, elapsed));
+    }
+
+    /* "At zero": over shows the text or hides the block, going on brings the time back.
+       `quiet`: the overlay loads with a timer that is over already, so nothing plays. */
+    function sporeTimerSetOver(id, spec, over, quiet) {
+        var el = document.getElementById(spec.elementId || id);
+        var was = !!spec.over;
+        spec.over = over;
+        if (el && spec.at_zero === 'hide' && over !== was) {
+            if (!over) {
+                if (spec.hid && el.getAttribute('data-spore-hidden') === 'true') { sporeFeedShow(el); }
+            } else if (quiet) {
+                el.setAttribute('data-spore-hidden', 'true');
+                el.style.display = 'none';
+            } else { sporeFeedHide(el); }
+            spec.hid = over;
+        }
+        sporeTimerRender(id);
+    }
+
+    /* One step of a countdown to a clock time or date. */
+    function sporeTimerTargetTick(id, spec) {
+        var now = Date.now();
+        var at = spec.target;
+        var next = sporeTimerTarget(spec);
+        if (at != null && now >= at && !spec.over) { sporeTimerFinish(id, spec, 0); }
+        if (spec.over && next != null && now < next) { sporeTimerSetOver(id, spec, false); }
+        sporeTimerRender(id);
     }
 
     function sporeTimerTick(id) {
         var spec = window.__sporeTimers[id];
         if (!spec || !spec.running) { return; }
+        if (STC.isTarget(spec.mode)) { sporeTimerTargetTick(id, spec); return; }
         var base = spec.started_at != null ? spec.started_at : Date.now();
         if (spec.started_at == null) { spec.started_at = base; }
         var elapsed = (Date.now() - base) / 1000 + (spec.elapsed_base || 0);
@@ -1447,13 +1876,28 @@
         sporeTimerRender(id);
     }
 
+    /* Where the timer stops by itself: its start time, or a count-up's limit (0 = never). */
+    function sporeTimerEnd(spec) {
+        return spec.mode === 'count_up' ? sporeCoerceNumber(spec.limit_seconds, 0) : sporeTimerStartBound(spec);
+    }
+
+    function sporeTimerIsOver(spec) {
+        var end = sporeTimerEnd(spec);
+        return !spec.running && end > 0 && (spec.elapsed || 0) >= end;
+    }
+
     function sporeTimerStart(id) {
         var spec = window.__sporeTimers[id];
         if (!spec) { return; }
+        /* Nothing left to go on with: it starts from the top. */
+        if (sporeTimerIsOver(spec)) { spec.elapsed = 0; }
+        spec.left = null;
         if (!spec.running) {
             spec.running = true;
             spec.started_at = Date.now();
             spec.elapsed_base = spec.elapsed || 0;
+            if (!STC.isTarget(spec.mode)) { sporeTimerSetOver(id, spec, false); }
+            sporeTimerSave(id, spec);
         }
         if (!window.__sporeTimerIntervals[id]) {
             window.__sporeTimerIntervals[id] = setInterval(function () {
@@ -1469,10 +1913,12 @@
         if (spec.running && spec.started_at != null) {
             spec.elapsed = (Date.now() - spec.started_at) / 1000 + (spec.elapsed_base || 0);
             spec.elapsed_base = spec.elapsed;
+            if (STC.isTarget(spec.mode)) { spec.left = sporeTimerShownSeconds(spec, 0); }
         }
         spec.running = false;
         spec.started_at = null;
         sporeTimerClearInterval(id);
+        sporeTimerSave(id, spec);
     }
 
     function sporeTimerReset(id) {
@@ -1481,10 +1927,93 @@
         spec.elapsed = 0;
         spec.elapsed_base = 0;
         spec.started_at = null;
-        spec.running = !!spec.auto_start;
         sporeTimerClearInterval(id);
-        sporeTimerRender(id);
+        if (STC.isTarget(spec.mode)) {
+            /* Nothing to start from: it shows the right time again. */
+            spec.running = false;
+            sporeTimerStart(id);
+            return;
+        }
+        spec.running = !!spec.auto_start;
+        sporeTimerSetOver(id, spec, false);
         if (spec.running) { sporeTimerStart(id); }
+        sporeTimerSave(id, spec);
+    }
+
+    /* "Remember the time": where a timer is, written when it starts, pauses or is set, never
+       while it runs. What was saved says it all (it ended when its time is up), so two open
+       copies of an overlay write the same thing and can't push each other back. */
+    function sporeTimerPath(id) {
+        return (window.__sporeTemplateName || 'template') + '/timers/' + sporeSlugId(id);
+    }
+
+    function sporeTimerRemembers(spec) {
+        return !!spec && String(spec.remember) === 'true' && !STC.isTarget(spec.mode);
+    }
+
+    function sporeTimerSave(id, spec) {
+        if (!sporeTimerRemembers(spec)) { return; }
+        if (!spec.loaded) { spec.touched = !spec.waiting; return; }
+        spec.saved_at = Date.now();
+        sporeDbSet(sporeTimerPath(id), {
+            running: !!spec.running,
+            started_at: spec.running ? spec.started_at : 0,
+            elapsed: (spec.running ? spec.elapsed_base : spec.elapsed) || 0,
+            updated_at: spec.saved_at
+        });
+    }
+
+    /* Goes on from what was saved. A timer that ended meanwhile is over, without its output or
+       OBS scene: that happened then, not now. */
+    function sporeTimerRestore(id, spec, doc) {
+        var running = doc.running === true && Number(doc.started_at) > 0;
+        var elapsed = Math.max(-8640000, Number(doc.elapsed) || 0);
+        var end = sporeTimerEnd(spec);
+        spec.saved_at = Number(doc.updated_at) || 0;
+        spec.elapsed_base = elapsed;
+        spec.elapsed = elapsed;
+        if (running) {
+            /* A clock that was set back since: it starts counting from now. */
+            spec.started_at = Math.min(Date.now(), Number(doc.started_at));
+            spec.elapsed = elapsed + (Date.now() - spec.started_at) / 1000;
+        } else { spec.started_at = null; }
+        sporeTimerClearInterval(id);
+        if (end > 0 && spec.elapsed >= end) {
+            spec.elapsed = spec.elapsed_base = end;
+            spec.running = false;
+            spec.started_at = null;
+            sporeTimerSetOver(id, spec, true, true);
+            return;
+        }
+        spec.running = running;
+        sporeTimerSetOver(id, spec, false);
+        if (running) { sporeTimerStart(id); }
+    }
+
+    function sporeTimerLoad(id, spec) {
+        /* A saved time that can't be read yet doesn't hold up a timer that starts by itself. */
+        var late = setTimeout(function () {
+            if (spec.loaded || spec.touched || !spec.auto_start) { return; }
+            spec.waiting = true;
+            sporeTimerStart(id);
+            spec.waiting = false;
+        }, 3000);
+        sporeDbLoad(sporeTimerPath(id), function (doc) {
+            clearTimeout(late);
+            spec.loaded = true;
+            /* Started, paused or set while the saved time was being read: that counts. */
+            if (!spec.touched && doc && typeof doc === 'object' && doc.updated_at) { sporeTimerRestore(id, spec, doc); return; }
+            if (!spec.touched && !spec.running && spec.auto_start) { sporeTimerStart(id); return; }
+            if (spec.touched || spec.running) { sporeTimerSave(id, spec); }
+        });
+        /* A start or pause this copy missed while it was offline. */
+        if (typeof socket === 'undefined' || !socket || !socket.on) { return; }
+        socket.on('connect', function () {
+            if (!spec.loaded) { return; }
+            sporeDbGet(sporeTimerPath(id), function (doc, failed) {
+                if (!failed && doc && Number(doc.updated_at) > (spec.saved_at || 0)) { sporeTimerRestore(id, spec, doc); }
+            });
+        });
     }
 
     function sporeInitTimers() {
@@ -1492,7 +2021,14 @@
         for (var i = 0; i < ids.length; i++) {
             var id = ids[i];
             var spec = window.__sporeTimers[id];
+            if (spec && STC.isTarget(spec.mode)) {
+                var at = sporeTimerTarget(spec);
+                if (at != null && Date.now() >= at) { sporeTimerSetOver(id, spec, true, true); }
+                sporeTimerStart(id);
+                continue;
+            }
             sporeTimerRender(id);
+            if (sporeTimerRemembers(spec)) { sporeTimerLoad(id, spec); continue; }
             if (spec && spec.auto_start) { sporeTimerStart(id); }
         }
     }
@@ -1501,6 +2037,13 @@
         if (!el) { return fallback; }
         var v = el.getAttribute(name);
         return (v == null || v === '') ? fallback : v;
+    }
+
+    /* A text the user may clear: '' stays '' (the line is hidden); the fallback is for overlays
+       saved before the setting existed. */
+    function sporeTextAttr(el, name, fallback) {
+        var v = el ? el.getAttribute(name) : null;
+        return v == null ? fallback : v;
     }
 
     function sporeFormatTokens(template, item) {
@@ -1513,8 +2056,21 @@
         return out;
     }
 
+    /* A chat command for {command} in a hint, always with its "!". */
+    function sporeCommand(name, usual) { return '!' + String(name || usual).replace(/^!/, ''); }
+
     function sporeListRows(el) {
         return el ? el.querySelector('.spore-list-rows') : null;
+    }
+
+    /* Set while rows come from stored alerts: {age: milliseconds since that alert}. */
+    var sporeFilling = null;
+
+    /* "Fill with the last N when the overlay loads" (0: not). */
+    function sporeListFillCount(el) { return Math.min(200, parseInt(sporeAttr(el, 'data-spore-list-fill', '0'), 10) || 0); }
+
+    function sporeListPath(el) {
+        return (window.__sporeTemplateName || 'template') + '/lists/' + sporeSlugId(el.id);
     }
 
     function sporeListPush(el, text, quiet) {
@@ -1523,7 +2079,9 @@
         var max = parseInt(sporeAttr(el, 'data-spore-list-max', '8'), 10) || 8;
         var newest = sporeAttr(el, 'data-spore-list-newest', 'top');
         var gap = parseInt(sporeAttr(el, 'data-spore-list-gap', '4'), 10) || 0;
-        var addAnim = quiet ? 'none' : sporeAttr(el, 'data-spore-list-add', 'fade');
+        var old = sporeFilling;
+        if (old && rows.children.length >= max) { return; }
+        var addAnim = quiet || old ? 'none' : sporeAttr(el, 'data-spore-list-add', 'fade');
         var row = document.createElement('div');
         row.className = 'spore-list-row';
         if (addAnim === 'slide') { row.classList.add('spore-list-in-slide'); }
@@ -1538,8 +2096,9 @@
         if (rowPad > 0) { row.style.padding = rowPad + 'px'; }
         if (rowRadius > 0) { row.style.borderRadius = rowRadius + 'px'; }
         row.textContent = text;
-        sporeEmitOutput('list_row_added', el.id, { text: String(text) });
-        if (newest === 'bottom') { rows.appendChild(row); }
+        if (!old) { sporeEmitOutput('list_row_added', el.id, { text: String(text) }); }
+        /* A row from before the overlay loaded goes behind the ones that are there. */
+        if ((newest === 'bottom') !== !!old) { rows.appendChild(row); }
         else { rows.insertBefore(row, rows.firstChild); }
         var live = Array.prototype.filter.call(rows.children, function (r) {
             return !r.classList.contains('spore-list-leaving');
@@ -1552,7 +2111,7 @@
         if (lifetime > 0) {
             setTimeout(function () {
                 if (row.parentNode) { sporeListDrop(el, row); }
-            }, lifetime * 1000);
+            }, lifetime * 1000 - (old ? old.age : 0));
         }
     }
 
@@ -1561,6 +2120,7 @@
         var rows = sporeListRows(el);
         if (!rows) { return; }
         rows.textContent = '';
+        el._sporeFillOff = true;
         var max = parseInt(sporeAttr(el, 'data-spore-list-max', '8'), 10) || 8;
         var list = (entries || []).slice(0, max);
         if (sporeAttr(el, 'data-spore-list-newest', 'top') !== 'bottom') { list.reverse(); }
@@ -1613,6 +2173,11 @@
         var el = document.getElementById(id);
         var rows = sporeListRows(el);
         if (rows) { rows.innerHTML = ''; }
+        /* Cleared rows don't come back when the overlay loads again. */
+        if (sporeListFillCount(el)) {
+            el._sporeFillOff = true;
+            sporeDbSet(sporeListPath(el), { cleared_at: Date.now() });
+        }
         sporeEmitOutput('list_cleared', id, {});
     }
 
@@ -1647,13 +2212,14 @@
             var rad = deg * Math.PI / 180;
             return (r * Math.sin(rad)).toFixed(3) + ' ' + (-r * Math.cos(rad)).toFixed(3);
         };
-        var fontSize = Math.max(6, Math.min(16, (2 * Math.PI * 55 / n) * 0.5));
+        var edges = SFC.wheelEdges(segments);
         var out = '<svg viewBox="-100 -100 200 200" width="100%" height="100%" style="display:block">';
         for (var i = 0; i < n; i++) {
             var seg = segments[i] || {};
             var color = seg.color || '#a855f7';
-            var a0 = (i / n) * 360;
-            var a1 = ((i + 1) / n) * 360;
+            var a0 = edges[i];
+            var a1 = edges[i + 1];
+            var fontSize = Math.max(6, Math.min(16, (2 * Math.PI * 55 * (a1 - a0) / 360) * 0.5));
             if (n === 1) {
                 out += '<circle r="100" fill="' + esc(color) + '"/>';
             } else {
@@ -1938,13 +2504,13 @@
         else { setTimeout(function () { sporePlayClickFallback(volume); }, fallbackDelay); }
     }
 
-    function sporeBorderHits(r0, r1, n) {
+    function sporeBorderHits(r0, r1, n, edges) {
         var hits = [];
         if (!(n > 0) || !(r1 > r0)) { return hits; }
         var slice = 360 / n;
         var i;
         for (i = 0; i < n; i++) {
-            var target = sporeMod(-i * slice);
+            var target = sporeMod(-(edges ? edges[i] : i * slice));
             var k0 = Math.floor((r0 - target) / 360) + 1;
             var k1 = Math.floor((r1 - target) / 360);
             var k;
@@ -1975,7 +2541,7 @@
             var next = sporeRotAt(job, nextT);
             var paintAt = nextT - elapsed;
             if (paintAt <= armBy) {
-                var hits = sporeBorderHits(prev, next, job.n);
+                var hits = sporeBorderHits(prev, next, job.n, job.edges);
                 if (hits.length) {
                     var span = next - prev;
                     var fracs = [];
@@ -2049,6 +2615,22 @@
         }
     }
 
+    /* Slices for a draw: everyone in the list plus winners it leaves out (a giveaway takes its
+       winners out of the pool before it says who won), each at a random spot. */
+    function sporeWheelFill(el, names, winners) {
+        var colors = ['#a855f7', '#22c55e', '#f59e0b', '#38bdf8', '#f43f5e', '#eab308'];
+        var labels = (Array.isArray(names) ? names : []).map(function (name) { return SFC ? SFC.text(name) : String(name); });
+        (Array.isArray(winners) ? winners : [winners]).forEach(function (winner) {
+            var label = winner == null ? '' : (SFC ? SFC.text(winner) : String(winner));
+            if (label && labels.indexOf(label) < 0) { labels.splice(Math.floor(Math.random() * (labels.length + 1)), 0, label); }
+        });
+        if (!labels.length) { return; }
+        el.setAttribute('data-spore-wheel-segments', JSON.stringify(labels.map(function (label, n) {
+            return { label: label, color: colors[n % colors.length] };
+        })));
+        sporePaintWheel(el);
+    }
+
     function sporeWheelSpin(id, payload) {
         var el = document.getElementById(id);
         if (!el) { return; }
@@ -2058,6 +2640,8 @@
         sporeClearResultTimer(el);
         sporePaintWheel(el);
         sporeStyleWheelLabel(el, '', false);
+        var gen = (el._sporeSpinGen || 0) + 1;
+        el._sporeSpinGen = gen;
 
         var forcedIdx = -1;
         if (payload && payload.label != null && String(payload.label) !== '') {
@@ -2066,22 +2650,62 @@
                 if (String(segments[i].label) === String(payload.label)) { forcedIdx = i; break; }
             }
         }
-        var idx = forcedIdx >= 0 ? forcedIdx : Math.floor(Math.random() * n);
-        var variance = sporeOn(el, 'data-spore-wheel-variance', true);
-        var last = parseInt(el.getAttribute('data-spore-wheel-last') || '-1', 10);
-        if (forcedIdx < 0 && variance && n > 1 && idx === last) {
+        var ask = {
+            template: window.__sporeTemplateName || '', element_id: id, segments: n, index: forcedIdx,
+            vary: sporeOn(el, 'data-spore-wheel-variance', true),
+            last: parseInt(el.getAttribute('data-spore-wheel-last') || '-1', 10)
+        };
+        var chances = SFC.wheelChances(segments);
+        if (chances) { ask.chances = chances; }
+        sporeWheelPick(ask, function (pick) {
+            if (el._sporeSpinGen === gen) { sporeWheelTurn(el, segments, pick, ask.vary, gen); }
+        });
+    }
+
+    /* Mycelian draws the winner, so every open copy of the overlay (two scenes, two PCs) shows the
+       same one. Without an answer the page draws for itself. */
+    function sporeWheelPick(ask, done) {
+        var timer = null, finished = false;
+        function finish(pick) {
+            if (finished) { return; }
+            finished = true;
+            clearTimeout(timer);
+            if (!pick || !(pick.index >= 0 && pick.index < ask.segments)) { pick = sporeWheelOwnPick(ask); }
+            done(pick);
+        }
+        if (typeof socket === 'undefined' || !socket || !socket.emit || !socket.connected) { finish(null); return; }
+        timer = setTimeout(function () { finish(null); }, 400);
+        socket.emit('wheel_pick', ask, finish);
+    }
+
+    function sporeWheelOwnPick(ask) {
+        var n = ask.segments;
+        var idx = ask.index >= 0 ? ask.index : Math.floor(Math.random() * n);
+        if (ask.index < 0 && ask.chances) {
+            // With chances of its own a slice may win twice in a row, or the odds would be wrong.
+            var left = Math.random() * ask.chances.reduce(function (sum, c) { return sum + c; }, 0);
+            for (idx = 0; idx < n - 1 && left >= ask.chances[idx]; idx++) { left -= ask.chances[idx]; }
+        } else if (ask.index < 0 && ask.vary && n > 1 && idx === ask.last) {
             idx = (idx + 1 + Math.floor(Math.random() * (n - 1))) % n;
         }
-        var slice = 360 / n;
+        return { index: idx, offset: Math.random(), turns: Math.random() };
+    }
+
+    function sporeWheelTurn(el, segments, pick, variance, gen) {
+        var id = el.id;
+        var n = segments.length || 1;
+        var idx = pick.index;
+        var edges = SFC.wheelEdges(segments);
+        var slice = edges[idx + 1] - edges[idx];
         var jitter = 0;
         if (variance && n > 1) {
-            jitter = (Math.random() * 2 - 1) * slice * 0.35;
+            jitter = (pick.offset * 2 - 1) * slice * 0.35;
         }
-        var landing = sporeMod(360 - (idx * slice + slice / 2 + jitter));
+        var landing = sporeMod(360 - (edges[idx] + slice / 2 + jitter));
         var current = parseFloat(el.getAttribute('data-spore-wheel-rot') || '0') || 0;
         var delta = sporeMod(landing - sporeMod(current));
         if (delta === 0) { delta = 360; }
-        var turns = variance ? (4 + Math.floor(Math.random() * 4)) : 5;
+        var turns = variance ? (4 + Math.floor(pick.turns * 4)) : 5;
         var target = current + turns * 360 + delta;
         var ms = parseInt(sporeAttr(el, 'data-spore-wheel-ms', '4000'), 10) || 4000;
         if (ms < 200) { ms = 200; }
@@ -2090,8 +2714,6 @@
         var volume = parseFloat(sporeAttr(el, 'data-spore-wheel-click-volume', '0.2'));
         if (isNaN(volume)) { volume = 0.2; }
         volume = Math.max(0, Math.min(1, volume));
-        var gen = (el._sporeSpinGen || 0) + 1;
-        el._sporeSpinGen = gen;
         if (sound) { sporePrepareClick(el, volume); }
 
         var rotor = el.querySelector('.spore-wheel-rotor');
@@ -2106,6 +2728,7 @@
             ms: ms,
             easing: easing,
             n: n,
+            edges: edges,
             volume: volume,
             keys: {},
             start: 0,
@@ -2134,7 +2757,9 @@
                     label: winner.label || ''
                 };
                 sporeShowWheelResult(el, winner.label || '', gen);
-                sporeEmitOutput('wheel_result', id, window.__sporeLastPayload.wheel);
+                var result = Object.assign({}, window.__sporeLastPayload.wheel);
+                if (pick.spin) { result.spin = pick.spin; }
+                sporeEmitOutput('wheel_result', id, result);
                 return;
             }
             var rot = sporeRotAt(job, elapsed);
@@ -2156,9 +2781,12 @@
         var artist = el.querySelector('.spore-np-artist');
         var bar = el.querySelector('.spore-np-bar');
         var fill = el.querySelector('.spore-np-fill');
+        /* Spotify and the computer's media player send "Nothing playing" as title and artist. */
+        var idle = !data.track_name || data.track_name === 'Nothing playing';
+        var cover = idle ? '' : String(data.album_image_url || '');
         if (art) {
-            art.style.display = show('data-spore-np-art') ? '' : 'none';
-            if (data.album_image_url) { art.src = data.album_image_url; }
+            art.style.display = cover && show('data-spore-np-art') ? '' : 'none';
+            if (!cover) { art.removeAttribute('src'); } else if (art.getAttribute('src') !== cover) { art.src = cover; }
         }
         if (title) {
             title.style.display = show('data-spore-np-title') ? '' : 'none';
@@ -2168,17 +2796,48 @@
         if (artist) {
             artist.style.display = show('data-spore-np-artist') ? '' : 'none';
             artist.style.color = sporeAttr(el, 'data-spore-np-artist-color', '#94a3b8');
-            artist.textContent = data.artist_name || '';
+            artist.textContent = idle ? '' : (data.artist_name || '');
         }
         if (bar) { bar.style.display = show('data-spore-np-progress') ? '' : 'none'; }
         if (fill) {
-            fill.style.width = (Number(data.progress_percentage) || 0) + '%';
+            fill.style.width = (idle ? 0 : Number(data.progress_percentage) || 0) + '%';
             fill.style.background = sporeAttr(el, 'data-spore-np-bar', '#1db954');
         }
         if (sporeAttr(el, 'data-spore-np-layout', 'row') === 'stack') {
             el.style.flexDirection = 'column';
             el.style.alignItems = 'stretch';
         }
+        sporeNowPlayingIdle(el, idle || data.is_playing === false);
+    }
+
+    /* "Hide when nothing plays": the block leaves when nothing played for 3 seconds (it stays
+       between two songs) and comes back with the next song, with its own entrance and exit. Only
+       what this hid comes back: a block that a rule or its Visibility keeps hidden stays hidden. */
+    function sporeNowPlayingIdle(el, idle) {
+        if (!sporeOn(el, 'data-spore-np-hide-idle', false)) { return; }
+        var hidden = function () { return el.getAttribute('data-spore-hidden') === 'true'; };
+        if (!idle) {
+            clearTimeout(el._sporeNpWait);
+            el._sporeNpWait = 0;
+            if (el._sporeNpHid) { el._sporeNpHid = false; sporeFeedShow(el); }
+            return;
+        }
+        if (el._sporeNpHid || el._sporeNpWait || hidden()) { return; }
+        el._sporeNpWait = setTimeout(function () {
+            el._sporeNpWait = 0;
+            if (hidden()) { return; }
+            el._sporeNpHid = true;
+            sporeFeedHide(el);
+        }, 3000);
+    }
+
+    /* The overlay loads: hidden until it is known that something plays. */
+    function sporeNowPlayingStart(el) {
+        if (sporeOn(el, 'data-spore-np-hide-idle', false) && el.getAttribute('data-spore-hidden') !== 'true') {
+            el.setAttribute('data-spore-hidden', 'true');
+            el._sporeNpHid = true;
+        }
+        sporePaintNowPlaying(el, {});
     }
 
     /* ----- Game panel (Games Tracker) -----
@@ -2317,6 +2976,10 @@
             else { return; }
         } else {
             var shown = games[0];
+            if (game.hidden) {  /* hidden from the tracker: never on stream */
+                if (shown && shown.key === game.key) { sporeGamePanelRequest(el); }
+                return;
+            }
             if (shown && shown.key !== game.key && Number(game.last_played || 0) <= Number(shown.last_played || 0)) { return; }
             games = [game];
         }
@@ -2332,12 +2995,12 @@
         socket.emit('game_tracker_request_games', { mode: cfg.source, keys: cfg.keys, element: el.id });
     }
 
-    function sporeBindGamePanels(panels, feedDriven) {
+    function sporeBindGamePanels(panels) {
         if (!panels.length) { return; }
-        sporeGamePanelLib(function () { sporeBindGamePanelsNow(panels, feedDriven); });
+        sporeGamePanelLib(function () { sporeBindGamePanelsNow(panels); });
     }
 
-    function sporeBindGamePanelsNow(panels, feedDriven) {
+    function sporeBindGamePanelsNow(panels) {
         for (var i = 0; i < panels.length; i++) { sporePaintGamePanel(panels[i], false); }
         if (typeof socket === 'undefined' || !socket || !socket.on) { return; }
         var asking = function () { for (var j = 0; j < panels.length; j++) { sporeGamePanelRequest(panels[j]); } };
@@ -2351,9 +3014,11 @@
                 sporeGamePanelSet(panels[j], data.games || []);
             }
         });
-        if (!feedDriven) {
+        /* Panels with a rule that shows the game are updated by that rule only. */
+        var builtin = panels.filter(function (el) { return !sporeFeedDrives(el.id, 'repaint'); });
+        if (builtin.length) {
             socket.on('game_tracker_game', function (game) {
-                for (var j = 0; j < panels.length; j++) { sporeGamePanelUpdate(panels[j], game); }
+                builtin.forEach(function (el) { sporeGamePanelUpdate(el, game); });
             });
         }
         asking();
@@ -2425,6 +3090,9 @@
             var last = 0;
             msgs.forEach(function (m) { last = Math.max(last, Number(m && m.id) || 0); });
             el._sporeApLastId = last;
+            if (sporeFeedDrives(el.id, 'ap_add')) {  /* only lines its rules would have added */
+                msgs = msgs.filter(function (m) { return sporeFeedWouldRun(el.id, 'ap_add', 'archipelago_message', m); });
+            }
             AP.fill(el, msgs, sporeArchipelagoConfig(el));
         });
     }
@@ -2675,11 +3343,11 @@
         }
         if (valueEl) {
             if (textOverride != null && textOverride !== '') {
-                valueEl.textContent = String(textOverride);
+                valueEl.textContent = SBS ? SBS.numberInText(el, String(textOverride), value) : String(textOverride);
             } else {
                 valueEl.textContent = (value == null || value === '')
                     ? '\u2014'
-                    : sporeFormatDisplay(value, fmt);
+                    : sporeFormatDisplay(SBS ? SBS.numberText(el, value) : value, fmt);
             }
             valueEl.style.color = sporeAttr(el, 'data-spore-stat-value-color', '#ffffff');
         }
@@ -3067,7 +3735,7 @@
 
         var size = sporeAttr(el, 'data-spore-poll-font-size', '');
         if (size) { el.style.fontSize = parseFloat(size) + 'px'; }
-        var color = sporeAttr(el, 'data-spore-poll-color', '');
+        var color = sporeAttr(el, 'data-spore-poll-color', el.hasAttribute('data-spore-poll-color') ? '#ffffff' : '');
         if (color) { el.style.color = color; }
         var weight = sporeAttr(el, 'data-spore-poll-weight', '');
         if (weight) { el.style.fontWeight = weight; }
@@ -3084,7 +3752,8 @@
         var options = Array.isArray(data.options) ? data.options.slice() : [];
         var winnerMode = sporeAttr(el, 'data-spore-poll-winner-mode', 'highlight');
         if (status === 'ended' && winnerMode === 'winner_only') {
-            options = options.filter(function (row) { return row && row.winner; });
+            var won = options.filter(function (row) { return row && row.winner; });
+            if (won.length) { options = won; }  /* nobody voted: show every option, not an empty card */
         }
         var host = sporePollChild(el, 'spore-poll-options');
         if (!host) { return; }
@@ -3107,9 +3776,10 @@
         var probe = sporePollMakeOption(options[0] || { name: 'Option', votes: 0, percent: 0 }, cfg, 1);
         sporePollUpdateOption(probe, options[0] || { name: 'Option', votes: 0, percent: 0 }, cfg, leader, status);
         var fit = options.length ? sporePollFitCount(el, host, probe, gap, horizontal, reserved) : 1;
-        if (cfg.style === 'cards' && options.length) {
-            /* Tiles share the width, so fit by a minimum tile width rather than the probe's. */
-            var tileW = (parseFloat(window.getComputedStyle(el).fontSize) || 22) * 4.5;
+        if (horizontal && options.length) {
+            /* Options share the width, so fit by a minimum width rather than the probe's (a row on
+               its own is as wide as the block). */
+            var tileW = (parseFloat(window.getComputedStyle(el).fontSize) || 22) * (cfg.style === 'cards' ? 4.5 : 6);
             var padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
             fit = Math.max(1, Math.floor((Math.max(0, el.clientWidth - padX) + gap) / (tileW + gap)));
         }
@@ -3282,9 +3952,9 @@
             showTop: sporeOn(el, 'data-spore-pred-top', false),
             showTotal: sporeOn(el, 'data-spore-pred-total', true),
             footText: sporeAttr(el, 'data-spore-pred-foot-text', ''),
-            lockedText: sporeAttr(el, 'data-spore-pred-locked-text', 'Predictions locked'),
-            wonText: sporeAttr(el, 'data-spore-pred-won-text', '{winner} won!'),
-            refundText: sporeAttr(el, 'data-spore-pred-refund-text', 'Refunded'),
+            lockedText: sporeTextAttr(el, 'data-spore-pred-locked-text', 'Predictions locked'),
+            wonText: sporeTextAttr(el, 'data-spore-pred-won-text', '{winner} won!'),
+            refundText: sporeTextAttr(el, 'data-spore-pred-refund-text', 'Refunded'),
             colors: [sporeAttr(el, 'data-spore-pred-color-1', '#387aff'), sporeAttr(el, 'data-spore-pred-color-2', '#f5009b')]
                 .concat(extra.length ? extra : SPORE_PRED_PALETTE),
             track: sporeAttr(el, 'data-spore-pred-track', 'rgba(255,255,255,0.15)'),
@@ -3412,7 +4082,9 @@
         el._sporePredLast = data;
         if (status === 'active' && data.locks_at) {
             /* Window length for the timer bar: from the first active payload of this prediction. */
-            if (previous.prediction_id !== data.prediction_id || !el._sporePredWindow) {
+            if (Number(data.started_at) > 0 && Number(data.locks_at) > Number(data.started_at)) {
+                el._sporePredWindow = Number(data.locks_at) - Number(data.started_at);
+            } else if (previous.prediction_id !== data.prediction_id || !el._sporePredWindow) {
                 sporeNotePollClock(el, data);
                 var skewNow = (Date.now() / 1000) + (el._sporePollSkew || 0);
                 el._sporePredWindow = Math.max(1, Number(data.locks_at) - skewNow);
@@ -3424,6 +4096,7 @@
         if (status === 'idle' || !Array.isArray(data.outcomes) || !data.outcomes.length) {
             sporePredSetVisible(el, false);
             sporeArmPredClock(el, null);
+            sporeArmPredPager(el, 1);
             return;
         }
         var ended = status === 'resolved' || status === 'canceled';
@@ -3436,6 +4109,7 @@
             if (age >= autohide) {
                 sporePredSetVisible(el, false);
                 sporeArmPredClock(el, null);
+                sporeArmPredPager(el, 1);
                 return;
             }
             sporePredSetVisible(el, true);
@@ -3450,7 +4124,7 @@
 
         var size = sporeAttr(el, 'data-spore-pred-font-size', '');
         if (size) { el.style.fontSize = parseFloat(size) + 'px'; }
-        var color = sporeAttr(el, 'data-spore-pred-color', '');
+        var color = sporeAttr(el, 'data-spore-pred-color', el.hasAttribute('data-spore-pred-color') ? '#ffffff' : '');
         if (color) { el.style.color = color; }
         var weight = sporeAttr(el, 'data-spore-pred-weight', '');
         if (weight) { el.style.fontWeight = weight; }
@@ -3537,6 +4211,59 @@
         }
         sporeUpdatePredClock(el);
         sporeArmPredClock(el, data);
+        sporePredFit(el, false);
+    }
+
+    /* Twitch allows ten outcomes. When they don't all fit, the block shows as many as do and turns
+       the page every few seconds; the result starts with the winner and stays there. */
+    var SPORE_PRED_PAGE_MS = 6000;
+
+    function sporePredFit(el, turned) {
+        var host = sporePredChild(el, 'spore-pred-outcomes');
+        if (!host) { return; }
+        var rows = Array.prototype.slice.call(host.querySelectorAll('.spore-pred-outcome'));
+        rows.forEach(function (row) { row.hidden = false; row.style.order = ''; row.classList.remove('is-turned'); });
+        el.classList.remove('is-paged');
+        var style = window.getComputedStyle(el);
+        var outerGap = parseFloat(style.rowGap || style.gap) || 0;
+        var room = (Number(el.clientHeight) || 0) - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+        if (!(room > 0)) { return; }  /* not laid out (hidden source) */
+        ['spore-pred-head', 'spore-pred-timer', 'spore-pred-foot'].forEach(function (cls) {
+            var part = sporePredChild(el, cls);
+            if (part && !part.hidden) { room -= part.offsetHeight + outerGap; }
+        });
+        var gap = parseFloat(host.style.gap) || 0;
+        var tallest = rows.reduce(function (h, row) { return Math.max(h, row.offsetHeight || 0); }, 1);
+        var used = rows.reduce(function (h, row) { return h + (row.offsetHeight || 0) + gap; }, -gap);
+        if (used <= room + 1) { sporeArmPredPager(el, 1); return; }
+        var size = Math.max(1, Math.floor((room + gap) / (tallest + gap)));
+        var status = String((el._sporePredLast || {}).status || '');
+        var turning = status === 'active' || status === 'locked';
+        var pages = turning ? Math.ceil(rows.length / size) : 1;
+        var page = turning ? (el._sporePredPage || 0) % pages : 0;
+        if (!turning) {
+            rows.sort(function (a, b) { return (b.classList.contains('is-winner') ? 1 : 0) - (a.classList.contains('is-winner') ? 1 : 0); });
+        }
+        rows.forEach(function (row, i) {
+            row.hidden = i < page * size || i >= (page + 1) * size;
+            row.style.order = String(i);
+            if (turned && !row.hidden) { row.classList.add('is-turned'); }
+        });
+        el.classList.add('is-paged');
+        sporeArmPredPager(el, pages);
+    }
+
+    function sporeArmPredPager(el, pages) {
+        if (pages < 2) {
+            if (el._sporePredPager) { clearInterval(el._sporePredPager); el._sporePredPager = null; }
+            el._sporePredPage = 0;
+            return;
+        }
+        if (el._sporePredPager) { return; }
+        el._sporePredPager = setInterval(function () {
+            el._sporePredPage = (el._sporePredPage || 0) + 1;
+            sporePredFit(el, true);
+        }, SPORE_PRED_PAGE_MS);
     }
 
     /* feedDriven: a Data feed repaints the widget, so only replay state on load and
@@ -3730,14 +4457,27 @@
             duration: num('data-spore-emote-duration', 5, 0.5, 60),
             max: num('data-spore-emote-max', 120, 1, 600),
             motion: String(sporeAttr(el, 'data-spore-emote-motion', 'fall')).toLowerCase(),
+            from: { kick: sporeOn(el, 'data-spore-emote-kick', false), '7tv': sporeOn(el, 'data-spore-emote-7tv', false),
+                bttv: sporeOn(el, 'data-spore-emote-bttv', false), ffz: sporeOn(el, 'data-spore-emote-ffz', false) },
             burstEmotes: String(sporeAttr(el, 'data-spore-emote-list', '25')).split(/[\n,]+/)
                 .map(function (x) { return x.trim(); }).filter(Boolean)
         };
     }
 
-    /* Emote images in a chat payload: Twitch emote fragments, then GIFs; else the IRC string. */
-    function sporeChatEmoteUrls(raw) {
+    var SPORE_EMOTE_HOSTS = /^https:\/\/(files\.kick\.com|cdn\.7tv\.app|cdn\.betterttv\.net|cdn\.frankerfacez\.com)\//;
+
+    /* Emote images in a chat payload: Twitch emote fragments, then GIFs; else the IRC string.
+       from: {kick, '7tv', bttv, ffz}, the other services whose emotes count too (emote_parts). */
+    function sporeChatEmoteUrls(raw, from) {
         var urls = [];
+        if (from && raw && Array.isArray(raw.emote_parts) && (from.kick || from['7tv'] || from.bttv || from.ffz)) {
+            raw.emote_parts.forEach(function (p) {
+                if (!p || !p.url) { return; }
+                if (p.service === 'twitch' || p.service === 'gif') { urls.push(String(p.url).replace(/\/2\.0$/, '/3.0')); }
+                else if (from[p.service] === true && SPORE_EMOTE_HOSTS.test(String(p.url))) { urls.push(String(p.url)); }
+            });
+            return urls;
+        }
         var frags = raw && raw.fragments;
         if (Array.isArray(frags)) {
             frags.forEach(function (f) {
@@ -3832,7 +4572,7 @@
 
     function sporeEmoteRainChat(el, raw) {
         var cfg = sporeEmoteRainConfig(el);
-        sporeEmoteRainDrop(el, sporeChatEmoteUrls(raw).slice(0, cfg.perMessage));
+        sporeEmoteRainDrop(el, sporeChatEmoteUrls(raw, cfg.from).slice(0, cfg.perMessage));
     }
 
     function sporeEmoteRainBurst(el) {
@@ -3889,7 +4629,7 @@
         var fill = el.querySelector('.spore-train-fill');
         if (fill) {
             var pct = st.goal > 0 ? Math.max(0, Math.min(100, (st.progress / st.goal) * 100)) : 0;
-            fill.style.width = (st.active ? pct : 100) + '%';
+            fill.style.width = (st.active ? pct : st.doneUntil > now ? 100 : 0) + '%';
         }
         var left = Math.max(0, (st.expiresAt - now) / 1000);
         var time = el.querySelector('.spore-train-time');
@@ -3933,8 +4673,9 @@
         }
     }
 
-    /* Twitch hype train payload: start / progress / end. */
-    function sporeTrainHype(el, raw) {
+    /* Twitch hype train payload: start / progress / end. ``restored``: the train was already
+       running when this overlay (re)loaded, so it didn't start now. */
+    function sporeTrainHype(el, raw, restored) {
         var data = raw || {};
         var st = sporeTrainState(el);
         if (data.event_type === 'end' || data.active === false) {
@@ -3948,14 +4689,37 @@
         if (data.level != null) { st.level = Number(data.level) || 1; }
         if (data.progress != null) { st.progress = Number(data.progress) || 0; }
         if (data.goal != null) { st.goal = Number(data.goal) || 1; }
-        var expires = data.expires_at ? Date.parse(data.expires_at) : NaN;
-        st.expiresAt = isFinite(expires) ? expires : Date.now() + 5 * 60 * 1000;
-        st.windowMs = Math.max(1000, st.expiresAt - Date.now());
+        var expires = Number(data.seconds_left) > 0 ? Date.now() + data.seconds_left * 1000
+            : data.expires_at ? Date.parse(data.expires_at) : NaN;
+        if (!isFinite(expires)) { expires = Date.now() + 5 * 60 * 1000; }
+        /* Every contribution repeats the end time; the bar starts over only when it moves. */
+        if (Number(data.window_seconds) > 0) { st.windowMs = data.window_seconds * 1000; }
+        else if (!wasActive || !st.hype || Math.abs(expires - st.expiresAt) > 1000) { st.windowMs = Math.max(1000, expires - Date.now()); }
+        st.hype = true;
+        st.expiresAt = expires;
         sporeTrainPaint(el);
         sporeTrainTick(el);
-        if (!wasActive && typeof sporeEmitOutput === 'function') {
+        if (!wasActive && !restored && typeof sporeEmitOutput === 'function') {
             sporeEmitOutput('train_started', el.id, { level: st.level });
         }
+    }
+
+    /* After a reload or a lost connection: the train that runs now, through the same rule checks. */
+    function sporeBindTrains(trains) {
+        var followers = trains.filter(function (el) { return sporeFeedDrives(el.id, 'train_hype'); });
+        if (!followers.length || typeof socket === 'undefined' || !socket || !socket.on) { return; }
+        socket.on('hype_train_sync', function (data) {
+            data = data || {};
+            followers.forEach(function (el) {
+                var st = sporeTrainState(el);
+                if (data.active) {
+                    if (sporeFeedWouldRun(el.id, 'train_hype', 'hype_train_active', data)) { sporeTrainHype(el, data, true); }
+                } else if (data.ended && st.active && st.hype) {
+                    sporeTrainEnd(el);
+                }
+            });
+        });
+        sporeAskState('hype_train_request_state', {});
     }
 
     /* Combo train: each event adds `amount` (1 by default) and restarts the countdown. */
@@ -3968,6 +4732,7 @@
         if (!st.active) { st.count = 0; }
         st.active = true;
         st.doneUntil = 0;
+        st.hype = false;
         st.count += add;
         st.level = Math.floor(st.count / cfg.perLevel) + 1;
         st.progress = st.count % cfg.perLevel;
@@ -4021,11 +4786,25 @@
         });
     }
 
+    /* "Leave out names" and "Leave out hidden viewers" of a Leaderboard or Credits, for the path. */
+    function sporeLeftOut(el) {
+        var names = String(sporeAttr(el, 'data-spore-skip-names', '')).trim();
+        var out = [];
+        if (names) { out.push('without=' + encodeURIComponent(names.slice(0, 2000))); }
+        if (sporeOn(el, 'data-spore-skip-hidden', false)) { out.push('hidden=1'); }
+        return out.length ? '?' + out.join('&') : '';
+    }
+
     function sporeLeaderboardRefresh(el) {
         if (!el) { return; }
         var path = 'statistics/leaderboard/' + sporeAttr(el, 'data-spore-lb-metric', 'bits') + '/' +
-            sporeAttr(el, 'data-spore-lb-period', 'session') + '/' + Math.max(1, Number(sporeAttr(el, 'data-spore-lb-rows', 5)) || 5);
-        sporeDbGet(path, function (rows) { sporeLeaderboardPaint(el, rows); });
+            sporeAttr(el, 'data-spore-lb-period', 'session') + '/' + Math.max(1, Number(sporeAttr(el, 'data-spore-lb-rows', 5)) || 5) + sporeLeftOut(el);
+        sporeDbGet(path, function (rows, failed) {
+            /* Can't be read right now: the list on screen stays. */
+            if (failed && el._sporeLbPainted) { return; }
+            if (!failed) { el._sporeLbPainted = true; }
+            sporeLeaderboardPaint(el, rows);
+        });
     }
 
     function sporeLeaderboardInit(el) {
@@ -4034,8 +4813,8 @@
         }
         sporeLeaderboardRefresh(el);
         var every = Number(sporeAttr(el, 'data-spore-lb-refresh', 30));
-        if (isFinite(every) && every >= 5 && !el._sporeLbTimer) {
-            el._sporeLbTimer = setInterval(function () { sporeLeaderboardRefresh(el); }, every * 1000);
+        if (isFinite(every) && every > 0 && !el._sporeLbTimer) {  /* 0 = never; five seconds is the fastest */
+            el._sporeLbTimer = setInterval(function () { sporeLeaderboardRefresh(el); }, Math.max(5, every) * 1000);
         }
     }
 
@@ -4061,7 +4840,8 @@
         var title = sporeAttr(el, 'data-spore-credits-title', '');
         if (title) { add('spore-credits-title', title); }
         var sections = (data && Array.isArray(data.sections)) ? data.sections : [];
-        if (!sections.length) { add('spore-credits-name', sporeAttr(el, 'data-spore-credits-empty', 'Thanks to everyone who watched!')); }
+        var nobody = sections.length ? '' : sporeTextAttr(el, 'data-spore-credits-empty', 'Thanks to everyone who watched!');
+        if (nobody) { add('spore-credits-name', nobody); }
         sections.forEach(function (sec) {
             add('spore-credits-heading', sec.heading);
             (sec.names || []).forEach(function (name, i) {
@@ -4077,7 +4857,13 @@
     function sporeCreditsRoll(el) {
         if (!el) { return; }
         var period = sporeAttr(el, 'data-spore-credits-period', 'session');
-        sporeDbGet('statistics/credits/' + period, function (data) {
+        var roll = el._sporeCreditsRoll = (el._sporeCreditsRoll || 0) + 1;
+        sporeDbGet('statistics/credits/' + period + sporeLeftOut(el), function (data, failed) {
+            if (el._sporeCreditsRoll !== roll) { return; } /* rolled again meanwhile */
+            if (failed) {
+                setTimeout(function () { if (el._sporeCreditsRoll === roll) { sporeCreditsRoll(el); } }, 5000);
+                return;
+            }
             var reel = sporeCreditsBuild(el, data);
             if (!reel) { return; }
             if (el._sporeCreditsJob) { clearInterval(el._sporeCreditsJob); }
@@ -4135,6 +4921,11 @@
         var m = Math.floor((total % 3600) / 60);
         var sec = total % 60;
         function two(n) { return (n < 10 ? '0' : '') + n; }
+        /* Without hours in the format they count as minutes, without minutes as seconds. */
+        if (!/\{(hh?|d|hours_in_day)\}/.test(fmt)) {
+            m = Math.floor(total / 60);
+            if (!/\{(mm?|total_minutes)\}/.test(fmt)) { sec = total; }
+        }
         return sporeFormatTokens(fmt, {
             d: d, h: h, hh: two(h), m: m, mm: two(m), s: sec, ss: two(sec),
             hours_in_day: two(h % 24), total_minutes: Math.floor(total / 60)
@@ -4222,7 +5013,11 @@
         var add = Number(seconds);
         if (!isFinite(add) || add === 0 || st.ended) { return; }
         if (!st.ready) { st.early = (st.early || 0) + add; return; } /* added once the saved time is read */
-        var left = Math.min(sporeSubathonCapMs(el), Math.max(0, sporeSubathonLeftMs(st) + add * 1000));
+        var before = sporeSubathonLeftMs(st);
+        var left = Math.max(0, before + add * 1000);
+        if (add > 0) { left = Math.max(before, Math.min(sporeSubathonCapMs(el), left)); }  /* the limit never takes time away */
+        if (left === before) { return; }
+        if (left !== before + add * 1000) { add = Math.round((left - before) / 1000); }  /* what was really added */
         if (st.running) { st.endsAt = Date.now() + left; } else { st.remainingMs = left; }
         sporeSubathonPaint(el);
         sporeSubathonSave(el);
@@ -4314,7 +5109,7 @@
         function set(sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } }
         function paintText() {
             set('.spore-so-title', sporeFormatTokens(sporeAttr(el, 'data-spore-so-title', '{username} is here!'), tokens));
-            set('.spore-so-sub', tokens.game ? sporeFormatTokens(sporeAttr(el, 'data-spore-so-sub', 'Last seen playing {game}'), tokens) : '');
+            set('.spore-so-sub', tokens.game ? sporeFormatTokens(sporeTextAttr(el, 'data-spore-so-sub', 'Last seen playing {game}'), tokens) : '');
         }
         var avatar = el.querySelector('.spore-so-avatar');
         if (avatar) { avatar.removeAttribute('src'); avatar.style.visibility = 'hidden'; }
@@ -4382,6 +5177,8 @@
             v.removeAttribute('src');
             try { v.load(); } catch (e2) { /* ignore */ }
         }
+        var sample = el.querySelector('.spore-replay-sample');
+        if (sample) { sample.parentNode.removeChild(sample); }
         el.classList.add('is-hidden');
         if (finished && was && typeof sporeEmitOutput === 'function') {
             sporeEmitOutput('replay_finished', el.id, { file_name: name });
@@ -4392,11 +5189,23 @@
         var d = raw || {};
         var v = el.querySelector('.spore-replay-video');
         var label = el.querySelector('.spore-replay-label');
-        if (!v || !d.url) { return; }
+        if (!v || (!d.url && !d.preview)) { return; }
         sporeReplayStop(el, false);
         var name = String(d.file_name || 'replay');
         el._sporeReplayName = name;
-        if (label) { label.textContent = sporeAttr(el, 'data-spore-replay-label', 'Instant replay'); }
+        if (label) { label.textContent = sporeTextAttr(el, 'data-spore-replay-label', 'Instant replay'); }
+        var max = Number(sporeAttr(el, 'data-spore-replay-max', '0'));
+        if (!isFinite(max) || max < 0) { max = 0; }
+        if (!d.url) {  /* a test without a video: show the frame, its label and its place */
+            var sample = document.createElement('div');
+            sample.className = 'spore-replay-sample';
+            sample.textContent = 'Your replay plays here';
+            el.insertBefore(sample, label);
+            el.classList.remove('is-hidden');
+            el._sporeReplayTimer = setTimeout(function () { sporeReplayStop(el, true); }, Math.min(5, max || 5) * 1000);
+            if (typeof sporeEmitOutput === 'function') { sporeEmitOutput('replay_started', el.id, { file_name: name }); }
+            return;
+        }
         var vol = Number(sporeAttr(el, 'data-spore-replay-volume', '100'));
         v.volume = isFinite(vol) ? Math.max(0, Math.min(1, vol / 100)) : 1;
         v.muted = sporeOn(el, 'data-spore-replay-muted', false);
@@ -4417,8 +5226,7 @@
                 if (again && typeof again.catch === 'function') { again.catch(done); }
             });
         }
-        var max = Number(sporeAttr(el, 'data-spore-replay-max', '0'));
-        if (isFinite(max) && max > 0) { el._sporeReplayTimer = setTimeout(done, max * 1000); }
+        if (max > 0) { el._sporeReplayTimer = setTimeout(done, max * 1000); }
         if (typeof sporeEmitOutput === 'function') { sporeEmitOutput('replay_started', el.id, { file_name: name }); }
     }
 
@@ -4429,12 +5237,12 @@
         var upcoming = Array.isArray(d.upcoming) ? d.upcoming : [];
         var playing = !!(d.playing && d.title);
         var tokens = { title: d.title || '', artist: d.artist || '', username: d.username || '' };
-        set('.spore-sq-title', sporeAttr(el, 'data-spore-sq-title', 'Song requests'));
+        set('.spore-sq-title', sporeTextAttr(el, 'data-spore-sq-title', 'Song requests'));
         if (playing) {
             set('.spore-sq-now', sporeFormatTokens(sporeAttr(el, 'data-spore-sq-now-format', '{title} · {artist}'), tokens));
-            set('.spore-sq-by', tokens.username ? sporeFormatTokens(sporeAttr(el, 'data-spore-sq-by-format', 'requested by {username}'), tokens) : '');
+            set('.spore-sq-by', tokens.username ? sporeFormatTokens(sporeTextAttr(el, 'data-spore-sq-by-format', 'requested by {username}'), tokens) : '');
         } else {
-            set('.spore-sq-now', upcoming.length ? '' : sporeAttr(el, 'data-spore-sq-empty', ''));
+            set('.spore-sq-now', upcoming.length ? '' : sporeFormatTokens(sporeAttr(el, 'data-spore-sq-empty', ''), { command: sporeCommand(d.command, 'sr') }));
             set('.spore-sq-by', '');
         }
         var list = el.querySelector('.spore-sq-list');
@@ -4466,7 +5274,7 @@
         var playing = Array.isArray(d.playing) ? d.playing : [];
         var notes = sporeOn(el, 'data-spore-vq-notes', true);
         var label = function (p) { return (p.name || '') + (notes && p.note ? ' (' + p.note + ')' : ''); };
-        set('.spore-vq-title', sporeAttr(el, 'data-spore-vq-title', 'Queue'));
+        set('.spore-vq-title', sporeTextAttr(el, 'data-spore-vq-title', 'Queue'));
         set('.spore-vq-count', d.open ? String(entries.length) + (d.max ? ' / ' + d.max : '') : '');
         set('.spore-vq-playing', playing.length ? playing.map(label).join(', ') : '');
         var list = el.querySelector('.spore-vq-list');
@@ -4496,8 +5304,8 @@
             }
         }
         var foot = '';
-        if (!d.open) { foot = sporeAttr(el, 'data-spore-vq-closed', 'The queue is closed'); }
-        else if (!entries.length) { foot = sporeFormatTokens(sporeAttr(el, 'data-spore-vq-empty', 'Type {command} to get in line'), { command: d.command || '!join' }); }
+        if (!d.open) { foot = sporeTextAttr(el, 'data-spore-vq-closed', 'The queue is closed'); }
+        else if (!entries.length) { foot = sporeFormatTokens(sporeTextAttr(el, 'data-spore-vq-empty', 'Type {command} to get in line'), { command: d.command || '!join' }); }
         set('.spore-vq-foot', foot);
         el.classList.toggle('is-closed', !d.open);
     }
@@ -4525,7 +5333,7 @@
             if (left <= 0) { state = 'idle'; }
         } else if (state === 'break' && d.break_ends_at) {
             left = d.break_ends_at - now;
-            total = Math.max(1, Number(d.ad_seconds) || left);
+            total = Math.max(1, Number(d.break_seconds) || Number(d.ad_seconds) || left);
             if (left <= 0) { state = 'idle'; }
         } else {
             state = 'idle';
@@ -4566,12 +5374,12 @@
         function set(sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } }
         var tokens = { username: d.username || '', queued: d.queued || 0, pending: d.pending || 0, question: d.question || '' };
         if (showing) {
-            set('.spore-qa-name', sporeFormatTokens(sporeAttr(el, 'data-spore-qa-name-format', '{username} asks'), tokens));
+            set('.spore-qa-name', sporeFormatTokens(sporeTextAttr(el, 'data-spore-qa-name-format', '{username} asks'), tokens));
             set('.spore-qa-text', String(d.question));
             el.classList.remove('is-empty');
         } else {
             set('.spore-qa-name', '');
-            set('.spore-qa-text', sporeAttr(el, 'data-spore-qa-empty', ''));
+            set('.spore-qa-text', sporeFormatTokens(sporeAttr(el, 'data-spore-qa-empty', ''), { command: sporeCommand(d.command, 'ask') }));
             el.classList.add('is-empty');
         }
         set('.spore-qa-count', sporeOn(el, 'data-spore-qa-show-count', true) && tokens.queued
@@ -4627,7 +5435,7 @@
             return false;
         }
         var prev = el._sporeMg || {};
-        d._phase_started = (prev.phase === d.phase && prev.ends_at === d.ends_at && prev._phase_started) ? prev._phase_started : d.server_now;
+        d._phase_started = Number(d.phase_started_at) || ((prev.phase === d.phase && prev.ends_at === d.ends_at && prev._phase_started) ? prev._phase_started : d.server_now);
         el._sporeMg = d;
         el._sporeMgOffset = d.server_now ? d.server_now * 1000 - Date.now() : 0;
         el.classList.remove('is-hidden');
@@ -4642,6 +5450,20 @@
             }
         }
         return true;
+    }
+
+    /* Long questions and many teams get smaller text instead of running out of the card. */
+    function sporeMgFit(el) {
+        var foot = el.querySelector('.spore-mg-foot');
+        if (!foot || !el.style || !el.style.setProperty) { return; }
+        var size = 1;
+        el.style.setProperty('--spore-mg-fit', '1');
+        var bottom = (Number(el.clientHeight) || 0) - (parseFloat(window.getComputedStyle(el).paddingBottom) || 0);
+        if (!(bottom > 0)) { return; }
+        while (size > 0.4 && foot.offsetTop + foot.offsetHeight > bottom + 1) {
+            size = Math.round((size - 0.05) * 100) / 100;
+            el.style.setProperty('--spore-mg-fit', String(size));
+        }
     }
 
     function sporeTriviaPaint(el, d) {
@@ -4683,6 +5505,7 @@
         if (d.phase === 'question') { foot = (t.answered || 0) + ' answered'; }
         else if (d.phase === 'reveal') { foot = (t.correct && t.correct.length) ? 'First right: ' + t.correct.join(', ') : 'Nobody got it!'; }
         sporeMgSet(el, '.spore-mg-foot', foot);
+        sporeMgFit(el);
     }
 
     function sporeMulberry(seed) {
@@ -4821,7 +5644,7 @@
         var count = (m.players || []).length;
         if (d.phase === 'joining') {
             sporeMgSet(el, '.spore-mg-sub', count + (count === 1 ? ' marble' : ' marbles'));
-            sporeMgSet(el, '.spore-mg-foot', sporeFormatTokens(sporeAttr(el, 'data-spore-marble-join', 'Type !join to enter'), {}));
+            sporeMgSet(el, '.spore-mg-foot', sporeFormatTokens(sporeAttr(el, 'data-spore-marble-join', 'Type !join to enter'), { command: sporeCommand(m.command, 'join') }));
         } else if (d.phase === 'racing') {
             sporeMgSet(el, '.spore-mg-sub', 'Racing!');
             sporeMgSet(el, '.spore-mg-foot', '');
@@ -4878,7 +5701,7 @@
         var bars = (b.bars || []).slice();
         if (b.mode === 'tug' && bars.length === 2) { sporeTugPaint(el, d, b, bars); return; }
         if (b.mode === 'viewers') { bars.sort(function (x, y) { return y.value - x.value; }); }
-        sporeMgSet(el, '.spore-mg-sub', d.phase === 'results' ? 'Finished' : (b.mode === 'teams' ? 'Pick a team with !team' : 'Cheer to climb'));
+        sporeMgSet(el, '.spore-mg-sub', d.phase === 'results' ? 'Finished' : (b.mode === 'teams' ? 'Pick a team with ' + (b.command || '!team') : 'Cheer to climb'));
         var box = el.querySelector('.spore-bars');
         if (box) {
             while (box.firstChild) { box.removeChild(box.firstChild); }
@@ -4906,6 +5729,7 @@
             });
         }
         sporeMgSet(el, '.spore-mg-foot', d.phase === 'results' ? (d.message || '') : '');
+        sporeMgFit(el);
     }
 
     /* Plinko: Mycelian decides each ball's left/right bounces (drop.path), so every overlay shows
@@ -5112,7 +5936,7 @@
             max: sporeChartRound(Math.max.apply(null, vals)), avg: sporeChartRound(sum / vals.length)
         };
         var setText = function (sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text; } };
-        setText('.spore-chart-value', sporeFormatTokens(sporeAttr(el, 'data-spore-chart-format', '{value}'), tok));
+        setText('.spore-chart-value', sporeFormatTokens(sporeTextAttr(el, 'data-spore-chart-format', '{value}'), tok));
         setText('.spore-chart-min', 'min ' + tok.min);
         setText('.spore-chart-max', 'max ' + tok.max);
     }
@@ -5197,6 +6021,25 @@
         });
     }
 
+    /* Would one of this block's rules for ``eventName`` run ``target`` on this payload? For state that
+       is drawn again after a reload without running the rules (sounds and counters stay out of it). */
+    function sporeFeedWouldRun(elementId, target, eventName, payload) {
+        return (window.__sporeFeeds || []).some(function (feed) {
+            if (!feed || !feed.enabled || feed.elementId !== elementId) { return false; }
+            var src = feed.source || {};
+            if ((src.kind || 'event') !== 'event' || (src.events || []).indexOf(eventName) < 0) { return false; }
+            if (!sporeFeedFilterPasses(feed.filters || {}, payload, null, eventName)) { return false; }
+            return (SFC.upgradeFeed(feed).actions || []).some(function (action) {
+                if (!action || action.target !== target) { return false; }
+                if (!action.when) { return true; }
+                var item = sporeFeedItem(feed, payload);
+                return SFC.runBool(action.when, Object.assign({}, payload, {
+                    alert_type: item.alert_type, tier: item.tier, value: item.value, text: item.text, username: item.username
+                }));
+            });
+        });
+    }
+
     /* More entrance/exit animations and "Then play" emphasis chains. Templates keep their own copy
        of the show/hide runtime (SPORE_ANIM_CLASS_MAP, sporeAnimateIn/Out), so this file, which is
        refreshed on every save, adds the new types to it. */
@@ -5218,7 +6061,7 @@
             var name = String(bits[0] || '').trim();
             if (SPORE_EMPHASIS.indexOf(name) < 0) { return; }
             var ms = parseInt(bits[1], 10);
-            out.push({ cls: 'spore-emph-' + name, ms: Math.max(50, isNaN(ms) ? 600 : ms) });
+            out.push({ cls: 'spore-emph-' + name, name: name, ms: Math.max(50, isNaN(ms) ? 600 : ms), side: bits[2] || '', distance: bits[3] || '' });
         });
         return out;
     }
@@ -5250,6 +6093,7 @@
             }
             var step = steps[i++];
             el.classList.remove(step.cls);
+            if (SBS) { SBS.slide(el, 'effect', step.name, step.side, step.distance); }
             void el.offsetWidth;
             el.style.animationDuration = (step.ms / 1000) + 's';
             el._sporeChainStyled = true;
@@ -5272,6 +6116,15 @@
         el.style.animationTimingFunction = 'steps(' + Math.max(4, Math.min(80, chars || 24)) + ', end)';
     }
 
+    /* Where this entrance or exit comes from or goes to: a rule's own slide says so itself, any
+       other one follows the block's Motion tab. */
+    function sporeSlideTiming(el, override, dir) {
+        if (!el || !SBS) { return; }
+        var own = override && override[dir === 'in' ? 'animIn' : 'animOut'];
+        var spec = own ? (override[dir === 'in' ? 'slideIn' : 'slideOut'] || {}) : SBS.slideSpec(el.getAttribute('data-spore-slide-' + dir));
+        SBS.slide(el, dir, own || sporeAttr(el, 'data-spore-anim-' + dir, 'none'), spec.side, spec.distance);
+    }
+
     (function sporeExtendShowHide() {
         if (typeof SPORE_ANIM_CLASS_MAP !== 'undefined' && SPORE_ANIM_CLASS_MAP) {
             Object.keys(SPORE_MORE_ANIMS).forEach(function (k) {
@@ -5282,6 +6135,7 @@
             var baseIn = sporeAnimateIn;
             sporeAnimateIn = function (el, override, done) {
                 sporeStopAnimChain(el);
+                sporeSlideTiming(el, override, 'in');
                 baseIn(el, override, function () {
                     if (done) { done(); }
                     sporeRunAnimChain(el);
@@ -5294,6 +6148,7 @@
             var baseOut = sporeAnimateOut;
             sporeAnimateOut = function (el, override, done) {
                 sporeStopAnimChain(el);
+                sporeSlideTiming(el, override, 'out');
                 baseOut(el, override, done);
                 if (el) { sporeTypewriterTiming(el, override, 'out'); }
             };
@@ -5313,6 +6168,10 @@
 
     function sporeInitWidgets() {
         sporeAccentStaticText();
+        if (SBS) { SBS.fitAll(document); SBS.watchFonts(); }
+        sporeHoldHiddenVideos(document);
+        sporeInitSounds();
+        sporeStartValuePulses();
         sporeInitAnimChains();
         var lists = document.querySelectorAll('[data-spore-type="list"]');
         /* Generated templates drive lists through Data feeds; the legacy binder is for old HTML. */
@@ -5339,6 +6198,7 @@
         }
         var trains = document.querySelectorAll('[data-spore-type="train_meter"]');
         for (var tr = 0; tr < trains.length; tr++) { sporeTrainPaint(trains[tr]); }
+        sporeBindTrains(Array.prototype.slice.call(trains));
         var wheels = document.querySelectorAll('[data-spore-type="wheel"]');
         for (var w = 0; w < wheels.length; w++) {
             sporePaintWheel(wheels[w]);
@@ -5347,14 +6207,7 @@
                     typeof socket !== 'undefined' && socket && socket.on) {
                 (function (wheel) {
                     socket.on('giveaway_winner', function (data) {
-                        var entries = (data && (data.pool_entries || data.winners)) || [];
-                        if (entries.length) {
-                            var segs = entries.map(function (name, n) {
-                                var colors = ['#a855f7', '#22c55e', '#f59e0b', '#38bdf8', '#f43f5e', '#eab308'];
-                                return { label: String(name), color: colors[n % colors.length] };
-                            });
-                            wheel.setAttribute('data-spore-wheel-segments', JSON.stringify(segs));
-                        }
+                        sporeWheelFill(wheel, data && data.pool_entries, (data && data.winners) || []);
                         var winner = data && data.winners && data.winners[0];
                         sporeWheelSpin(wheel.id, winner ? { label: winner } : data);
                     });
@@ -5375,13 +6228,9 @@
                 }
             });
         }
-        for (var p2 = 0; p2 < playing.length; p2++) { sporePaintNowPlaying(playing[p2], {}); }
+        for (var p2 = 0; p2 < playing.length; p2++) { sporeNowPlayingStart(playing[p2]); }
         var gamePanels = document.querySelectorAll('[data-spore-type="game_panel"]');
-        var gamePanelFeeds = false;
-        for (var gp = 0; gp < gamePanels.length; gp++) {
-            if (sporeFeedDrives(gamePanels[gp].id, 'repaint')) { gamePanelFeeds = true; }
-        }
-        sporeBindGamePanels(Array.prototype.slice.call(gamePanels), gamePanelFeeds);
+        sporeBindGamePanels(Array.prototype.slice.call(gamePanels));
         sporeBindArchipelago(Array.prototype.slice.call(document.querySelectorAll('[data-spore-type="archipelago_feed"]')));
         sporeBindHypeCups(Array.prototype.slice.call(document.querySelectorAll('[data-spore-type="hype_cup"]')));
         Array.prototype.slice.call(document.querySelectorAll('[data-spore-kit]')).forEach(function (el) { sporeKitBlock(el); });
@@ -5447,7 +6296,10 @@
         if (tag === 'VIDEO' || tag === 'AUDIO') {
             var own = el.querySelector('source');
             if (own) { own.setAttribute('src', s); } else { el.setAttribute('src', s); }
+            /* Music that plays by itself goes on with the new file. */
+            var goesOn = tag === 'AUDIO' && el._sporeAuto && !el.paused;
             try { el.load(); } catch (e) {}
+            if (goesOn) { sporeStartAudio(el); }
             return;
         }
         var img = el.querySelector('img');
@@ -5457,6 +6309,274 @@
             var srcNode = media.querySelector('source');
             if (srcNode) { srcNode.setAttribute('src', s); } else { media.setAttribute('src', s); }
             try { media.load(); } catch (e2) {}
+            sporeHoldHiddenVideos(el);
+        }
+    }
+
+    /* ---- Pictures an alert brings: "{images.avatar}", the cheermote, the badge. ---- */
+    function sporeFeedPictureText(feed, action) {
+        var own = action && action.text;
+        var text = own != null && own !== '' ? own : (feed.value && feed.value.text) || '';
+        return /\{\s*images\./.test(String(text));
+    }
+
+    /* Without a picture the rule's "If it comes out empty" shows, else the block's own picture:
+       never the one of the viewer before. */
+    function sporeFeedSetPicture(feed, el, item, payload, action) {
+        var img = el.tagName === 'IMG' ? el : el.querySelector('img');
+        if (!img) { sporeFeedSetMedia(el, item.text); return; }
+        var now = img.getAttribute('src') || '';
+        if (img._sporeOwnSrc == null || now !== img._sporeRuleSrc) { img._sporeOwnSrc = now; }
+        var instead = function (but) {
+            var other = String((feed.value && feed.value.fallback) || '');
+            return other && other !== but ? other : img._sporeOwnSrc;
+        };
+        img._sporeInstead = instead;
+        if (!img._sporeWatchesErrors) {
+            img._sporeWatchesErrors = true;
+            img.addEventListener('error', function () {
+                var src = img.getAttribute('src') || '';
+                if (!img._sporePicture || !src || src !== img._sporeRuleSrc || src === img._sporeOwnSrc) { return; }
+                img._sporeRuleSrc = img._sporeInstead(src);
+                img.setAttribute('src', img._sporeRuleSrc);
+            });
+        }
+        img._sporeRuleSrc = item.text || instead('');
+        img.setAttribute('src', img._sporeRuleSrc);
+        /* A picture that had to be looked up comes a moment later, for this alert only. */
+        var id = String((payload && payload.alert_id) || '');
+        img._sporePicture = {
+            id: id,
+            late: function (images) {
+                var next = sporeMarkFamily(Object.assign({}, payload, { images: Object.assign({}, payload.images, images) }), 'alert');
+                var made = sporeFeedItem(feed, next, false);
+                var own = SFC.actionText ? SFC.actionText(action, made, next) : null;
+                var url = own != null ? own : made.text;
+                if (!url || url === img._sporeRuleSrc) { return; }
+                img._sporeRuleSrc = url;
+                img.setAttribute('src', url);
+            }
+        };
+        if (id && sporeLatePictures[id]) { img._sporePicture.late(sporeLatePictures[id]); }
+    }
+
+    /* Pictures whose alert isn't on screen yet: they can overtake it. */
+    var sporeLatePictures = {};
+    function sporeListenLatePictures(feeds) {
+        if (typeof socket === 'undefined' || !socket || !socket.on) { return; }
+        var ids = {};
+        feeds.forEach(function (feed) {
+            if (!feed || !feed.enabled) { return; }
+            (SFC.upgradeFeed(feed).actions || []).forEach(function (action) {
+                if (action && action.target === 'set_src' && sporeFeedPictureText(feed, action)) { ids[feed.elementId] = true; }
+            });
+        });
+        if (!Object.keys(ids).length) { return; }
+        socket.on('alert_images', function (data) {
+            var id = String((data && data.alert_id) || '');
+            if (!id || !data.images) { return; }
+            var kept = Object.keys(sporeLatePictures);
+            if (kept.length > 50) { delete sporeLatePictures[kept[0]]; }
+            sporeLatePictures[id] = data.images;
+            Object.keys(ids).forEach(function (elId) {
+                var el = document.getElementById(elId);
+                var img = el && (el.tagName === 'IMG' ? el : el.querySelector('img'));
+                if (img && img._sporePicture && img._sporePicture.id === id) { img._sporePicture.late(data.images); }
+            });
+        });
+    }
+
+    /* Show, hide or toggle from a control: {action: 'show' | 'hide' | 'toggle'}. */
+    function sporeFeedSetVisible(id, action) {
+        var el = document.getElementById(id);
+        if (el) { sporeFeedTargets[action](null, el); }
+    }
+
+    /* The end of an earlier "Show for" doesn't count any more: the newest action decides. */
+    function sporeFeedCancelShowFor(el) {
+        if (el._sporeFeedHideTimer) { clearTimeout(el._sporeFeedHideTimer); }
+        el._sporeFeedHideTimer = null;
+    }
+
+    /* "Play" on a Video block: from the start, also when it plays already. */
+    function sporePlayVideo(el, loud) {
+        var video = el.querySelector('video.spore-video-visual');
+        if (!video || typeof video.play !== 'function') { return; }
+        video._sporeLoud = loud || null;
+        video._sporeAuto = false; /* a rule's now, so part of its alert */
+        try {
+            video.currentTime = 0;
+            if (!video.paused) { sporeVideoSound(video); }
+            var p = video.play();
+            if (p && typeof p.catch === 'function') { p.catch(function () {}); }
+        } catch (err) {}
+    }
+
+    /* ---- Sound: audio that plays by itself (data-spore-audio-auto), and the volume and fades of a
+       video's own sound (data-spore-audio-* on the video). ---- */
+    function sporeSoundNumber(media, key, def) {
+        var n = parseFloat(media.getAttribute('data-spore-audio-' + key));
+        return isFinite(n) && n >= 0 ? n : def;
+    }
+
+    /* Brings the volume from one level to another. ``rest``: where it stays when something stops
+       this (sporeStopFade in the page's script). */
+    function sporeRampSound(media, from, to, ms, rest, done) {
+        var steps = Math.max(8, Math.floor(ms / 40)), n = 0;
+        try { media.volume = from; } catch (err) {}
+        var timer = setInterval(function () {
+            n += 1;
+            try { media.volume = Math.max(0, Math.min(1, from + (to - from) * n / steps)); } catch (err2) {}
+            if (n < steps) { return; }
+            clearInterval(timer);
+            media._sporeFade = null;
+            if (done) { done(); }
+        }, ms / steps);
+        media._sporeFade = { timer: timer, volume: rest, done: done || null };
+    }
+
+    /* A hide that waited for the end of a fade still happens (unless the block was shown again). */
+    function sporeEndFade(media) {
+        var fade = typeof sporeStopFade === 'function' ? sporeStopFade(media) : null;
+        if (fade && fade.done) { fade.done(); }
+    }
+
+    /* The video starts: from its own volume, or the one of the rule that plays it. */
+    function sporeVideoSound(video) {
+        if (!video.hasAttribute('data-spore-audio-volume')) { return; }
+        var loud = video._sporeLoud || {};
+        var volume = sporeSoundNumber(video, 'volume', 1), fade = sporeSoundNumber(video, 'fade-in', 0);
+        if (loud.volume != null && isFinite(Number(loud.volume))) { volume = Number(loud.volume); }
+        if (loud.fade_in_ms != null && isFinite(Number(loud.fade_in_ms))) { fade = Number(loud.fade_in_ms); }
+        volume = Math.max(0, Math.min(1, volume));
+        video._sporeLoud = null;
+        sporeEndFade(video);
+        if (fade > 0 && !video.muted) { sporeRampSound(video, 0, volume, fade, volume, null); return; }
+        try { video.volume = volume; } catch (err) {}
+    }
+
+    /* A browser that isn't OBS can refuse sound until someone clicks: then it starts with the first
+       click or key. */
+    var sporeSoundsWaiting = [];
+    function sporeWaitForClick(media, err) {
+        if (!err || err.name !== 'NotAllowedError') { return; }
+        if (sporeSoundsWaiting.indexOf(media) < 0) { sporeSoundsWaiting.push(media); }
+        if (sporeSoundsWaiting.length > 1) { return; }
+        var go = function () {
+            document.removeEventListener('pointerdown', go, true);
+            document.removeEventListener('keydown', go, true);
+            var list = sporeSoundsWaiting;
+            sporeSoundsWaiting = [];
+            list.forEach(function (m) {
+                if (!m.isConnected || !m.paused || m.closest('[data-spore-hidden="true"]')) { return; }
+                if (m.tagName === 'AUDIO') { sporeStartAudio(m); } else { sporeStartVideo(m); }
+            });
+        };
+        document.addEventListener('pointerdown', go, true);
+        document.addEventListener('keydown', go, true);
+    }
+
+    function sporeStartAudio(audio) {
+        if (typeof sporePlayMediaAudio === 'function') { sporePlayMediaAudio(audio.id, { auto: true }); }
+    }
+
+    function sporeStartVideo(video) {
+        video._sporeStarted = Date.now();
+        try {
+            var p = video.play();
+            if (p && typeof p.catch === 'function') { p.catch(function (err) { sporeWaitForClick(video, err); }); }
+        } catch (err) {}
+    }
+
+    function sporeSoundsIn(el, selector) {
+        var found = Array.prototype.slice.call(el.querySelectorAll(selector));
+        if (el.matches && el.matches(selector)) { found.push(el); }
+        return found;
+    }
+
+    /* A block appears (sporeShow). ``appears``: it was hidden, or on its way out. */
+    function sporeSoundShown(el, appears) {
+        sporeSoundsIn(el, 'audio[data-spore-audio-auto]').forEach(function (audio) {
+            if (audio.closest('[data-spore-hidden="true"]')) { return; }
+            var leaving = audio._sporeFade && audio._sporeFade.done;
+            if (leaving || (audio.paused && (appears || !audio.ended))) { sporeStartAudio(audio); }
+        });
+        sporeSoundsIn(el, 'video[data-spore-audio-volume]').forEach(function (video) {
+            if (video._sporeFade && video._sporeFade.done) { sporeVideoSound(video); }
+        });
+    }
+
+    /* A block is hidden now: what plays by itself in it stops too. */
+    function sporeSoundHidden(el) {
+        sporeSoundsIn(el, 'audio[data-spore-audio-auto]').forEach(function (audio) {
+            if (!(audio._sporeFade && audio._sporeFade.done)) { try { audio.pause(); } catch (err) {} }
+        });
+        sporeSoundsIn(el, 'video[data-spore-audio-volume]').forEach(function (video) {
+            sporeEndFade(video);
+            try { video.volume = Math.min(1, sporeSoundNumber(video, 'volume', 1)); } catch (err2) {}
+        });
+        /* What shows it again, mostly an alert, owns it from then on. */
+        sporeSoundsIn(el, 'video.spore-video-visual').forEach(function (video) { video._sporeAuto = false; });
+    }
+
+    /* Fades out the videos in a block that is about to hide. Calls ``done`` once for each; returns how many. */
+    function sporeFadeVideosOut(el, done) {
+        var videos = sporeSoundsIn(el, 'video[data-spore-audio-volume]').filter(function (video) {
+            return !video.paused && !video.muted && video.volume > 0 && sporeSoundNumber(video, 'fade-out', 0) > 0;
+        });
+        videos.forEach(function (video) {
+            sporeEndFade(video);
+            sporeRampSound(video, video.volume, 0, sporeSoundNumber(video, 'fade-out', 0),
+                Math.min(1, sporeSoundNumber(video, 'volume', 1)), done);
+        });
+        return videos.length;
+    }
+
+    /* "Stop the sound": with the block's fade-out. The block itself stays as it is. */
+    function sporeStopSounds(el) {
+        sporeSoundsIn(el, 'audio, video.spore-video-visual').forEach(function (media) {
+            if (media.paused || (media._sporeFade && media._sporeFade.done)) { return; }
+            var fade = media.muted ? 0 : sporeSoundNumber(media, 'fade-out', 0);
+            var rest = Math.min(1, sporeSoundNumber(media, 'volume', 1));
+            var stop = function () {
+                try {
+                    media.pause();
+                    if (media.hasAttribute('data-spore-audio-volume')) { media.volume = rest; }
+                } catch (err) {}
+            };
+            sporeEndFade(media);
+            if (fade > 0) { sporeRampSound(media, media.volume, 0, fade, rest, stop); } else { stop(); }
+        });
+    }
+
+    function sporeInitSounds() {
+        document.addEventListener('play', function (ev) {
+            if (ev.target && ev.target.tagName === 'VIDEO') { sporeVideoSound(ev.target); ev.target._sporeStarted = Date.now(); }
+        }, true);
+        /* A browser can also start a video and pause it again a moment later, once it finds the sound. */
+        document.addEventListener('pause', function (ev) {
+            var video = ev.target, clicked = navigator.userActivation && navigator.userActivation.hasBeenActive;
+            if (!video || video.tagName !== 'VIDEO' || clicked || video.muted || video.ended) { return; }
+            if (Date.now() - (video._sporeStarted || 0) < 1000) { sporeWaitForClick(video, { name: 'NotAllowedError' }); }
+        }, true);
+        sporeSoundsIn(document, 'video.spore-video-visual').forEach(function (video) {
+            sporeVideoSound(video);
+            if (!video.autoplay || video.closest('[data-spore-hidden="true"]')) { return; }
+            video._sporeAuto = true; /* not part of an alert: connecting or a skip doesn't stop it */
+            /* The browser starts it; asking too is the only way to hear that it may not. */
+            if (!video.muted) { sporeStartVideo(video); }
+        });
+        sporeSoundShown(document, true);
+    }
+
+    /* A video that plays automatically waits until its block is shown. */
+    function sporeHoldHiddenVideos(root) {
+        if (typeof sporePlayShownVideos !== 'function') { return; } /* nothing would start it */
+        var nodes = root.querySelectorAll('video.spore-video-visual');
+        for (var i = 0; i < nodes.length; i++) {
+            if (nodes[i].autoplay && nodes[i].closest('[data-spore-hidden="true"]')) {
+                try { nodes[i].pause(); } catch (err) {}
+            }
         }
     }
 
@@ -5481,6 +6601,9 @@
             if (!v || v === 'motion') { return; }
             ov = ov || {};
             ov[key === 'anim_in' ? 'animIn' : 'animOut'] = v;
+            if (opt[key + '_side'] || opt[key + '_distance']) {
+                ov[key === 'anim_in' ? 'slideIn' : 'slideOut'] = { side: opt[key + '_side'], distance: opt[key + '_distance'] };
+            }
         });
         return ov;
     }
@@ -5489,6 +6612,15 @@
         if (v === '' || v == null) { return fallback; }
         var n = Number(v);
         return isFinite(n) ? n : fallback;
+    }
+
+    /* Turns or moves a block. The animations' keyframes put --spore-tf after their own movement,
+       so a turned block stays turned while it slides in or pulses. */
+    function sporeSetOwnTransform(el, css, origin) {
+        /* The block's Rotation setting stays on under whatever a rule does. */
+        if (SBS) { css = SBS.withRotation(el, css, origin || el.style.transformOrigin); }
+        el.style.transform = css;
+        if (css) { el.style.setProperty('--spore-tf', css); } else { el.style.removeProperty('--spore-tf'); }
     }
 
     /*
@@ -5574,8 +6706,8 @@
     }
 
     /* A live value an action's amount reads ("A live value"). */
-    function sporeFeedSourceAmount(action) {
-        return sporeRandomDelta(sporeFeedLiveSpec(action));
+    function sporeFeedSourceAmount(action, payload) {
+        return sporeRandomDelta(sporeFeedLiveSpec(action), payload);
     }
 
     function sporeFeedProgressOverride(feed, key, value) {
@@ -5619,13 +6751,15 @@
 
     var sporeFeedTargets = {
         list_add: function (feed, el, item, raw, opt) {
+            /* An alert that waited in the queue while the overlay loaded is in the list already. */
+            if (!sporeFilling && el._sporeFilled && sporeAlertIds(raw).some(function (id) { return el._sporeFilled.indexOf(id) >= 0; })) { return; }
             if (opt && opt.row_from === 'list') {
                 /* The list's own row template, filled from the event (old "Add a row" rules). */
                 window.__sporeLastPayload.event = raw || {};
                 sporeListAdd(el.id, raw || {}, String(opt.fallback == null ? '' : opt.fallback));
                 return;
             }
-            if (item.text !== '') { sporeListPush(el, item.text); }
+            if (String(item.text).trim() !== '') { sporeListPush(el, item.text); }
         },
         list_clear: function (feed, el) { sporeListClear(el.id); },
         confetti_burst: function (feed, el) { sporeConfettiBurst(el); },
@@ -5688,18 +6822,11 @@
             sporeListReplace(el, Array.isArray(entries) ? entries : []);
         },
         wheel_spin: function (feed, el, item, raw, opt) {
+            var land = opt.land_field ? sporeFeedGet(raw, opt.land_field) : undefined;
             if (opt.segments_field) {
                 var names = sporeFeedGet(raw, opt.segments_field);
-                if (Array.isArray(names) && names.length) {
-                    var colors = ['#a855f7', '#22c55e', '#f59e0b', '#38bdf8', '#f43f5e', '#eab308'];
-                    var segs = names.map(function (name, n) {
-                        return { label: sporeFeedText(name), color: colors[n % colors.length] };
-                    });
-                    el.setAttribute('data-spore-wheel-segments', JSON.stringify(segs));
-                    sporePaintWheel(el);
-                }
+                if (Array.isArray(names)) { sporeWheelFill(el, names, land); }
             }
-            var land = opt.land_field ? sporeFeedGet(raw, opt.land_field) : undefined;
             if (Array.isArray(land)) { land = land[0]; }
             sporeWheelSpin(el.id, land != null && land !== '' ? { label: sporeFeedText(land) } : {});
         },
@@ -5740,30 +6867,46 @@
                     return;
                 }
             }
-            if (typeof sporeSetText === 'function') { sporeSetText(el.id, item.text); }
+            var kind = el.getAttribute('data-spore-type');
+            if (item.rich != null && (kind === 'text' || kind === 'marquee')) { sporeSetTextContent(el, item.text, item.rich); }
+            else if (typeof sporeSetText === 'function') { sporeSetText(el.id, item.text); }
             else { el.textContent = item.text; }
         },
-        timer_start: function (feed, el) { if (typeof sporeTimerStart === 'function') { sporeTimerStart(el.id); } },
+        timer_start: function (feed, el) {
+            var spec = window.__sporeTimers && window.__sporeTimers[el.id];
+            /* A live value is read again every second: it keeps a timer going, but one that is
+               over stays over. */
+            if (spec && feed.source && feed.source.kind === 'value' && sporeTimerIsOver(spec)) { return; }
+            sporeTimerStart(el.id);
+        },
         timer_pause: function (feed, el) { if (typeof sporeTimerPause === 'function') { sporeTimerPause(el.id); } },
         timer_reset: function (feed, el) { if (typeof sporeTimerReset === 'function') { sporeTimerReset(el.id); } },
         timer_set: function (feed, el, item) {
             var spec = window.__sporeTimers && window.__sporeTimers[el.id];
-            if (!spec) { return; }
+            if (!spec || STC.isTarget(spec.mode)) { return; }
             /* The number is the time to show: a countdown has that long left. */
             var seconds = Math.max(0, sporeCoerceNumber(item.value, 0));
             spec.elapsed = spec.mode === 'count_up' ? seconds : sporeTimerStartBound(spec) - seconds;
             spec.elapsed_base = spec.elapsed;
             spec.started_at = spec.running ? Date.now() : null;
-            sporeTimerRender(el.id);
+            sporeTimerSetOver(el.id, spec, false);
+            sporeTimerSave(el.id, spec);
         },
-        set_src: function (feed, el, item) { sporeFeedSetMedia(el, item.text); },
+        set_src: function (feed, el, item, payload, opt, action) {
+            if (sporeFeedPictureText(feed, action)) { sporeFeedSetPicture(feed, el, item, payload, action); return; }
+            var img = el.tagName === 'IMG' ? el : null;
+            if (img) { img._sporePicture = null; }
+            sporeFeedSetMedia(el, item.text);
+        },
         play_media: function (feed, el, item, raw, opt) {
-            if (typeof sporePlayMediaAudio !== 'function') { return; }
             var over = {};
             if (opt.volume !== '' && opt.volume != null) { over.volume = opt.volume; }
             if (opt.fade_in_ms !== '' && opt.fade_in_ms != null) { over.fade_in_ms = opt.fade_in_ms; }
+            sporePlayVideo(el, over);
+            if (typeof sporePlayMediaAudio !== 'function') { return; }
             sporePlayMediaAudio(el.id, over);
         },
+        stop_media: function (feed, el) { sporeStopSounds(el); },
         set_qr_text: function (feed, el, item) {
             el.setAttribute('data-spore-qr-text', item.text);
             sporePaintQr(el);
@@ -5789,24 +6932,34 @@
             else if (type === 'now_playing') { sporePaintNowPlaying(el, raw || {}); }
             else if (type === 'game_panel') { sporeGamePanelRepaint(el, raw); }
         },
-        show: function (feed, el) { sporeFeedShow(el); },
-        hide: function (feed, el) { sporeFeedHide(el); },
+        show: function (feed, el) { sporeFeedCancelShowFor(el); sporeFeedShow(el); },
+        hide: function (feed, el) { sporeFeedCancelShowFor(el); sporeFeedHide(el); },
         toggle: function (feed, el) {
+            sporeFeedCancelShowFor(el);
             if (el.hasAttribute('data-spore-hidden')) { sporeFeedShow(el); } else { sporeFeedHide(el); }
         },
         show_for: function (feed, el, item, raw, opt) {
             var ov = sporeFeedAnimOverride(opt);
+            var visible = el.getAttribute('data-spore-hidden') !== 'true';
+            sporeFeedCancelShowFor(el);
             sporeFeedShow(el, ov);
+            /* Already on screen: its video starts again for this one. */
+            if (visible && typeof sporePlayShownVideos === 'function') { sporePlayShownVideos(el, true); }
+            /* A skip hides it, whether or not this alert was the first to show it. */
+            if (typeof sporeRunning !== 'undefined' && sporeRunning) { sporeShownIds[el.id] = true; }
             var secs = sporeCoerceNumber(opt.seconds, 5);
             if (!(secs >= 0) || !isFinite(secs)) { secs = 5; }
-            if (el._sporeFeedHideTimer) { clearTimeout(el._sporeFeedHideTimer); }
-            el._sporeFeedHideTimer = setTimeout(function () { sporeFeedHide(el, ov); }, Math.max(0, secs) * 1000);
+            el._sporeFeedHideTimer = sporeStepLater(function () {
+                el._sporeFeedHideTimer = null;
+                sporeFeedHide(el, ov);
+            }, Math.max(0, secs) * 1000);
         },
         flash_class: function (feed, el, item, raw, opt) {
             /* No key: the default Pop. A blank name (Other, nothing typed): play nothing. */
             var cls = String(opt.class_name == null ? 'sporePop' : opt.class_name).replace(/[^A-Za-z0-9_-]/g, '');
             if (!cls) { return; }
             el.classList.remove(cls);
+            if (typeof sporeMarkOwnOpacity === 'function') { sporeMarkOwnOpacity(el); }
             void el.offsetWidth;
             el.classList.add(cls);
             var hold = sporeCoerceNumber(opt.duration_ms, 420);
@@ -5814,10 +6967,29 @@
         },
         randomize_position: function (feed, el, item, raw, opt) {
             var root = document.getElementById('sporeRoot');
-            var rw = root ? root.offsetWidth : 1920;
-            var rh = root ? root.offsetHeight : 1080;
-            var ew = el.offsetWidth || 1;
-            var eh = el.offsetHeight || 1;
+            var own = el.style || {};
+            /* A box that grows from its middle or right side is held there: let go, it goes where it is put. */
+            if (own.right || own.bottom) { own.right = own.bottom = 'auto'; own.margin = '0'; }
+            var px = function (v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; };
+            /* A hidden block has no size or place of its own yet: read what it was given. */
+            var ew = el.offsetWidth || px(own.width) || 1;
+            var eh = el.offsetHeight || px(own.height) || 1;
+            /* Where the block's left / top count from: the canvas, or the container around it. */
+            var box = el.parentElement ? el.parentElement.closest('.spore-element') : null;
+            var clips = false;
+            try { clips = !!box && window.getComputedStyle(box).overflow !== 'visible'; } catch (err) {}
+            var bounds = clips ? box : root;
+            var rw = bounds ? bounds.offsetWidth : 1920;
+            var rh = bounds ? bounds.offsetHeight : 1080;
+            var bx = 0, by = 0, node = clips ? null : box;
+            while (node && node !== root) {
+                bx += (node.offsetLeft || 0) + (node.clientLeft || 0);
+                by += (node.offsetTop || 0) + (node.clientTop || 0);
+                node = node.offsetParent;
+            }
+            /* In a container that lines its blocks up, left / top move a block from its own spot. */
+            var fx = el.offsetWidth ? el.offsetLeft - px(own.left) : 0;
+            var fy = el.offsetWidth ? el.offsetTop - px(own.top) : 0;
             var xMn = sporeFeedNum(opt.x_min, 0);
             var yMn = sporeFeedNum(opt.y_min, 0);
             var xMxCfg = sporeFeedNum(opt.x_max, -1);
@@ -5830,8 +7002,8 @@
             if (yMx < yMn) { yMx = yMn; }
             var nx = xMn + Math.random() * ((xMx - xMn) || 1);
             var ny = yMn + Math.random() * ((yMx - yMn) || 1);
-            el.style.left = Math.round(nx) + 'px';
-            el.style.top = Math.round(ny) + 'px';
+            el.style.left = Math.round(nx - bx - fx) + 'px';
+            el.style.top = Math.round(ny - by - fy) + 'px';
         },
         set_transform: function (feed, el, item, raw, opt) {
             var parts = [];
@@ -5844,7 +7016,7 @@
             else if (ty != null) { parts.push('translateY(' + ty + 'px)'); }
             if (r != null) { parts.push('rotate(' + r + 'deg)'); }
             if (sc != null) { parts.push('scale(' + sc + ')'); }
-            if (parts.length) { el.style.transform = parts.join(' '); }
+            if (parts.length) { sporeSetOwnTransform(el, parts.join(' ')); }
         },
         transform_jitter: function (feed, el, item, raw, opt) {
             /* Unset turn / move use the catalog defaults (8 degrees, 10 px). It wiggles for
@@ -5870,7 +7042,7 @@
                 var hi = Math.max(smin, smax);
                 tf.push('scale(' + (lo + Math.random() * (hi - lo)).toFixed(4) + ')');
             }
-            if (tf.length) { el.style.transform = tf.join(' '); }
+            if (tf.length) { sporeSetOwnTransform(el, tf.join(' ')); }
         },
         counter_adjust: function (feed, el, item, raw, opt, action) {
             if (typeof sporeCounterAdjust !== 'function') { return; }
@@ -5889,6 +7061,8 @@
                     if (stats && typeof stats === 'object') { window.__sporeStatsCache = stats; }
                     go();
                 });
+            } else if (spec.kind === 'data_source' && sporeRuntimePlace(spec)) {
+                sporeLoadDoc(sporeRuntimePlace(spec).path, go);
             } else {
                 go();
             }
@@ -5918,25 +7092,57 @@
         subathon_add: 1, train_add: 1, chart_add: 1, cup_drop: 1, list_add: 1, list_replace: 1, wheel_add_segment: 1
     };
 
-    var sporeFeedAmountOpts = { source: function (action) { return sporeFeedSourceAmount(action); } };
+    /* Of those, the ones that add to what is there. A live value rule runs them once per alert or
+       message (or when the value changed), never because the overlay loaded. */
+    var SPORE_FEED_ADDING = {
+        counter_increment: 1, counter_decrement: 1, subathon_add: 1, train_add: 1, cup_drop: 1, list_add: 1, wheel_add_segment: 1
+    };
+    function sporeFeedAdds(action) {
+        var id = action && action.target;
+        if (id === 'counter_adjust') { return ['set', 'reset'].indexOf(String((action.options || {}).operation || '')) < 0; }
+        return !!SPORE_FEED_ADDING[id];
+    }
+    function sporeFeedSets(action) {
+        var id = action && action.target;
+        return id === 'counter_set' || (id === 'counter_adjust' && String((action.options || {}).operation || '') === 'set');
+    }
+
+    /* Other actions whose result stays after the alert (a text put back, a block hidden again). */
+    var SPORE_FEED_LASTING = {
+        hide: 1, set_text: 1, set_src: 1, set_style: 1, set_transform: 1, set_value: 1, set_max: 1,
+        set_qr_text: 1, stop_media: 1, frame_glow_off: 1, frame_color: 1, list_clear: 1, chart_clear: 1
+    };
 
     /* Run every action of the feed, in order, with its own amount, text and optional "only if".
        An action with ``delay_ms`` starts that long after the previous one started (a rule's
-       "then after"); actions without it run at once. */
-    function sporeFeedApply(feed, payload, valueKind, replay) {
+       "then after"); actions without it run at once. ``only(action)``: which actions may run.
+       ``skipped``: the alert was skipped before the rule's own delay was over. */
+    function sporeFeedApply(feed, payload, valueKind, replay, only, skipped) {
         var el = sporeFeedElement(feed);
         if (!el) { return; }
         feed = SFC.upgradeFeed(feed);
         var item = sporeFeedItem(feed, payload, valueKind);
         var ctx = Object.assign({}, payload || {}, { alert_type: item.alert_type, tier: item.tier, value: item.value, text: item.text, username: item.username });
         var actions = feed.actions || [];
+        var amountOpts = { source: function (action) { return sporeFeedSourceAmount(action, payload); } };
+        /* The alert was skipped: what still had to come and lasts longer than the alert happens
+           now (counting, putting a text back), the rest of it never. */
+        function settle(from, run) {
+            for (var j = from; j < actions.length; j++) {
+                var action = actions[j] || {};
+                if (action.target === 'show' && run && run.hid[el.id]) { run.back.push(el.id); continue; }
+                if (action.target === 'set_src' && el.tagName !== 'IMG') { continue; }
+                if (SPORE_FEED_COUNTING[action.target] || SPORE_FEED_LASTING[action.target]) { runOne(action); }
+            }
+        }
         function runOne(action) {
+            if (only && !only(action)) { return; }
             var handler = sporeFeedTargets[action && action.target];
             if (!handler && action && action.target && el.getAttribute && el.getAttribute('data-spore-kit')) { handler = sporeKitAction; }
             if (!handler) { return; }
             if (replay && SPORE_FEED_COUNTING[action.target]) { return; }
             if (action.when && !SFC.runBool(action.when, ctx)) { return; }
-            var amount = action.target === 'counter_adjust' ? item.value : SFC.actionAmount(action, item, sporeFeedAmountOpts);
+            var amount = action.target === 'counter_adjust' ? item.value : SFC.actionAmount(action, item, amountOpts);
             var actItem = Object.assign({}, item, { value: amount });
             var own = SFC.actionText ? SFC.actionText(action, item, payload) : null;
             if (own != null) {
@@ -5944,6 +7150,7 @@
                 actItem.custom_text = true;
                 actItem.action_text = true;
             }
+            if (action.target === 'set_text' && SFC.actionRich) { actItem.rich = own != null ? SFC.actionRich(action, item, payload) : item.rich; }
             try {
                 handler(feed, el, actItem, payload, action.options || {}, action);
             } catch (err) {
@@ -5955,21 +7162,21 @@
             var action = actions[k] || {};
             if (!waited && action.delay_ms != null && action.delay_ms !== '') {
                 var wait = Math.max(0, Math.min(600000, sporeCoerceNumber(action.delay_ms, 0)));
-                setTimeout(function () {
+                sporeStepLater(function () {
                     step(k, true);
                     if (typeof sporeApplyTransforms === 'function') { sporeApplyTransforms(); }
-                }, wait);
+                }, wait, function (run) { settle(k, run); });
                 return;
             }
             runOne(action);
             step(k + 1, false);
         }
-        step(0, false);
+        if (skipped) { settle(0, skipped); } else { step(0, false); }
     }
 
     /* Run one incoming payload through filters, fan-out, timing, and the target.
        ``eventName``: the event it came on (alert kind / tier checks only apply to alerts). */
-    function sporeFeedFire(feed, payload, valueKind, replay, eventName) {
+    function sporeFeedFire(feed, payload, valueKind, replay, eventName, only) {
         if (!feed.enabled) { return; }
         var filters = feed.filters || {};
         var passes;
@@ -5980,41 +7187,84 @@
             passes = sporeFeedFilterPasses(filters, payload, sporeFeedStateFor(feed), eventName);
         }
         if (!passes) { return; }
+        if (!valueKind && !replay) { sporeFillHeard(feed, payload); }
 
         var rows = SFC.splitRows(SFC.upgradeFeed(feed), payload, valueKind);
         var delay = sporeCoerceNumber(feed.timing && feed.timing.delay_ms, 0);
         rows.forEach(function (row) {
+            if (row !== payload && sporeFamilies.has(payload)) { sporeMarkFamily(row, sporeFamilies.get(payload)); }
             var run = function () {
-                sporeFeedApply(feed, row, valueKind, replay);
+                sporeFeedApply(feed, row, valueKind, replay, only);
                 if (typeof sporeApplyTransforms === 'function') { sporeApplyTransforms(); }
             };
-            if (delay > 0) { setTimeout(run, delay); } else { run(); }
+            if (delay > 0) {
+                sporeStepLater(run, delay, function (alertRun) { sporeFeedApply(feed, row, valueKind, replay, only, alertRun); });
+            } else {
+                run();
+            }
         });
     }
 
-    function sporeFeedRefreshValue(feed) {
-        var spec = (feed.source && feed.source.value) || {};
+    /* Read a live value rule's value and run its actions when there is something new.
+       ``how``: 'load' (the overlay starts), 'event' (one of its events came), 'change' (what it
+       reads changed), else a timed re-read. Showing skips an equal value. Adding runs once per
+       alert or message, per event for other values, and not for no value or at the start. */
+    var sporeFeedCounted = {};
+    function sporeFeedRefreshValue(feed, how, replay) {
+        var src = feed.source || {};
+        var spec = src.value || {};
         var last = window.__sporeLastPayload || {};
+        var sid = sporeEffectiveSourceId(spec);
+        var from = sporeAmbientPayload(sid, src.refresh_on);
         /* A live value read from one kind of alert ("Alert type: Follow") keeps what it shows
            when another kind of alert arrives, and shows the block's own text until the first
            one: the rule doesn't run, instead of showing a fallback 0. */
-        var sid = sporeEffectiveSourceId(spec);
         if ((sid.indexOf('alert.') === 0 || sid.indexOf('sub.') === 0) &&
-                !sporeSpecPassesAlertFilters(spec, last.event || {})) { return; }
-        var value = sporeResolveSource(spec, last.event || {}, last.ctx || {});
+                !sporeSpecPassesAlertFilters(spec, from)) { return; }
+        /* Not known (yet), and nothing to show instead: what is on screen stays. */
+        if (sporeIsSelfUpdating(sid) && sporeSelfValue(sid, spec) === undefined && (spec.fallback == null || spec.fallback === '')) { return; }
+        /* The counter's saved number isn't read yet; the rule runs when it is. */
+        if (sid.indexOf('counter.') === 0 && sporeCounterUnread(sid.slice(8))) { return; }
+        var place = sporeRuntimePlace(spec);
+        var person = place && place.people ? sporeDocs[place.path] : null;
+        /* Nobody is known yet: the block keeps its own text. */
+        if (place && place.people && !(person && person.read)) { return; }
+        var value = sporeResolveSource(spec, from, last.ctx || {});
         var key = feed.elementId + '::' + feed.id;
         var enc = sporeFeedText(value);
-        var always = (SFC.upgradeFeed(feed).actions || []).some(function (a) { return a && a.target === 'timer_start'; });
-        if (sporeFeedLastValue[key] === enc && !always) { return; }
+        /* The same person again with another amount is news too. */
+        if (person && person.doc && enc !== '') { enc = person.text; }
+        var before = sporeFeedLastValue[key];
+        if (person && !person.doc && before === undefined) { return; }
+        var family = sporeSourceFamily(sid);
+        var adds = false;
+        if (enc !== '' && !replay && how !== 'load') {
+            if (family && family !== 'pause') { adds = !sporeIsBlank(from) && sporeFeedCounted[key] !== from; }
+            else { adds = how === 'event' || (before != null && before !== '' && before !== enc); }
+        }
+        if (!sporeIsBlank(from)) { sporeFeedCounted[key] = from; }
         sporeFeedLastValue[key] = enc;
-        var payload = Object.assign({}, last.event || {}, { value: value });
-        sporeFeedFire(feed, payload, true);
+        var actions = SFC.upgradeFeed(feed).actions || [];
+        var shows = before !== enc || actions.some(function (a) { return a && a.target === 'timer_start'; });
+        if (!shows && !(adds && actions.some(sporeFeedAdds))) { return; }
+        var payload = sporeMarkFamily(Object.assign({}, person ? person.doc : from, { value: value }), sporeFamilies.get(from));
+        sporeFeedFire(feed, payload, true, replay, '', function (action) {
+            if (sporeFeedAdds(action)) { return adds; }
+            return shows && !(enc === '' && sporeFeedSets(action));
+        });
     }
 
-    function sporeFeedRefreshAllValues() {
+    /* One of a live value rule's events came. */
+    function sporeFeedValueEvent(feed, replay) {
+        var place = sporeRuntimePlace((feed.source && feed.source.value) || {});
+        if (place) { sporeLoadDoc(place.path, function () { sporeFeedRefreshValue(feed, 'event', replay); }); return; }
+        sporeFeedRefreshValue(feed, 'event', replay);
+    }
+
+    function sporeFeedRefreshAllValues(how) {
         (window.__sporeFeeds || []).forEach(function (feed) {
             if (feed.source && feed.source.kind === 'value' && feed.enabled) {
-                sporeFeedRefreshValue(feed);
+                sporeFeedRefreshValue(feed, how);
             }
         });
     }
@@ -6022,7 +7272,7 @@
     /* Rules whose live value is this counter ("Another counter in this template") read it
        again whenever it changes. A rule that changes the counter it reads doesn't loop. */
     var sporeFeedCounterBusy = {};
-    function sporeFeedRefreshCounterValues(counterId) {
+    function sporeFeedRefreshCounterValues(counterId, how) {
         /* Before the rules are bound, each value rule reads its value when it binds. */
         if (!window.__sporeFeedsBound) { return; }
         var want = 'counter.' + counterId;
@@ -6033,7 +7283,7 @@
             if (sporeFeedCounterBusy[key]) { return; }
             sporeFeedCounterBusy[key] = true;
             try {
-                sporeFeedRefreshValue(feed);
+                sporeFeedRefreshValue(feed, how);
             } finally {
                 sporeFeedCounterBusy[key] = false;
             }
@@ -6065,19 +7315,28 @@
     function sporeFeedAlert(eventName, payload) {
         var hooked = sporeFeedHookedEvent();
         if (!hooked || eventName !== hooked) { return; }
-        var data = (payload && typeof payload === 'object') ? payload : { value: payload };
+        var data = sporeRemember(payload, hooked);
         var replay = sporeIsReplay(data);
         (window.__sporeFeeds || []).forEach(function (feed) {
             var src = (feed && feed.source) || {};
-            if (!feed || !feed.enabled || (src.kind || 'event') !== 'event') { return; }
-            if (sporeFeedEvents(src.events).indexOf(hooked) < 0) { return; }
-            if (!replay) { window.__sporeLastPayload.event = data; }
+            var kind = src.kind || 'event';
+            if (!feed || !feed.enabled || (kind !== 'event' && kind !== 'value')) { return; }
+            if (sporeFeedEvents(kind === 'value' ? src.refresh_on : src.events).indexOf(hooked) < 0) { return; }
             try {
+                if (kind === 'value') { sporeFeedValueEvent(feed, replay); return; }
                 sporeFeedFire(feed, data, false, replay, hooked);
             } catch (err) {
                 if (typeof console !== 'undefined') { console.error('[spore-studio] rule error', err); }
             }
         });
+        sporeRefreshAllDataDisplays();
+        if (!replay) {
+            sporeTransformRules().forEach(function (rule) {
+                var src = (rule && rule.source) || {};
+                if (src.kind === 'event' && sporeFeedEvents(src.events).indexOf(hooked) >= 0) { sporeTransformNote(rule, data); }
+            });
+        }
+        sporeApplyTransforms();
     }
     window.sporeFeedAlert = sporeFeedAlert;
 
@@ -6085,28 +7344,30 @@
         socket.on(evName, function (data) {
             data = (data && typeof data === 'object') ? data : { value: data };
             if (sporeIsReplay(data)) { return; }
-            window.__sporeLastPayload.event = data;
-            sporeFeedFire(feed, data, false, false, evName);
+            sporeRemember(data, evName);
+            sporeWithHops(sporeHopsAfter(data), function () { sporeFeedFire(feed, data, false, false, evName); });
         });
     }
 
     function sporeFeedBind(feed) {
         var src = feed.source || {};
         var hasSocket = typeof socket !== 'undefined' && socket && socket.on;
+        var hooked = sporeFeedHookedEvent();
         if (src.kind === 'event' || src.kind === 'streamdeck') {
             if (!hasSocket) { return; }
             /* A Stream Deck key's rule listens to the event that key sends (compiled into
                source.events). */
-            var hooked = sporeFeedHookedEvent();
             sporeFeedEvents(src.events).forEach(function (evName) {
                 if (src.kind === 'event' && evName === hooked) { return; }
                 sporeFeedOn(evName, feed);
             });
+            if (src.kind === 'event' && (src.events || []).indexOf('timer_tick') >= 0) { sporeFeedTimer(feed); }
         } else if (src.kind === 'twitch_api') {
             if (!hasSocket || !src.requestId) { return; }
             socket.on('twitch-api-response', function (data) {
                 if (!data || typeof data !== 'object' || data.requestId !== src.requestId) { return; }
-                window.__sporeLastPayload.event = data;
+                if (sporeTwitchNotReady(data)) { return; }
+                sporeRemember(data, 'twitch-api-response');
                 sporeFeedFire(feed, data, false, false, 'twitch-api-response');
             });
         } else if (src.kind === 'template_output') {
@@ -6122,28 +7383,233 @@
                 for (var i = 0; i < keys.length; i++) {
                     if (String(sporeFeedGet(data, keys[i])) !== String(match[keys[i]])) { return; }
                 }
-                window.__sporeLastPayload.event = data;
-                sporeFeedFire(feed, data, false, false, 'template_output');
+                sporeRemember(data, 'template_output');
+                sporeWithHops(sporeHopsAfter(data), function () { sporeFeedFire(feed, data, false, false, 'template_output'); });
             });
         } else if (src.kind === 'value') {
             if (hasSocket) {
-                (src.refresh_on || []).forEach(function (evName) {
+                sporeFeedEvents(src.refresh_on).forEach(function (evName) {
+                    if (evName === hooked) { return; }
                     socket.on(evName, function (data) {
-                        window.__sporeLastPayload.event = data || {};
-                        sporeFeedRefreshValue(feed);
+                        sporeRemember(data, evName);
+                        sporeFeedValueEvent(feed, sporeIsReplay(data));
                     });
                 });
             }
             var ms = sporeCoerceNumber(src.refresh_ms, 0);
-            if (ms > 0) { setInterval(function () { sporeFeedRefreshValue(feed); }, Math.max(100, ms)); }
-            sporeFeedRefreshValue(feed);
+            if (ms > 0) {
+                var place = sporeRuntimePlace(src.value || {});
+                setInterval(function () {
+                    /* The Database is read at most once a second; a new value refreshes the rule. */
+                    if (place && Date.now() - ((sporeDocs[place.path] || {}).at || 0) >= 1000) { sporeLoadDoc(place.path); }
+                    sporeFeedRefreshValue(feed, 'timer');
+                }, Math.max(100, ms));
+            }
+            sporeFeedRefreshValue(feed, 'load');
         }
+    }
+
+    /* Twitch isn't signed in yet, so this is no answer: the request is sent again. */
+    function sporeTwitchNotReady(data) {
+        return !!data && data.success === false && /not initialized|authentication required/i.test(String(data.error || ''));
+    }
+    window.sporeTwitchNotReady = sporeTwitchNotReady;
+
+    /* Every live value this overlay reads: of rules, their actions, data displays and transforms. */
+    function sporeLiveSpecs() {
+        var out = [];
+        (window.__sporeFeeds || []).forEach(function (feed) {
+            if (!feed || !feed.enabled) { return; }
+            if (feed.source && feed.source.kind === 'value') { out.push(feed.source.value || {}); }
+            (SFC.upgradeFeed(feed).actions || []).forEach(function (action) {
+                if (action && action.amount === 'source') { out.push(sporeFeedLiveSpec(action)); }
+            });
+        });
+        (window.__sporeDataDisplays || []).forEach(function (spec) { if (spec && !spec.feed) { out.push(spec.source || {}); } });
+        sporeTransformRules().forEach(function (rule) {
+            if (rule && rule.source && rule.source.kind === 'value') { out.push(rule.source.value || {}); }
+        });
+        return out;
+    }
+
+    /* Hear what those values are read from, also when no rule listens to it itself. */
+    var sporeWatching = {};
+    function sporeWatchLiveValues() {
+        if (typeof socket === 'undefined' || !socket || !socket.on) { return; }
+        function first(what) {
+            if (sporeWatching[what]) { return false; }
+            sporeWatching[what] = true;
+            return true;
+        }
+        var families = {}, paths = {}, twitch = false;
+        (window.__sporeFeeds || []).forEach(function (feed) {
+            var src = (feed && feed.enabled && feed.source) || {};
+            if (src.kind === 'event' && (src.events || []).indexOf('timer_tick') >= 0) { sporeWantSelf('state'); }
+        });
+        var uptime = false;
+        sporeLiveSpecs().forEach(function (spec) {
+            var sid = sporeEffectiveSourceId(spec);
+            var place = sporeRuntimePlace(spec);
+            if (sporeIsSelfUpdating(sid)) {
+                if (sid.indexOf('variable.') === 0) { sporeWantSelf('vars', sid.slice(9)); }
+                else if (sid === 'obs.muted') { if (spec.source_id) { sporeWantSelf('inputs', String(spec.source_id).trim()); } }
+                else if (sid.indexOf('obs.') === 0 || sid === 'channel.is_live' || sid === 'channel.uptime') { sporeWantSelf('state'); }
+                else { sporeWantSelf('names', sid.slice(8)); }
+                uptime = uptime || sid === 'channel.uptime';
+                return;
+            }
+            families[sporeSourceFamily(sid)] = true;
+            if (place) { paths[place.path] = true; }
+            if (sid.indexOf('twitch.') === 0) { twitch = true; }
+        });
+        sporeWatchSelf();
+        if (uptime && first('uptime')) {
+            setInterval(function () { if (sporeStream && sporeStream.live) { sporeValuesChanged(); } }, 1000);
+        }
+        var hooked = sporeFeedHookedEvent();
+        Object.keys(SPORE_EVENT_FAMILY).forEach(function (ev) {
+            if (!families[SPORE_EVENT_FAMILY[ev]] || ev === hooked || ev === 'instant_alert_replay' || !first(ev)) { return; }
+            socket.on(ev, function (data) { if (!sporeIsReplay(data)) { sporeRemember(data, ev); } });
+        });
+        var docs = Object.keys(paths).filter(function (path) { return first('doc ' + path); });
+        if (docs.length) {
+            var load = function () { docs.forEach(function (path) { sporeLoadDoc(path); }); };
+            load();
+            socket.on('connect', load);
+            setInterval(load, 15000);
+            /* A new alert is in the statistics a second later. */
+            var people = docs.filter(function (path) { return path.indexOf('statistics/') === 0; });
+            if (people.length) {
+                ['instant_alert', 'next_alert'].forEach(function (ev) {
+                    socket.on(ev, function (data) {
+                        if (!sporeIsReplay(data)) { setTimeout(function () { people.forEach(function (path) { sporeLoadDoc(path); }); }, 1500); }
+                    });
+                });
+            }
+        }
+        if (twitch && first('twitch')) {
+            socket.on('twitch-api-response', function (data) {
+                if (!data || !data.requestId || sporeTwitchNotReady(data)) { return; }
+                window.__sporeTwitchCache[data.requestId] = data;
+                sporeValuesChanged();
+            });
+        }
+    }
+
+    /* ------------------------------------------------------------ what was there before
+       An overlay that loads hears only new alerts. Lists with "Fill with the last ... when the
+       overlay loads", and rules with "Use the last one when the overlay loads", run for the last
+       stored alerts they fit: silently, without animation, and nothing that counts runs. */
+
+    var sporeFillRan = {}, sporeFillIds = {}, sporeFillJobs = [];
+
+    /* What a rule may do for an alert from before: show its text, picture or colors. */
+    var SPORE_FILL_ACTIONS = { set_text: 1, set_src: 1, set_style: 1, set_qr_text: 1 };
+
+    function sporeAlertIds(payload) {
+        var p = payload && typeof payload === 'object' ? payload : {};
+        return [p.alert_id, p.event_id].filter(Boolean).map(String);
+    }
+
+    function sporeFillHeard(feed, payload) {
+        if (!sporeFillJobs.length) { return; }
+        sporeFillRan[feed.elementId + '::' + feed.id] = true;
+        sporeAlertIds(payload).forEach(function (id) { sporeFillIds[id] = true; });
+    }
+
+    /* The stored alerts a rule would have run on, newest first, at most `count`. */
+    function sporeFillMatches(feed, alerts, count) {
+        var out = [];
+        for (var i = 0; i < alerts.length && out.length < count; i++) {
+            if (sporeFeedFilterPasses(feed.filters || {}, alerts[i], null, 'instant_alert')) { out.push(alerts[i]); }
+        }
+        return out;
+    }
+
+    function sporeFillRun(feed, payload, only) {
+        SFC.splitRows(SFC.upgradeFeed(feed), payload, false).forEach(function (row) {
+            sporeFeedApply(feed, row, false, false, only, { hid: {}, back: [] });
+        });
+    }
+
+    function sporeFillList(el, feeds, answers, clearedAt) {
+        if (el._sporeFillOff) { return; }
+        var found = [], count = sporeListFillCount(el);
+        var life = (parseFloat(sporeAttr(el, 'data-spore-list-lifetime', '0')) || 0) * 1000;
+        feeds.forEach(function (feed, n) {
+            sporeFillMatches(feed, answers[n] || [], count).forEach(function (alert) { found.push({ feed: feed, alert: alert, at: Number(alert.timestamp) * 1000 || 0 }); });
+        });
+        found.sort(function (a, b) { return b.at - a.at; });
+        found.slice(0, count).forEach(function (hit) {
+            var age = Math.max(0, Date.now() - hit.at);
+            if (hit.at <= clearedAt || (life > 0 && age >= life)) { return; }
+            if (sporeAlertIds(hit.alert).some(function (id) { return sporeFillIds[id]; })) { return; }
+            sporeFilling = { age: age };
+            el._sporeFilled = (el._sporeFilled || []).concat(sporeAlertIds(hit.alert));
+            try { sporeFillRun(hit.feed, hit.alert, function (action) { return action.target === 'list_add'; }); }
+            finally { sporeFilling = null; }
+        });
+    }
+
+    function sporeFillAsk(job) {
+        if (job.done || job.busy) { return; }
+        job.busy = true;
+        var left = job.feeds.length + (job.list ? 1 : 0), failed = false, answers = [], clearedAt = 0;
+        function got(bad) {
+            failed = failed || bad;
+            left -= 1;
+            if (left) { return; }
+            job.busy = false;
+            if (failed) { return; }  /* asked again when the connection is back */
+            job.done = true;
+            if (job.list) { sporeFillList(job.el, job.feeds, answers, clearedAt); return; }
+            var hit = sporeFillMatches(job.feeds[0], answers[0], 1)[0];
+            if (hit && !sporeFillRan[job.feeds[0].elementId + '::' + job.feeds[0].id]) {
+                sporeFillRun(job.feeds[0], hit, function (action) { return !!SPORE_FILL_ACTIONS[action.target]; });
+                sporeApplyTransforms();
+            }
+        }
+        job.feeds.forEach(function (feed, n) {
+            var kinds = SFC.alertKinds(feed.filters || {});
+            sporeDbGet('statistics/recent/' + (kinds.map(SFC.alertKind).join(',') || 'any') + '/200', function (rows, bad) {
+                answers[n] = Array.isArray(rows) ? rows : [];
+                got(bad);
+            });
+        });
+        if (job.list) {
+            sporeDbGet(sporeListPath(job.el), function (doc, bad) {
+                clearedAt = (doc && Number(doc.cleared_at)) || 0;
+                got(bad);
+            });
+        }
+    }
+
+    function sporeFillFromStored(feeds) {
+        var lists = {};
+        feeds.forEach(function (feed) {
+            var src = (feed && feed.source) || {};
+            if (!feed || !feed.enabled || (src.kind || 'event') !== 'event') { return; }
+            if (!(src.events || []).some(function (ev) { return ev === 'instant_alert' || ev === 'next_alert'; })) { return; }
+            var el = sporeFeedElement(feed);
+            var does = function (ids) {
+                return (SFC.upgradeFeed(feed).actions || []).some(function (action) { return action && ids[action.target]; });
+            };
+            if (el && el.getAttribute('data-spore-type') === 'list' && sporeListFillCount(el) && does({ list_add: 1 })) {
+                (lists[el.id] = lists[el.id] || { el: el, list: true, feeds: [] }).feeds.push(feed);
+            }
+            if (el && src.fill_last && does(SPORE_FILL_ACTIONS)) { sporeFillJobs.push({ el: el, feeds: [feed] }); }
+        });
+        sporeFillJobs = sporeFillJobs.concat(Object.keys(lists).map(function (id) { return lists[id]; }));
+        if (!sporeFillJobs.length || typeof socket === 'undefined' || !socket || !socket.on) { return; }
+        sporeFillJobs.forEach(sporeFillAsk);
+        socket.on('connect', function () { sporeFillJobs.forEach(sporeFillAsk); });
     }
 
     function sporeInitFeeds() {
         if (window.__sporeFeedsBound) { return; }
         window.__sporeFeedsBound = true;
         var feeds = window.__sporeFeeds || [];
+        sporeWatchLiveValues();
         var usesStats = feeds.some(function (f) {
             var s = String((f.source && f.source.value && f.source.value.source) || '');
             return f.source && f.source.kind === 'value' && (s === 'stats' || s.indexOf('stats.') === 0);
@@ -6152,7 +7618,9 @@
             sporeLoadStatsCache();
             setInterval(sporeLoadStatsCache, 15000);
         }
+        sporeListenLatePictures(feeds);
         feeds.forEach(sporeFeedBind);
+        sporeFillFromStored(feeds);
         sporeRequestFeedState(feeds);
     }
 
@@ -6229,6 +7697,19 @@
         return null;
     }
 
+    /* The number a transform rule takes from an event. */
+    function sporeTransformNote(rule, data) {
+        var num = (!rule.value_field && data && data.alert_type) ? Number(SFC.ownNumber(data) || NaN) : sporeFirstNumber(data, rule.value_field);
+        if (num != null && !isNaN(num)) { rule._lastNumber = num; }
+    }
+
+    function sporeTransformRules() {
+        var table = window.__sporeTransforms || {};
+        var rules = (table.canvas || []).slice();
+        Object.keys(table.elements || {}).forEach(function (id) { rules = rules.concat(table.elements[id] || []); });
+        return rules;
+    }
+
     function sporeResolveTransformInput(rule) {
         var src = rule.source || {};
         if (src.kind === 'event' || src.kind === 'template_output') {
@@ -6240,7 +7721,7 @@
         }
         var spec = src.value || {};
         var last = window.__sporeLastPayload || {};
-        var resolved = sporeResolveSource(spec, last.event || {}, last.ctx || {});
+        var resolved = sporeResolveSource(spec, sporeAmbientPayload(sporeEffectiveSourceId(spec), src.refresh_on), last.ctx || {});
         if (resolved == null || resolved === '') {
             if (spec.fallback != null && spec.fallback !== '') { return spec.fallback; }
             return rule.in_min;
@@ -6287,14 +7768,14 @@
         if (!el) { return; }
         if (!composed) {
             if (el.getAttribute('data-spore-transform-owned') === '1') {
-                el.style.transform = '';
                 el.style.transformOrigin = '';
+                sporeSetOwnTransform(el, '');
                 el.removeAttribute('data-spore-transform-owned');
             }
             return;
         }
         el.setAttribute('data-spore-transform-owned', '1');
-        el.style.transform = composed.transform;
+        sporeSetOwnTransform(el, composed.transform, composed.origin);
         el.style.transformOrigin = composed.origin;
     }
 
@@ -6322,14 +7803,15 @@
         var src = rule.source || {};
         var hasSocket = typeof socket !== 'undefined' && socket && socket.on;
         if (!hasSocket) { return; }
+        var hooked = sporeFeedHookedEvent();
         if (src.kind === 'event') {
-            (src.events || []).forEach(function (evName) {
+            sporeFeedEvents(src.events).forEach(function (evName) {
+                if (evName === hooked) { return; }
                 socket.on(evName, function (data) {
                     data = (data && typeof data === 'object') ? data : { value: data };
                     if (sporeIsReplay(data)) { return; }
-                    var num = sporeFirstNumber(data, rule.value_field);
-                    if (num != null) { rule._lastNumber = num; }
-                    window.__sporeLastPayload.event = data;
+                    sporeTransformNote(rule, data);
+                    sporeRemember(data, evName);
                     sporeApplyTransforms();
                 });
             });
@@ -6348,16 +7830,16 @@
                 for (i = 0; i < keys.length; i++) {
                     if (String(data[keys[i]]) !== String(match[keys[i]])) { return; }
                 }
-                var num = sporeFirstNumber(data, rule.value_field);
-                if (num != null) { rule._lastNumber = num; }
-                window.__sporeLastPayload.event = data;
+                sporeTransformNote(rule, data);
+                sporeRemember(data, 'template_output');
                 sporeApplyTransforms();
             });
             return;
         }
-        (src.refresh_on || []).forEach(function (evName) {
+        sporeFeedEvents(src.refresh_on).forEach(function (evName) {
+            if (evName === hooked) { return; }
             socket.on(evName, function (data) {
-                window.__sporeLastPayload.event = data || {};
+                sporeRemember(data, evName);
                 sporeApplyTransforms();
             });
         });
@@ -6370,11 +7852,7 @@
     function sporeInitTransforms() {
         if (window.__sporeTransformsBound) { return; }
         window.__sporeTransformsBound = true;
-        var table = window.__sporeTransforms || { canvas: [], elements: {} };
-        var rules = (table.canvas || []).slice();
-        Object.keys(table.elements || {}).forEach(function (id) {
-            (table.elements[id] || []).forEach(function (rule) { rules.push(rule); });
-        });
+        var rules = sporeTransformRules();
         var usesStats = rules.some(sporeTransformUsesStats);
         if (usesStats && typeof sporeLoadStatsCache === 'function') {
             sporeLoadStatsCache();
@@ -6382,6 +7860,7 @@
                 window.__sporeStatsPoll = setInterval(sporeLoadStatsCache, 15000);
             }
         }
+        sporeWatchLiveValues();
         rules.forEach(sporeBindTransformRule);
         sporeApplyTransforms();
     }
@@ -6390,6 +7869,10 @@
     window.sporeListClear = sporeListClear;
     window.sporeWheelSpin = sporeWheelSpin;
     window.sporeInitWidgets = sporeInitWidgets;
+    window.sporeSoundShown = sporeSoundShown;
+    window.sporeSoundHidden = sporeSoundHidden;
+    window.sporeFadeVideosOut = sporeFadeVideosOut;
+    window.sporeWaitForClick = sporeWaitForClick;
     window.sporeInitFeeds = sporeInitFeeds;
     window.sporeApplyTransforms = sporeApplyTransforms;
     window.sporeInitTransforms = sporeInitTransforms;

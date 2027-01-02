@@ -93,6 +93,18 @@ def test_pull_does_nothing_in_a_normal_bits_race(game):
     assert all(b["value"] == 0 for b in game.overlay_state()["bar"]["bars"])
 
 
+def test_overlays_know_the_team_command_and_when_the_phase_began(game):
+    game.settings.bar_race.mode, game.settings.bar_race.team_command = "teams", "!crew"
+    game.start("bar_race")
+    began = game.clock.t
+    game.clock.t += 20
+    state = game.overlay_state()
+    assert state["bar"]["command"] == "!crew"
+    assert state["phase_started_at"] == began  # after a reload the bar still knows the whole phase
+    advance(game, 3600)
+    assert game.phase == mg.RESULTS and game.overlay_state()["phase_started_at"] == game.clock.t
+
+
 def test_trivia_text_round_trip_and_problems():
     text = "Q: 2 + 2?\n- 3\n* 4\n- 5\n\nQ: no answer\n- a\n- b\n\nJust a question\n* only one"
     questions, problems = mg.parse_trivia_text(text)
@@ -120,9 +132,11 @@ def test_trivia_scores_first_right_answer_highest(game):
     assert state["answered"] == 2 and state["answer"] == -1  # answer hidden until the reveal
     advance(game, 21)
     assert game.phase == mg.REVEAL and "First right: Ann, Bo" in game.said[-1]
+    assert game.overlay_state()["phase_started_at"] == game.clock.t
     assert game.overlay_state()["trivia"]["correct"] == ["Ann", "Bo"]
     advance(game, 7)
     assert game.phase == mg.QUESTION and game.q_index == 1
+    assert game.overlay_state()["phase_started_at"] == game.clock.t
     advance(game, 21)
     advance(game, 7)
     assert game.phase == mg.RESULTS and game.winners == ["Ann"]
@@ -140,6 +154,7 @@ def test_marble_race_join_boost_and_finish(game):
     chat(game, "Bo", "!JOIN please")
     game.on_event("bits", {"username": "Cy", "user_id": "cy", "amount": 250})   # joins with 2 boosts
     game.on_event("channel_point_redemption", {"username": "Ann", "user_id": "ann", "amount": 5000})
+    assert game.overlay_state()["marble"]["command"] == "!join", "for the overlay's join hint"
     players = {p["name"]: p for p in game.overlay_state()["marble"]["players"]}
     assert set(players) == {"Ann", "Bo", "Cy"}
     assert players["Cy"]["boosts"] == 2 and players["Ann"]["boosts"] == 5  # capped at max_boosts

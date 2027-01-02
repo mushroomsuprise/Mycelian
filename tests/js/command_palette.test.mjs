@@ -464,6 +464,25 @@ test("A4: commands for the canvas or inspector close Template settings (and All 
     assert.equal(shell(s).settingsOpen(), false, "jumping to an element closes the sheet");
 });
 
+test("Undo and Redo are off while All templates covers the canvas", async () => {
+    const s = await boot();
+    await s.add("text");
+    const undo = async () => {
+        ctrlK(s, s.doc.body);
+        await typeQuery(s, "undo");
+        const row = rows(s).find((r) => r.label === "Undo");
+        key(s, "Escape", {}, input(s));
+        await settle();
+        return row;
+    };
+    assert.equal((await undo()).disabled, false);
+    shell(s).showHome();
+    assert.equal(shell(s).homeVisible(), true);
+    assert.equal((await undo()).disabled, true);
+    shell(s).hideHome();
+    assert.equal((await undo()).disabled, false);
+});
+
 test("A5 / SC6: Pretend content sizes targets the visible Live / Empty / Half / Full segment", async () => {
     const s = await boot();
     s.$("#ss-root").classList.add("ss-root--containers");

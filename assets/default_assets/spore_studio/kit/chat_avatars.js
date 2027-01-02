@@ -25,6 +25,8 @@
         { key: "avt_bubbles", label: "Show what they say", type: "checkbox", default: true, tooltip: "A speech bubble with the message. Commands (starting with !) never show." },
         { key: "avt_bubble_s", label: "Bubble stays for (seconds)", type: "number", default: 6, min: 1, max: 60, tooltip: "How long a message shows" },
         { key: "avt_bubble_max", label: "Longest message (letters)", type: "number", default: 80, min: 10, max: 300, tooltip: "Longer messages are cut off with \u2026" },
+        { key: "avt_emotes", label: "All emotes as pictures", type: "checkbox", default: false,
+          tooltip: "On: also those from Kick, 7TV, BetterTTV and FrankerFaceZ. Off: only Twitch emotes are pictures, the others are words." },
         { key: "avt_commands", label: "Viewers can move them", type: "checkbox", default: true, tooltip: "The chat commands below make a viewer's own avatar jump or dance" },
         { key: "avt_jump", label: "Jump command", type: "text", default: "!jump", tooltip: "What to type in chat" },
         { key: "avt_dance", label: "Dance command", type: "text", default: "!dance", tooltip: "What to type in chat" },
@@ -61,11 +63,11 @@
         ".spore-avt-pic img, .spore-avt-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }\n" +
         "@keyframes sporeAvtWalk { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg) translateY(-3%); } }\n" +
         "@keyframes sporeAvtDance { 0%, 100% { transform: rotate(-14deg) scaleY(.92); } 25% { transform: translateY(-9%); } 50% { transform: rotate(14deg) scaleY(.92); } 75% { transform: translateY(-9%); } }\n" +
-        ".spore-avt-name { flex: none; height: 1.35em; line-height: 1.35; font-weight: 700; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .8), 0 0 2px rgba(0, 0, 0, .8); }\n" +
-        ".spore-avt-bubble { position: relative; flex: none; width: max-content; max-width: 13em; margin-bottom: .55em; padding: .35em .65em; border-radius: .8em; box-sizing: border-box; line-height: 1.25; overflow-wrap: anywhere; text-align: center; animation: sporeAvtSay .2s ease-out; }\n" +
-        ".spore-avt-bubble::after { content: ''; position: absolute; left: 50%; bottom: -.4em; margin-left: -.4em; border: .4em solid transparent; border-bottom: 0; border-top-color: var(--avt-bubble); }\n" +
+        ".spore-avt-name { flex: none; height: 1.35em; line-height: 1.35; font-weight: 700; white-space: nowrap; transform: translateX(var(--avt-in, 0px)); text-shadow: 0 1px 3px rgba(0, 0, 0, .8), 0 0 2px rgba(0, 0, 0, .8); }\n" +
+        ".spore-avt-bubble { position: relative; flex: none; width: max-content; max-width: 13em; margin-bottom: .55em; padding: .35em .65em; border-radius: .8em; box-sizing: border-box; line-height: 1.25; overflow-wrap: anywhere; text-align: center; transform: translateX(var(--avt-in, 0px)); animation: sporeAvtSay .2s ease-out; }\n" +
+        ".spore-avt-bubble::after { content: ''; position: absolute; left: calc(50% - var(--avt-arrow, 0px)); bottom: -.4em; margin-left: -.4em; border: .4em solid transparent; border-bottom: 0; border-top-color: var(--avt-bubble); }\n" +
         ".spore-avt-bubble img { height: 1.4em; vertical-align: middle; }\n" +
-        "@keyframes sporeAvtSay { from { opacity: 0; transform: translateY(.4em) scale(.9); } }";
+        "@keyframes sporeAvtSay { from { opacity: 0; transform: translateX(var(--avt-in, 0px)) translateY(.4em) scale(.9); } }";
 
     /* A mushroom: one of three caps, with spots, eyes and feet. */
     function drawing(color, seed) {
@@ -111,6 +113,9 @@
     }
 
     function keyOf(name) { return String(name || "").trim().toLowerCase(); }
+
+    /* The block's width: read once per frame, every avatar needs it. */
+    Garden.prototype.wide = function () { return this.now || this.width(); };
 
     Garden.prototype.width = function () { return this.host.clientWidth || this.host.offsetWidth || 800; };
 
@@ -225,6 +230,31 @@
         var when = this.cfg.avt_names;
         a.label.style.visibility = when === "always" || (when === "talking" && a.bubble) ? "" : "hidden";
         a.label.style.display = when === "never" || a.runner ? "none" : "";
+        a.measured = false;
+    };
+
+    /* Half the width of the avatar's name and bubble, for keepIn. Read in the next frame, before
+       anything moves, so a busy chat doesn't lay the page out once per message. */
+    Garden.prototype.measure = function (a) {
+        a.measured = true;
+        a.label._half = a.runner || a.label.style.visibility ? 0 : (a.label.offsetWidth || 0) / 2;
+        if (a.bubble) { a.bubble._half = (a.bubble.offsetWidth || 0) / 2; }
+    };
+
+    /* A name or bubble that would stick out at a side moves in; the bubble's arrow stays over its avatar. */
+    Garden.prototype.keepIn = function (a, node) {
+        var half = node._half, width, by = 0;
+        if (half && !a.runner) {
+            width = this.wide();
+            if (a.x + half > width) { by = width - half - a.x; }
+            if (a.x + by - half < 0) { by = half - a.x; }
+        }
+        by = Math.round(by);
+        if (by === (node._in || 0)) { return; }
+        node._in = by;
+        node.style.setProperty("--avt-in", by + "px");
+        var far = Math.max(0, half - 16);   /* not past the bubble's round corner */
+        node.style.setProperty("--avt-arrow", Math.max(-far, Math.min(far, by)) + "px");
     };
 
     Garden.prototype.say = function (a, parts) {
@@ -234,6 +264,7 @@
             if (p.url) {
                 var img = K.make("img");
                 img.alt = p.text;
+                img.onload = function () { if (a.bubble === bubble) { a.measured = false; } };
                 img.src = p.url;
                 bubble.appendChild(img);
                 left -= 2;
@@ -283,7 +314,8 @@
         if (cfg.avt_commands && command && command === cfg.avt_jump.trim().toLowerCase()) { this.jump(a, 1); return; }
         if (cfg.avt_commands && command && command === cfg.avt_dance.trim().toLowerCase()) { this.dance(a, 6); return; }
         if (cfg.avt_bubbles && text && text.charAt(0) !== "!") {
-            this.say(a, K.chatParts(raw));
+            var all = cfg.avt_emotes;
+            this.say(a, K.messageParts(raw, { kick: all, "7tv": all, bttv: all, ffz: all }));
             a.message = String(raw.id || raw.twmsgid || "");   /* what the bubble shows, for deleted messages */
         }
     };
@@ -361,6 +393,8 @@
 
     Garden.prototype.place = function (a) {
         a.node.style.transform = "translate(" + a.x.toFixed(1) + "px, " + (-a.y).toFixed(1) + "px)";
+        this.keepIn(a, a.label);
+        if (a.bubble) { this.keepIn(a, a.bubble); }
     };
 
     Garden.prototype.step = function (a, dt, now, width) {
@@ -402,7 +436,10 @@
         var self = this, now = Date.now(), width = this.width();
         var dt = Math.min(0.05, Math.max(0, (time - (this.last || time)) / 1000));
         this.last = time;
+        this.now = width;
+        this.list.forEach(function (a) { if (!a.measured) { self.measure(a); } });
         this.list.slice().forEach(function (a) { self.step(a, dt, now, width); });
+        this.now = 0;
     };
 
     /* Runs only while someone is there. */
@@ -424,9 +461,10 @@
             size: { w: 1600, h: 320 },
             style: { font_size: 18, color: "#ffffff", font_family: "Arial" },
             settings: [["Who shows", ["avt_max", "avt_minutes", "avt_ignore"]],
-                ["Messages", ["avt_bubbles", "avt_bubble_s", "avt_bubble_max"]],
+                ["Messages", ["avt_bubbles", "avt_emotes", "avt_bubble_s", "avt_bubble_max"]],
                 ["Commands", ["avt_commands", "avt_jump", "avt_dance"]],
                 ["Alerts", ["avt_react", "avt_raid", "avt_raid_max"]]],
+            start: { avt_emotes: true },
             design: [["Avatars", ["avt_style", "avt_size", "avt_ring", "avt_colors", "avt_names", "avt_speed"]], ["Bubbles", ["avt_bubble_bg", "avt_bubble_color"]]],
             note: "Preview shows sample viewers. In the overlay everyone who chats gets an avatar with their own picture."
         },

@@ -48,6 +48,13 @@ test("a preview page passes its preview token in the socket handshake (not via t
     assert.equal(plain(plainPage.I.mergeSocketOptions()).query, undefined);
 });
 
+test("a page that only pretends says so in the socket handshake", () => {
+    const { I } = setup("http://127.0.0.1:5000/chat?mycelian_embed=1&mycelian_pretend=1&mycelian_volume=50");
+    assert.deepEqual(plain(I.mergeSocketOptions()).query, { mycelian_pretend: "1" });
+    assert.deepEqual(plain(I.mergeSocketOptions({ socketOptions: { query: { a: 1 } } })).query, { a: 1, mycelian_pretend: "1" });
+    assert.equal(plain(setup("http://127.0.0.1:5000/chat?mycelian_pretend=10").I.mergeSocketOptions()).query, undefined);
+});
+
 test("runSporeRecovery calls the spore runtime hooks when present", () => {
     const { O, win } = setup();
     const calls = [];
@@ -280,6 +287,21 @@ test("a reload waits for a playing alert, and previews never reload", () => {
     preview.run();
     assert.equal(preview.reloads.length, 0);
     assert.ok(win);
+});
+
+test("a scene waits for an alert playing in one of its templates", () => {
+    const { O, win, run, reloads } = timed();
+    win.document.body.innerHTML = '<iframe id="web"></iframe><iframe id="alerts"></iframe>';
+    const other = win.document.getElementById("web");
+    Object.defineProperty(other, "contentWindow", { get() { throw new Error("another website"); } });
+    const child = { MycelianOverlay: { busy: true } };
+    win.document.getElementById("alerts").contentWindow = child;
+    O.connect("u")._recv("overlay_reload", { rev: "h2" });
+    run();
+    assert.equal(reloads.length, 0);
+    child.MycelianOverlay.busy = false;
+    run();
+    assert.equal(reloads.length, 1);
 });
 
 test("a settings event for this page updates the revision it reports", () => {

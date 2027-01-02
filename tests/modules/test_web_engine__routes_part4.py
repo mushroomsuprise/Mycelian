@@ -740,6 +740,7 @@ def test_template_outputs_skip_connectors_while_events_are_simulated(engine, sio
     told = []
     monkeypatch.setattr(connector_integration, "emit_template_output", lambda *a: told.append(a))
     monkeypatch.setattr(web_engine.event_simulator, "ignores_save", lambda sid: True)
+    monkeypatch.setattr(web_engine.event_simulator, "pretend_pages", lambda: None)
     sio.emit("roulette_result", {"value": "A"})
     assert [e[0] for e in events(sio2)] == ["template_output", "roulette_result"] and told == []
     monkeypatch.setattr(web_engine.event_simulator, "ignores_save", lambda sid: False)

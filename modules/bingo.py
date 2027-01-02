@@ -138,7 +138,8 @@ def _emit_connector(event_type: str, fields: Dict[str, Any]) -> None:
 
 def _empty_round() -> Dict[str, Any]:
     return {"state": IDLE, "title": "", "size": 0, "card": 0, "need": 1, "command": "bingo", "squares": [], "players": {},
-            "winners": [], "last": ""}
+            "winners": [], "last": "",
+            "board": None}  # of a round that ended: what overlays may keep showing
 
 
 class Bingo:
@@ -169,7 +170,8 @@ class Bingo:
             return  # try again next time, and write nothing over it until then
         self._loaded = True
         self._settings = clean_settings(settings)
-        if isinstance(saved, dict) and saved.get("state") in (OPEN, OVER) and isinstance(saved.get("squares"), list):
+        if isinstance(saved, dict) and isinstance(saved.get("squares"), list) and (
+                saved.get("state") in (OPEN, OVER) or (saved.get("state") == IDLE and isinstance(saved.get("board"), dict))):
             self._round = {**_empty_round(), **{k: v for k, v in saved.items() if k in _empty_round() and v is not None}}
 
     def _write(self, path: str, data: Dict[str, Any]) -> bool:
@@ -206,8 +208,9 @@ class Bingo:
         with self._lock:
             self._load()
             r = self._round
+            kept = {"last_board": r["board"]} if r["state"] == IDLE and r["board"] else {}
             return {
-                "state": r["state"], "title": r["title"], "size": r["size"], "command": "!" + r["command"],
+                **kept, "state": r["state"], "title": r["title"], "size": r["size"], "command": "!" + r["command"],
                 "card": r["card"], "players": len(r["players"]), "done": sum(1 for s in r["squares"] if s["done"]),
                 "last_square": r["last"], "winners": [{"name": w["name"], "place": w["place"]} for w in r["winners"]],
                 "winner": r["winners"][-1]["name"] if r["winners"] else "",
@@ -272,7 +275,8 @@ class Bingo:
             self._load()
             if self._round["state"] == IDLE:
                 return False
-            self._round = _empty_round()
+            shown = self.state()
+            self._round = {**_empty_round(), "board": {key: shown[key] for key in ("title", "size", "squares", "winners")}}
             self._changed()
         return True
 

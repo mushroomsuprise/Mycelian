@@ -107,7 +107,12 @@
         pingTimer: null,
         template: "",
         closed: false,
-        listening: false
+        listening: false,
+        // Pop-out only. Each edit has a number, and Spore Studio answers with it: text it hasn't
+        // confirmed is sent again after a lost connection, and never replaced by older text.
+        synced: false,
+        unsent: false,
+        edits: 0
     };
 
     function $(id) { return document.getElementById(id); }
@@ -1152,10 +1157,16 @@
         if (popout.sendTimer) {
             clearTimeout(popout.sendTimer);
             popout.sendTimer = null;
-            var ta = $("ss-js-input");
-            if (ta) { relay({ type: "edit", text: ta.value }); }
+            sendEdit();
         }
         relay({ type: "save" });
+    }
+
+    function sendEdit() {
+        var ta = $("ss-js-input");
+        if (!ta || popout.closed) { return; }
+        popout.edits++;
+        relay({ type: "edit", text: ta.value, template: popout.template, n: popout.edits });
     }
 
     /* ------------------------------------------------------------- pop-out sync */
@@ -1194,7 +1205,10 @@
         });
         socket.on("connect", function () {
             joinChannel();
-            if (popoutMode) { relay({ type: "hello" }); }
+            if (popoutMode) {
+                if (popout.unsent) { sendEdit(); }
+                relay({ type: "hello" });
+            }
         });
     }
 
@@ -1215,6 +1229,9 @@
                 break;
             case "edit":
                 if (typeof msg.text === "string") {
+                    // Typed for a template that isn't open here anymore: never put it in this one.
+                    if (msg.template && msg.template !== (handlers.templateName() || "")) { sendState(); break; }
+                    relay({ type: "got", n: msg.n });
                     popout.lastPing = Date.now();
                     handlers.setText(msg.text);
                     scheduleLint();
@@ -1355,14 +1372,27 @@
                 popout.closed = false;
                 showPopoutBanner("");
                 if (ta) { ta.readOnly = false; }
-                if (typeof msg.template === "string") { setPopoutTitle(msg.template); }
                 if (msg.ctx) { lintCtx = msg.ctx; }
-                applyRemoteText(msg.text);
+                if (popout.unsent && msg.template === popout.template) {
+                    sendEdit(); // this window has newer text
+                } else {
+                    popout.unsent = false;
+                    applyRemoteText(msg.text);
+                }
+                if (typeof msg.template === "string") {
+                    popout.template = msg.template;
+                    setPopoutTitle(msg.template);
+                }
+                popout.synced = true;
                 scheduleLint(0);
                 break;
             case "text":
+                if (popout.unsent) { break; }
                 applyRemoteText(msg.text);
                 scheduleLint();
+                break;
+            case "got":
+                if (msg.n === popout.edits && !popout.sendTimer) { popout.unsent = false; }
                 break;
             case "context":
                 lintCtx = msg.ctx || null;
@@ -1403,7 +1433,8 @@
             params[k] = i < 0 ? "" : decodeURIComponent(kv.slice(i + 1).replace(/\+/g, " "));
         });
         popout.channel = params.channel || "";
-        setPopoutTitle(params.template || "");
+        popout.template = params.template || "";
+        setPopoutTitle(popout.template);
         var dialog = $("ss-js-dialog");
         if (dialog) { dialog.hidden = false; }
         open = true;
@@ -1417,11 +1448,11 @@
         if (pop) { pop.hidden = true; }
         var sendTimerFn = function () {
             popout.sendTimer = null;
-            var ta = $("ss-js-input");
-            if (ta && !popout.closed) { relay({ type: "edit", text: ta.value }); }
+            sendEdit();
         };
         handlers.getText = function () { var ta = $("ss-js-input"); return ta ? ta.value : ""; };
         handlers.setText = function () {
+            if (popout.synced) { popout.unsent = true; }
             if (popout.sendTimer) { clearTimeout(popout.sendTimer); }
             popout.sendTimer = setTimeout(sendTimerFn, POPOUT_EDIT_DELAY_MS);
         };
@@ -1452,7 +1483,10 @@
             relay({ type: "hello" });
             socket.emit("get_current_theme");
         }
-        popout.pingTimer = setInterval(function () { relay({ type: "ping" }); }, POPOUT_PING_MS);
+        popout.pingTimer = setInterval(function () {
+            relay({ type: "ping" });
+            if (popout.unsent && !popout.sendTimer) { sendEdit(); }
+        }, POPOUT_PING_MS);
         window.addEventListener("beforeunload", function () {
             handlers.commit();
             relay({ type: "bye" });
@@ -1595,7 +1629,8 @@
         if (dialog) { dialog.addEventListener("keydown", onDialogKeyDown); }
         if (popoutMode) { document.addEventListener("keydown", onPopoutSaveKey, true); }
         if (!popoutMode) {
-            window.addEventListener("beforeunload", function () {
+            // Not beforeunload: there the user can still choose to stay.
+            window.addEventListener("pagehide", function () {
                 if (popout.channel) { relay({ type: "closed" }); }
             });
         }

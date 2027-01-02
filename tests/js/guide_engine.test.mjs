@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { blankModel } from "./helpers/editor_env.mjs";
-import { settle, plain } from "./helpers/env.mjs";
+import { fire, settle, plain } from "./helpers/env.mjs";
 import { boot, combos, keyOf, playThrough } from "./helpers/guides_env.mjs";
 
 /* ------------------------------------------------------------------ every guide, start to finish */
@@ -477,6 +477,50 @@ test("the ask window: search, closest guides, questions, bad numbers", async () 
     await settle(8);
     assert.equal(s.run().answers.goal, 80);
     assert.equal(s.$('[data-create="name"]').value, "follow_goal");
+});
+
+test("the ask window: the Enter that opens a guide doesn't also start it", async () => {
+    const s = await boot();
+    s.R.ask();
+    const input = s.$(".ss-ask__input");
+    input.value = "sub goal";
+    input.dispatchEvent(new s.win.Event("input", { bubbles: true }));
+    fire(s.win, input, "keydown", { key: "Enter" });
+    await settle(8);
+    assert.ok(s.$('[data-ask="what"]'), "its questions are shown");
+    assert.equal(s.R.running(), false);
+    fire(s.win, s.$("#ss-ask-goal"), "keydown", { key: "Enter" });
+    await settle(8);
+    assert.equal(s.R.running(), true, "a second Enter starts it");
+});
+
+test("test buttons and counters go by the names they have on screen", async () => {
+    let s = await boot();
+    s.R.start("death_counter", { how: "deck" });
+    await upTo(s, "key:count");
+    s.win.SporeStudioEditor.editModel((m) => {
+        m.streamdeck_options.actions.action_1 = { name: "New key", description: "", event: "death_counter_action_1", default_data: {} };
+    });
+    await upTo(s, "try:");
+    s.win.SporeStudioEditor.openPreview();
+    await settle(12);
+    await s.tick();
+    assert.match(s.text(), /Press the “New key” test button/);
+
+    s = await boot({ models: { mine: Object.assign({}, blankModel("mine"), { elements: [
+        { id: "counter1", type: "counter", props: { text: "{value}" }, counter: { counter_id: "counter1", format: "{value}" }, position: { x: 0, y: 0 }, size: { w: 100, h: 40 } }] }) } });
+    s.R.ask({ id: "sub_goal" });
+    s.$('[data-ask="where"] [data-value="open"]').click();
+    s.$('[data-ask-do="start"]').click();
+    await settle(8);
+    await upTo(s, "set:fill");
+    const label = s.E.listCountersInModel().find((c) => c.id !== "counter1").label;
+    s.win.SporeStudioEditor.selectElement(s.run().roles.bar);
+    s.win.SporeStudioShell.showInspectorTab("design");
+    await s.tick();
+    s.run().target.closest("details").setAttribute("open", "");
+    await s.tick();
+    assert.match(s.text(), new RegExp("Pick “" + label + "” here"));
 });
 
 test("home, the ⋯ menu, the palette and the app all lead to the guides", async () => {

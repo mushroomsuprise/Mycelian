@@ -373,6 +373,39 @@
         return out;
     }
 
+    var CHEERMOTES = /^(?:[a-z]*cheer|cheerwhal|biblethump|corgo|scoops|showlove|seemsgood|kappa|frankerz|heyguys|dansgame|elegiggle|trihard|kreygasm|4head|swiftrage|notlikethis|failfish|vohiyo|pjsalt|mrdestructoid|bitboss)$/i;
+
+    /* A cheer's own words, without its cheermotes (Cheer100). Twitch's fragments say which words those
+       are. Without them: its well-known ones, then a channel's own (Mossy50) when their numbers make up
+       the rest of the cheer, so "GTA6" and "PS5" stay. */
+    function cheerMessage(p, text, bits) {
+        var parts = Array.isArray(p.fragments) ? p.fragments.filter(Boolean) : [];
+        if (parts.some(function (f) { return f.type === 'cheermote'; })) {
+            return parts.map(function (f) { return f.type === 'cheermote' ? ' ' : String(f.text || ''); }).join('');
+        }
+        var words = text.split(/\s+/).filter(Boolean), left = bits, groups = {}, all = 0;
+        words = words.filter(function (w) {
+            var m = /^([a-z0-9]*[a-z])(\d+)$/i.exec(w);
+            if (!m || !CHEERMOTES.test(m[1])) { return true; }
+            left -= Number(m[2]);
+            return false;
+        });
+        if (!(left > 0)) { return words.join(' '); }
+        words.forEach(function (w) {
+            var m = /^([a-z0-9]*[a-z])(\d+)$/i.exec(w);
+            if (!m) { return; }
+            var name = '$' + m[1].toLowerCase();
+            groups[name] = (groups[name] || 0) + Number(m[2]);
+            all += Number(m[2]);
+        });
+        var one = Object.keys(groups).filter(function (name) { return groups[name] === left; })[0];
+        if (!one && all !== left) { return words.join(' '); }
+        return words.filter(function (w) {
+            var m = /^([a-z0-9]*[a-z])\d+$/i.exec(w);
+            return !m || (one && '$' + m[1].toLowerCase() !== one);
+        }).join(' ');
+    }
+
     /* Live alerts and the preview's samples name the same things differently; both end up here. */
     function readEvent(p) {
         if (!p || typeof p !== 'object') { return null; }
@@ -390,11 +423,12 @@
             currency: String(p.currency || 'USD'), text: '', media: '', images: readImages(p.images),
             message: String(p.message || p.donation_message || p.user_input || '')
         };
-        /* Cheers start with their cheermotes (Cheer100); the words after them are the message. */
-        if (kind === 'bits') { ev.message = ev.message.replace(/(^|\s)[a-z]+\d+(?=\s|$)/gi, ' '); }
         var media = p.alert_media && typeof p.alert_media === 'object' ? p.alert_media : p;
         ev.media = mediaUrl(media.gif_dir, media.gif_name);
-        if (kind === 'bits') { ev.amount = firstNum([p.amt_cheered, p.amount, p.bits, p.quantity]); }
+        if (kind === 'bits') {
+            ev.amount = firstNum([p.amt_cheered, p.amount, p.bits, p.quantity]);
+            if (ev.platform === 'twitch') { ev.message = cheerMessage(p, ev.message, ev.amount); }
+        }
         if (kind === 'tip') {
             ev.amount = firstNum([p.donation_amount, p.amount]);
             ev.text = String(p.donation_text || '');
@@ -497,12 +531,13 @@
 
     function sameTitle(a, b) { return String(a).trim().toLowerCase() === String(b).trim().toLowerCase(); }
 
-    /* The row for a channel point redemption, or null. */
-    function matchReward(ev, cfg) {
-        if (!ev || ev.kind !== 'points' || !ev.reward) { return null; }
-        var rows = rewardRows(cfg), id = ev.reward.id, title = ev.reward.title;
-        return rows.filter(function (r) { return id && r.id === id; })[0] ||
-            rows.filter(function (r) { return (!r.id || !id) && title && sameTitle(r.title, title); })[0] || null;
+    /* Every row for a channel point redemption, top to bottom: one reward can do several things. */
+    function matchRewards(ev, cfg) {
+        if (!ev || ev.kind !== 'points' || !ev.reward) { return []; }
+        var id = ev.reward.id, title = ev.reward.title;
+        return rewardRows(cfg).filter(function (r) {
+            return r.id && id ? r.id === id : !!title && sameTitle(r.title, title);
+        });
     }
 
     /* {username} and {reward} in a setting's text. */
@@ -759,6 +794,9 @@
     var MAX_SPEED = 3200;
     var WALL = 4;
     var QUIET_TICKS = 40;
+    var HANG_TICKS = 60;
+    var FULL = 0.97;      // the part of its height at which a cup counts as full
+    var MAX_WAITING = 50; // actions that wait for a busy cup
 
     /* Cut the half of polygon P that is nearer to b than to a. */
     function clipHalf(P, a, b) {
@@ -845,12 +883,13 @@
         this.quakeT = 0;
         this.lidT = 0;        // a quake, float or launch: an unseen lid keeps the cup's marbles in
         this.sm = null;       // the smash being played
-        this.waiting = [];    // smashes asked for while the cup was busy
+        this.waiting = [];    // smashes and other actions asked for while the cup was busy: [name, function]
         this.bounced = [];    // modified marbles that bounced this tick
         this.tool = null;     // what to draw for the smash: wrecking ball, hammer or bolt
         this.squash = 0;
         this.dark = 0;
         this.crackAmt = 0;
+        this.hanging = 0;     // ticks the next drop waits for a marble that hangs in its way
         this.damage = 0;      // durability used up: 0 is a whole cup, 1 breaks it
         this.scarred = false; // the cracks of the damage have their own pattern (sim.cells, sim.hit)
         this.setCup(this.o.cup || { half: CUPS.jar.half, box: CUPS.jar.box }, this.o.arena || { l: -600, r: 600, t: -330, b: 390 });
@@ -912,6 +951,13 @@
         this.neck = cup.half[0][0];
         this.floor = cup.half[cup.half.length - 1][1];
         this.wide = cup.half.reduce(function (m, p) { return Math.max(m, p[0]); }, 0);
+        /* How far the inside reaches from the middle, every 4 units down from the rim. */
+        this.halves = [];
+        for (var y = this.rim, at = 1, h = cup.half; y <= this.floor; y += 4) {
+            while (at < h.length - 1 && h[at][1] < y) { at++; }
+            var share = (y - h[at - 1][1]) / Math.max(1e-6, h[at][1] - h[at - 1][1]);
+            this.halves.push(h[at - 1][0] + (h[at][0] - h[at - 1][0]) * clamp(share, 0, 1));
+        }
         /* A cup that hangs over an edge of the template keeps its marbles: that edge moves out. */
         this.arena = {
             l: Math.min(arena.l, -this.wide - 10), r: Math.max(arena.r, this.wide + 10),
@@ -954,8 +1000,9 @@
         var top = this.floor, B = this.marbles;
         for (var i = 0; i < B.length; i++) {
             var b = B[i];
-            /* One still on its way down (high above the rim, nothing touched yet) doesn't count. */
-            if (b.touch && b.y > this.rim - 60 && b.y - b.r < top && Math.abs(b.vy) < 60 && b.y < this.floor &&
+            /* One still on its way down (high above the rim, nothing touched yet) doesn't count, and
+               neither does one that floats (a balloon under the rim of an empty cup). */
+            if (b.touch && !(b.g <= 0) && b.y > this.rim - 60 && b.y - b.r < top && Math.abs(b.vy) < 60 && b.y < this.floor &&
                     Math.abs(b.x) < this.wide) { top = b.y - b.r; }
         }
         return clamp((this.floor - top) / (this.floor - this.rim), 0, 1);
@@ -978,13 +1025,26 @@
         var x = d.re || d.breaks ? 0 : (this.rng() - 0.5) * this.neck * (o.dropFrom === 'random' || d.pour ? 1.3 : 0.5);
         var reach = this.neck - d.r * 0.6;
         x = clamp(x, -Math.max(0, reach), Math.max(0, reach));
-        var y = this.arena.t - d.r;
-        for (var i = 0; i < this.marbles.length; i++) {
-            var b = this.marbles[i];
+        var y = this.arena.t - d.r, B = this.marbles, neck = this.neck, block = null;
+        /* A marble in the way of a drop from height y. */
+        function inTheWay(b) {
             /* Poured marbles fall side by side at one speed, so they only need a gap of their own size. */
-            var both = d.pour && b.pour, room = b.r + d.r + (both ? 6 : this.neck * 0.35);
-            if (Math.abs(b.y - y) < room && Math.abs(both ? b.x - x : b.x) < room) { return; }
+            var both = d.pour && b.pour, room = b.r + d.r + (both ? 6 : neck * 0.35);
+            return Math.abs(b.y - y) < room && Math.abs(both ? b.x - x : b.x) < room ? room : 0;
         }
+        for (var go = 0; go < 6; go++) {
+            block = null;
+            for (var i = 0; i < B.length && !(block && !block.hit); i++) { if (inTheWay(B[i])) { block = B[i]; } }
+            if (!block) { break; }
+            if (!block.hit) {   /* still falling: wait until it is out of the way, but not for one that hangs still */
+                if (Math.abs(block.vy) > 5) { this.hanging = 0; }
+                if (++this.hanging < HANG_TICKS) { return; }
+            }
+            /* The pile itself reaches up here (a cup close to the template's top): drop from above it. */
+            y = block.y - inTheWay(block) - 1;
+        }
+        if (block) { return; }
+        this.hanging = 0;
         if (!d.breaks && !d.re) {
             if (o.full === 'stop' && (this.isFull || this.marbles.length >= o.maxMarbles)) {
                 this.queue.shift();
@@ -1134,13 +1194,30 @@
         if (SMASH_STYLES.indexOf(style) < 0) { style = SMASH_STYLES[Math.floor(this.rng() * SMASH_STYLES.length)]; }
         this.still = 0;
         if (this.state !== 'ok' || this.sm) {
-            if (this.waiting.length < 5) { this.waiting.push([style, data]); }
+            this.wait(style, function () { this.smash(style, data); });
             return;
         }
         this.sm = { style: style, t: 0, at: -1, side: this.rng() < 0.5 ? 1 : -1, data: data || {}, done: false };
         this.state = 'smash';
         this.t = 0;
         this.emit('smash', this.sm);
+    };
+
+    /* Breaking, emptying, getting a new cup, or about to be broken by a marble on its way. rumble:
+       for what also goes on during a smash (quake, launch, low gravity). */
+    Sim.prototype.busy = function (rumble) {
+        if (rumble) { return this.state !== 'ok' && this.state !== 'smash'; }
+        return this.state !== 'ok' || !!this.sm || this.doomed() || (this.waiting.length > 0 && !this.turn);
+    };
+
+    Sim.prototype.doomed = function () {
+        function sure(b) { return b.force && b.breaks && !b.hit; }
+        return this.queue.some(sure) || this.marbles.some(sure);
+    };
+
+    Sim.prototype.wait = function (name, action) {
+        if (this.waiting.length < MAX_WAITING) { this.waiting.push([name, action]); }
+        this.still = 0;
     };
 
     Sim.prototype.slow = function (v) { this.timeScale = this.o.smashSlowmo ? v : 1; };
@@ -1276,7 +1353,19 @@
         }
     };
 
+    /* A full cup counts as 97% (fill), so a goal at the very top is reached there too. */
+    Sim.prototype.goalAt = function () { return Math.min(FULL, this.o.goalHeight); };
+
+    Sim.prototype.reachGoal = function () {
+        this.goalDone = true;
+        this.goalTicks = 0;
+        this.emit('goal', {});
+        if (this.o.goalThen === 'empty' && this.state === 'ok') { this.empty(); }
+    };
+
     Sim.prototype.reachFull = function () {
+        /* Before a full cup empties: it reached its goal line too. */
+        if (this.o.goal && !this.goalDone && this.fill() >= this.goalAt()) { this.reachGoal(); }
         this.isFull = true;
         this.fullTicks = 0;
         this.emit('full', {});
@@ -1301,9 +1390,10 @@
         if (this.gTimer > 0 && --this.gTimer === 0) { this.setGravity(1); }
         if (this.sm) {
             this.smashStep();
-        } else if (this.waiting.length && this.state === 'ok') {
-            var next = this.waiting.shift();
-            this.smash(next[0], next[1]);
+        } else if (this.waiting.length && this.state === 'ok' && !this.doomed()) {
+            this.turn = true;
+            this.waiting.shift()[1].call(this);
+            this.turn = false;
         }
         this.feed();
         this.bounced = [];
@@ -1360,7 +1450,7 @@
         var o = this.o, by = o.breakBy, impact = b.w * Math.max(700, b.speed || 0) / 1000;
         if (by === 'impact' || by === 'weight') {
             var v = by === 'impact' ? impact : b.w, crackAt = by === 'impact' ? o.crackStrength : o.crackWeight;
-            if (v >= (by === 'impact' ? o.breakStrength : o.breakWeight) && this.fill() >= (by === 'impact' ? Math.max(0.45, o.minFill) : o.minFill)) {
+            if (v >= (by === 'impact' ? o.breakStrength : o.breakWeight) && this.fill() >= o.minFill) {
                 return true;
             }
             if (crackAt > 0 && v >= crackAt) { return this.hurt(this.crackShare(), b, 1); }
@@ -1380,13 +1470,13 @@
     Sim.prototype.hurt = function (share, b, crack) {
         if (!this.o.breakOn || this.state !== 'ok' || !(share > 0)) { return false; }
         this.scar(b);
-        var cap = crack && !(this.o.cracksToBreak >= 1) ? 0.96 : 1;
+        var by = this.o.breakBy, cap = crack && (by === 'impact' || by === 'weight') && !(this.o.cracksToBreak >= 1) ? 0.96 : 1;
         this.damage = Math.min(cap, this.damage + share);
         if (this.damage > 1 - 1e-6) { this.damage = 1; }
         this.wobble = Math.max(this.wobble, crack ? 10 : 4);
         this.still = 0;
         this.emit('damage', { damage: this.damage, share: share, crack: !!crack, x: b ? b.x : 0, y: b ? b.y : this.rim, marble: b || null });
-        return this.damage >= 1 && this.fill() >= this.o.minFill;
+        return this.damage >= 1 && this.fill() >= this.o.minFill && !this.doomed();
     };
 
     /* Repair a share of the durability (all of it with 1). */
@@ -1416,20 +1506,17 @@
 
     /* Full cup and goal line: only marbles that stay there count, not one falling past. */
     Sim.prototype.checkLevels = function () {
+        /* Marbles adrift (low or no gravity, a flip) say nothing about how full the cup is. */
+        if (this.gScale !== 1) { this.fullTicks = this.goalTicks = 0; return; }
         var level = this.fill();
         if (level < 0.85) { this.isFull = false; }
-        if (level >= 0.97 && !this.isFull) {
+        if (level >= FULL && !this.isFull) {
             if (++this.fullTicks >= 30) { this.reachFull(); }
         } else { this.fullTicks = 0; }
         if (!this.o.goal) { return; }
         if (level < this.o.goalHeight - 0.08) { this.goalDone = false; }
-        if (level >= this.o.goalHeight && !this.goalDone) {
-            if (++this.goalTicks >= 60) {
-                this.goalDone = true;
-                this.goalTicks = 0;
-                this.emit('goal', {});
-                if (this.o.goalThen === 'empty' && this.state === 'ok') { this.empty(); }
-            }
+        if (level >= this.goalAt() && !this.goalDone) {
+            if (++this.goalTicks >= 60) { this.reachGoal(); }
         } else { this.goalTicks = 0; }
     };
 
@@ -1521,10 +1608,17 @@
     };
 
     Sim.prototype.bounceOffEdges = function (b, r, e) {
-        var A = this.arena, o = this.o;
+        var A = this.arena, o = this.o, l = A.l, rt = A.r;
         if (o.sideWalls) {
-            if (b.x - r < A.l) { b.x = A.l + r; if (b.vx < 0) { b.vx *= -e; } }
-            if (b.x + r > A.r) { b.x = A.r - r; if (b.vx > 0) { b.vx *= -e; } }
+            /* A marble that went over the rim, with little space between cup and edge, slips past the
+               edge: wedged there (beside another one on the rim), it would hold up what spills after it. */
+            if (b.hit && !b.incup && this.state === 'ok') {
+                var need = this.wide + 4 * r + 2 * WALL;
+                l = Math.min(l, -need);
+                rt = Math.max(rt, need);
+            }
+            if (b.x - r < l) { b.x = l + r; if (b.vx < 0) { b.vx *= -e; } }
+            if (b.x + r > rt) { b.x = rt - r; if (b.vx > 0) { b.vx *= -e; } }
         }
         if (b.y - r >= A.t) { b.inside = true; } else if (b.inside && o.topWall && !b.out) {  /* spilled ones fly on out */
             b.y = A.t + r;
@@ -1607,7 +1701,8 @@
                         c.y += wy * (lim - wd);
                         if (!c.nx && !c.ny) { c.nx = wx; c.ny = wy; if (!c.hit) { this.touch(c); } }
                     }
-                    if (c.y - c.r > rim) { c.incup = true; } else if (c.incup && c.y < rim && Math.abs(c.x) > neck) { c.incup = false; }
+                    if (!c.incup) { c.incup = c.y - c.r > rim && Math.abs(c.x) < this.halves[Math.min(this.halves.length - 1, (c.y - rim) >> 2)]; }
+                    else if (c.incup && c.y < rim && Math.abs(c.x) > neck) { c.incup = false; }
                     if ((lid || c.g < 0) && c.incup && !c.free && c.y - c.r < rim) {
                         c.y = rim + c.r;
                         if (!c.nx && !c.ny) { c.nx = 0; c.ny = 1; }
@@ -2065,11 +2160,15 @@
         if (promise && promise.catch) { promise.catch(function () { /* the browser blocks sound until a click */ }); }
     }
 
-    function playFile(url, volume) {
-        if (!root.Audio) { return; }
+    /* failed(): the file can't be played (the editor's Play button). Returns the sound. */
+    function playFile(url, volume, failed) {
+        if (!root.Audio) { return null; }
         var a = new root.Audio(url);
         a.volume = clamp(volume / 100, 0, 1);
-        quietly(a.play());
+        var played = a.play();
+        if (failed && played && played.catch) { played.catch(failed); }
+        quietly(played);
+        return a;
     }
 
     function ping(ctx, at, freq, length, gain) {
@@ -2362,12 +2461,15 @@
         this.updateCounts();
     };
 
+    var POPUP_LINE = 1.25;   // a name's height, in its own size
     var POPUP_PLACES = { above: 1, middle: 1, below: 1 };
     var POPUP_ANIMS = { pop: 1, slide: 1, fade: 1, zoom: 1, bounce: 1, none: 1 };
     var POPUP_DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
     /* Where name popups go: above, inside or below the cup, nudged by the offsets. Their size and
-     * the offsets are for the stock cup, so they grow and shrink with it like the marbles. */
+     * the offsets are for the stock cup, so they grow and shrink with it like the marbles. With no
+     * room there inside the template (a cup at its top), they stand at the template's edge instead
+     * and earlier names move the other way, over the cup. */
     Cup.prototype.popupHost = function (doc, L) {
         var cfg = this.cfg, s = this.s, half = this.cup.half, k = s / this.unit;
         var place = POPUP_PLACES[cfg.hc_popup_place] ? cfg.hc_popup_place : 'above';
@@ -2378,10 +2480,19 @@
         var y = place === 'middle' ? this.Y + s * (rim + floor) / 2 - L.y
             : place === 'below' ? L.h + size * 0.2 /* under the block, so under any counters too */
             : this.Y + s * (rim - 26) - L.y;
+        y += num(cfg.hc_popup_y, 0) * k;
+        var A = this.around(), line = size * POPUP_LINE * (place === 'middle' ? 0.5 : 1);
+        if (A && place !== 'below' && A.y + y - line < 0) {
+            y = (place === 'middle' ? line : 0) - A.y;
+            if (place === 'above') { place = 'below'; }
+        } else if (A && place !== 'above' && A.y + y + line > A.H) {
+            y = A.H - A.y - (place === 'middle' ? line : 0);
+            if (place === 'below') { place = 'above'; }
+        }
         var host = doc.createElement('div');
         host.className = 'spore-hc-popups spore-hc-at-' + place + (this.env.still ? ' spore-hc-still' : '');
         host.style.left = (this.X - L.x + num(cfg.hc_popup_x, 0) * k) + 'px';
-        host.style.top = (y + num(cfg.hc_popup_y, 0) * k) + 'px';
+        host.style.top = y + 'px';
         host.style.fontSize = Math.round(size * 100) / 100 + 'px';
         if (cfg.hc_popup_color) { host.style.color = cfg.hc_popup_color; }
         host.style.setProperty('--hc-popup', clamp(cfg.hc_popup_seconds, 0.5, 30) + 's');
@@ -2391,6 +2502,9 @@
         this.popupPlace = place;
         return host;
     };
+
+    /* The block's place in the template, {x, y, W, H}; the editor's picture may not know it (null). */
+    Cup.prototype.around = function () { return this.env.still ? this.env.at || null : this.L; };
 
     Cup.prototype.place = function (node) {
         var v = this.view;
@@ -2507,12 +2621,12 @@
         var ev = readEvent(payload), self = this, cfg = this.cfg;
         if (!ev) { return 0; }
         if (this.mods) { this.mods.note(ev); }
-        var reward = matchReward(ev, cfg);
-        if ((!reward && !eventAllowed(ev, cfg)) || this.remember(ev.id)) { return 0; }
-        if (reward) {
+        var rows = matchRewards(ev, cfg);
+        if ((!rows.length && !eventAllowed(ev, cfg)) || this.remember(ev.id)) { return 0; }
+        if (rows.length) {
             this.keep(ev, 0);
-            this.useReward(reward, ev);
-            if (!reward.drop || !eventAllowed(ev, cfg)) { return 0; }
+            this.useReward(rows, ev);
+            if (!rows.some(function (r) { return r.drop; }) || !eventAllowed(ev, cfg)) { return 0; }
         }
         return this.queueAll(ev, marblesFor(ev, cfg));
     };
@@ -2531,8 +2645,6 @@
         return list.length;
     };
 
-    /* One marble with one modifier on it, whatever its conditions: the preview's Test button, or a
-       reward set to Run a modifier (by name). */
     /* One marble with the modifiers at index (a number or a list), whatever their conditions say. */
     Cup.prototype.dropWithMod = function (ev, index) {
         var list0 = this.mods ? [].concat(index).filter(function (i) { return this.mods.list[i]; }, this) : [];
@@ -2604,32 +2716,47 @@
         this.redraw();
     };
 
-    Cup.prototype.empty = function () { this.sim.queue = []; this.sim.empty(); this.wake(); };
-    Cup.prototype.shake = function (strength) { this.sim.shake(strength); this.wake(); };
+    Cup.prototype.empty = function () { this.act('empty'); };
+    Cup.prototype.shake = function (strength) { this.act('shake', { amount: strength }); };
 
-    /* A redemption of a reward in Channel point actions: its action, unless it is cooling down. */
-    Cup.prototype.useReward = function (row, ev) {
-        var now = Date.now(), cfg = this.cfg, user = ev.user || (ev.anonymous ? 'Anonymous' : '');
-        if (row.cooldown > 0 && now - (this.rewardAt[row.i] || -Infinity) < row.cooldown * 1000) { return false; }
-        this.rewardAt[row.i] = now;
+    /* Actions that need a cup that isn't busy; the ones with 2 go on during a smash. */
+    var ON_THE_CUP = { shake: 1, quake: 2, launch: 2, float: 2, empty: 1, damage: 1, repair: 1 };
+
+    /* A redemption of a reward in Channel point actions: the actions of its rows, without the ones
+       that are cooling down. */
+    Cup.prototype.useReward = function (rows, ev) {
+        var now = Date.now(), cfg = this.cfg, user = ev.user || (ev.anonymous ? 'Anonymous' : ''), self = this;
+        rows = rows.filter(function (row) { return !(row.cooldown > 0 && now - (self.rewardAt[row.i] || -Infinity) < row.cooldown * 1000); });
+        if (!rows.length) { return false; }
         if (cfg.hc_popup && cfg.hc_reward_text) { this.popup(fillIn(cfg.hc_reward_text, user, ev.reward.title)); }
-        this.send('cup_reward_used', { reward: ev.reward.title, action: row.action, username: user });
-        this.act(row.action, { amount: row.amount, option: row.option, style: row.option, user: user, reward: ev.reward.title, ev: ev });
+        this.send('cup_reward_used', { reward: ev.reward.title, action: rows.map(function (r) { return r.action; }).join(', '), username: user });
+        rows.forEach(function (row) {
+            self.rewardAt[row.i] = now;
+            self.act(row.action, { amount: row.amount, option: row.option, style: row.option, user: user, reward: ev.reward.title, ev: ev });
+        });
         return true;
     };
 
     /*
      * One of the cup's actions, from a reward, a rule or the preview. o: {amount, style, option,
-     * user, reward, ev}. amount: shake strength, quake / float / slowmo seconds, drop count, launch %.
+     * user, reward, ev, now}. amount: shake strength, quake / float / slowmo seconds, drop count,
+     * launch %. While the cup breaks or empties there is nothing to act on: the action waits for the
+     * new cup, unless now is set (a modifier's effect belongs to its moment).
      */
     Cup.prototype.act = function (action, o) {
         o = o || {};
-        var n = num(o.amount, 0);
+        var n = num(o.amount, 0), self = this;
+        if (ON_THE_CUP[action] && !o.now && this.sim.busy(ON_THE_CUP[action] === 2)) {
+            if (action === 'empty' && this.sim.state === 'emptying') { return; }
+            this.sim.wait(action, function () { self.act(action, o); });
+            this.wake();
+            return;
+        }
         switch (action) {
         case 'shake': this.sim.shake(n > 0 ? n : 1); break;
         case 'quake': this.sim.quake(n > 0 ? n : 3); break;
         case 'smash': this.sim.smash(o.style, { user: o.user || '', reward: o.reward || '', ev: o.ev || null }); break;
-        case 'empty': this.empty(); return;
+        case 'empty': this.sim.queue = []; this.sim.empty(); break;
         case 'drop': this.fill(n > 0 ? n : 30); return;
         case 'launch': this.sim.launch(n > 0 ? n / 100 : 1); break;
         case 'float': this.sim.float(n > 0 ? n : 5); break;
@@ -2796,6 +2923,12 @@
         });
         host.appendChild(node);
         while (host.children.length > lines) { host.removeChild(host.firstChild); }
+        /* A long name beside the template's edge moves in, so all of it shows. */
+        var A = this.around(), half = (node.offsetWidth || 0) / 2;
+        if (A && half) {
+            var x = A.x + (parseFloat(host.style.left) || 0);
+            node.style.left = Math.max(half, Math.min(x, Math.max(half, A.W - half))) - x + 'px';
+        }
         if (this.env.still) { return; }
         setTimeout(function () { if (node.parentNode) { node.parentNode.removeChild(node); } }, seconds * 1000);
     };
@@ -3335,12 +3468,12 @@
             if (index[key] === undefined) { index[key] = arts.length; arts.push(b.art || []); }
             var row = [Math.round(b.r * unit * 20) / 10, Math.round(b.w * 100) / 100, index[key], b.tier || 1, b.tag || '', b.at || 0];
             row = placed ? row.concat([Math.round(b.x * 10) / 10, Math.round(b.y * 10) / 10, Math.round(b.a * 100) / 100]) : row.concat([b.breaks ? 1 : 0]);
-            var kept = mods ? mods.keep(b) : null;
+            var kept = mods ? mods.keep(b, placed) : null;
             return kept ? row.concat([kept]) : row;
         }
         var floor = this.sim.floor, wide = this.sim.wide;
         return {
-            v: 1, saved: Date.now(), shape: this.shapeKey(), arts: arts, stats: this.stats,
+            v: 1, saved: Date.now(), shape: this.shapeKey(), arts: arts, stats: this.stats, nth: mods ? mods.nth : 0,
             damage: this.cfg.hc_damage_keep ? Math.round(this.sim.damage * 10000) / 10000 : 0,
             marbles: this.sim.marbles.filter(function (b) { return b.y < floor && Math.abs(b.x) < wide; }).map(function (b) { return pack(b, true); }),
             waiting: this.sim.queue.map(function (b) { return pack(b, false); })
@@ -3353,13 +3486,14 @@
         if (cfg.hc_reset_hours > 0 && Date.now() - num(doc.saved, 0) > cfg.hc_reset_hours * 3600000) { return; }
         var arts = Array.isArray(doc.arts) ? doc.arts : [], same = doc.shape === this.shapeKey(), st = doc.stats || {};
         ['total', 'filled', 'broken', 'missed'].forEach(function (k) { self.stats[k] = Math.max(0, num(st[k], 0)); });
+        if (this.mods) { this.mods.nth = Math.max(0, Math.round(num(doc.nth, 0))); }
         function base(row, extra) {
             var art = Array.isArray(arts[row[2]]) ? arts[row[2]] : [];
             var b = {
                 r: clamp(self.radius(num(row[0], 40)), 3, self.sim.maxRadius()), w: Math.max(0.05, num(row[1], 1)), art: art,
                 tier: num(row[3], 1), tag: String(row[4] || ''), at: num(row[5], 0) || Date.now()
             };
-            if (self.mods && row[extra] && typeof row[extra] === 'object') { self.mods.unkeep(b, row[extra]); }
+            if (self.mods && row[extra] && typeof row[extra] === 'object') { self.mods.unkeep(b, row[extra], extra === 9); }
             return b;
         }
         doc.marbles.slice(0, this.sim.o.maxMarbles).forEach(function (row) {
@@ -3369,6 +3503,7 @@
                 self.sim.marbles.push(Object.assign(b, {
                     x: num(row[6], 0), y: num(row[7], 0), a: num(row[8], 0), vx: 0, vy: 0, born: self.sim.serial, inside: true, hit: true, touch: true, rested: true
                 }));
+                if (self.mods) { self.mods.resume(b); }
             } else { self.sim.add(Object.assign(b, { re: true })); }
         });
         (Array.isArray(doc.waiting) ? doc.waiting : []).slice(0, 400).forEach(function (row) {
@@ -3383,8 +3518,8 @@
             this.heal();
         }
         /* A cup that was already full stays "full": reloading must not count it again. */
-        this.sim.isFull = this.sim.fill() >= 0.97;
-        this.sim.goalDone = cfg.hc_goal && this.sim.fill() >= this.sim.o.goalHeight;
+        this.sim.isFull = this.sim.fill() >= FULL;
+        this.sim.goalDone = cfg.hc_goal && this.sim.fill() >= this.sim.goalAt();
         this.updateCounts();
     };
 
@@ -3417,7 +3552,7 @@
         /* Painted again while the block is being resized: the cup drawn before is done with. */
         if (node.__sporeHcPreview) { node.__sporeHcPreview.destroy(); }
         var cup = node.__sporeHcPreview = new Cup(node, still, {
-            still: true, rng: makeRng(11),
+            still: true, at: size.at, rng: makeRng(11),
             layout: function () { return { x: 0, y: 0, w: size.w, h: size.h, W: size.w, H: size.h }; }
         });
         /* Marbles are sized in cup units, so the same pile fits a stock cup at any size and is
@@ -3464,12 +3599,12 @@
     /* For hype_cup_mods.js. */
     var INNER = {
         GRAVITY: GRAVITY, TICK_MS: TICK_MS, ICONS: ICONS, SMASH_STYLES: SMASH_STYLES, clamp: clamp, num: num, fillIn: fillIn,
-        pictureArt: pictureArt, pictureFor: pictureFor, serviceArt: serviceArt, playFile: playFile, clink: clink, shatter: shatter, icon: icon
+        pictureArt: pictureArt, pictureFor: pictureFor, serviceArt: serviceArt, playFile: playFile, clink: clink, crash: crash, shatter: shatter, icon: icon
     };
 
     root.SporeHypeCup = {
         DEFAULTS: DEFAULTS, EVENTS: EVENTS, EVENT_LABELS: EVENT_LABELS, CUPS: CUPS, SHAPES: SHAPES, ICONS: ICONS, SAMPLES: SAMPLES,
-        attrName: attrName, config: config, rewardRows: rewardRows, matchReward: matchReward, fillIn: fillIn,
+        attrName: attrName, config: config, rewardRows: rewardRows, matchRewards: matchRewards, fillIn: fillIn,
         SMASH_STYLES: SMASH_STYLES, REWARD_ACTIONS: REWARD_ACTIONS, parseRows: parseRows, findMods: findMods, readEvent: readEvent, eventAllowed: eventAllowed,
         marblesFor: marblesFor, breaksCup: breaksCup, popupText: popupText, amountText: amountText, mediaUrl: mediaUrl, artUrl: artUrl,
         cupFor: cupFor, cupOutline: cupOutline, makeRng: makeRng, Sim: Sim, Cup: Cup,

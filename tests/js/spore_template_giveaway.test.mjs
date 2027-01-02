@@ -15,7 +15,8 @@ const HTML = readSource("templates/giveaway.html");
 /* Render the Jinja the compiled template uses in the DOM and the feed table with each
    setting's default (what OBS shows before the user changes anything), or an override. */
 function renderJinja(src, settings = {}) {
-    return src.replace(/\{\{\s*(\w+)\|default\(("(?:[^"\\]|\\.)*"|[^)]*)\)(\|tojson)?(?:\|safe)?\s*\}\}/g,
+    return src.replace(/\{\{ (.*?)\|spore_text if "spore_text" is filter else \1\|safe \}\}/g, "{{ $1|safe }}")
+        .replace(/\{\{\s*(\w+)\|default\(("(?:[^"\\]|\\.)*"|[^)]*)\)(\|tojson)?(?:\|safe)?\s*\}\}/g,
         (_m, name, literal, tojson) => {
             const fallback = literal.startsWith('"') ? JSON.parse(literal) : literal;
             const value = Object.prototype.hasOwnProperty.call(settings, name) ? settings[name] : fallback;

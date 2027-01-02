@@ -184,7 +184,7 @@ socket.on('twitch-api-response', function (data) {
     sporeRefreshAllDataDisplays();
 });
 </code></pre>
-    <p>A data source of type <strong>Twitch API response field</strong> reads that cache. Ids Spore Studio makes for Twitch API rules are the block's name and the rule's id, such as <code>spore_tw_elementId_feed1</code>. When an older template opens, its Twitch API rules get these ids and the data sources in its blocks follow; if your own script used an old id such as <code>spore_tw_elementId_0</code>, change it.</p>
+    <p>A data source of type <strong>Part of a Twitch API answer</strong> reads that cache. Ids Spore Studio makes for Twitch API rules are the block's name and the rule's id, such as <code>spore_tw_elementId_feed1</code>. When an older template opens, its Twitch API rules get these ids and the data sources in its blocks follow; if your own script used an old id such as <code>spore_tw_elementId_0</code>, change it.</p>
   </div>
   <div class="hx-tab-panel" data-panel="db">
 <pre><code>sporeDbGet('my_overlay/counters', function (doc) {

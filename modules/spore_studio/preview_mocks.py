@@ -126,6 +126,31 @@ def _is_plain_message(message: str) -> bool:
     return not str(message or "").startswith("/")
 
 
+# Emotes that aren't Twitch's: (platform, service, name, id).
+_MOCK_OTHER_EMOTES = [
+    ("kick", "kick", "KEKW", "37226"), ("twitch", "7tv", "peepoHappy", "01GCW60HF80003A7ECGBKF859Y"),
+    ("youtube", "7tv", "PartyParrot", "01FKXHN0JR0008TM5NY9QEGD84"), ("twitch", "bttv", "SourPls", "566ca38765dbbdab32ec0560"),
+    ("twitch", "ffz", "LilZ", "28136"),
+]
+
+
+def _mixed_chat_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
+    """A chat message from any platform, now and then with badges or an emote that isn't Twitch's."""
+    from ..emote_catalog import picture
+
+    payload = _chat_payload(pools)
+    payload["platform"] = "twitch"
+    if random.random() < 0.4:
+        payload["badges"] = random.choice(("moderator/1", "vip/1", "subscriber/0", "broadcaster/1,subscriber/0"))
+    if not payload["fragments"] and _is_plain_message(payload["message"]):
+        platform, service, name, emote_id = random.choice(_MOCK_OTHER_EMOTES)
+        text = f"{payload['message']} "
+        payload.update(platform=platform, message=text + name, emote_parts=[
+            {"text": text}, {"text": name, "url": picture(service, emote_id), "service": service}])
+        payload.pop("reply", None)
+    return payload
+
+
 def _chat_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     uname = random.choice(pools["usernames"])
     parent = random.choice(pools["usernames"])
@@ -210,8 +235,8 @@ def _connector_chat_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _random_tier() -> str:
-    return random.choice(("1000", "2000", "3000"))
+def _random_tier() -> int:
+    return random.choice((1, 2, 3))
 
 
 def _typed_alert_fields(alert_type: str) -> Dict[str, Any]:
@@ -266,6 +291,58 @@ def _typed_alert_fields(alert_type: str) -> Dict[str, Any]:
     return {}
 
 
+def _sample_pictures(kind: str) -> Dict[str, str]:
+    """The pictures an alert of this kind can bring (``alert_images``), as one that is always there."""
+    names = {"donation": (), "hype_train": ("badge",), "bit": ("avatar", "cheermote", "cheermote_moving"),
+             "point": ("avatar", "reward")}.get(kind, ("avatar", "badge") if "sub" in kind else ("avatar",))
+    return {name: _SAMPLE_IMAGE for name in names}
+
+
+def _as_real_alert(alert_system: str, facts: Dict[str, Any]) -> Dict[str, Any]:
+    """A sample alert with the field names the real one has, so a rule that works in the preview
+    works live.
+
+    *facts* is the kind (``alert_type``) and its numbers and words under the names rules use.
+    The services' own names come from the event simulator and the alert object; the names rules
+    use are added the way the app adds them (``alert_payloads``).
+    """
+    from ..alert_payloads import with_common_names
+    from ..alertutils import AlertObj
+    from ..event_simulator import instant_payload
+
+    facts = dict(facts)
+    kind = str(facts.pop("alert_type", "") or "follow")
+    name = facts.pop("username", "")
+    if str(facts.get("tier") or "").endswith("000"):
+        facts["tier"] = int(facts["tier"]) // 1000
+    alert_id = f"mock-{time.time_ns()}"
+    amount = next((facts[k] for k in ("amount", "amt_cheered", "gift_qty", "raider_count", "streak_count",
+                                      "cumulative_months") if k in facts), 0)
+    real = instant_payload({"kind": kind, "amount": amount, "message": facts.get("message", "")}, name, alert_id)
+    real.pop("simulated", None)
+    if kind == "donation":
+        currency = facts.get("currency") or real["currency"]
+        real.update(platform="streamlabs", source="streamlabs", currency=currency, original_currency=currency,
+                    donation_text=f"{amount:,.2f} {currency}")
+    elif kind == "point":
+        real.update(type="points", twitch_reward_id="mock-reward", point_cost=500)
+    elif kind == "hype_train":
+        real.pop("username", None)
+        real.update(type="hype_train_progress", progress=facts.get("total", 0), goal=facts.get("total", 0) + 500)
+    common = {k: v for k, v in facts.items() if k not in ("amount", "duration")}
+    pictures = {"images": _sample_pictures(kind)} if _sample_pictures(kind) else {}
+    if str(alert_system or "queue").strip().lower() != "queue":
+        return with_common_names({**real, **common, **pictures, "event_id": alert_id})
+    alert = AlertObj(alert_type="hype_train_level" if kind == "hype_train" else kind,
+                     duration=facts.get("duration", 5))
+    for key, value in {**real, **common}.items():
+        if hasattr(alert, key):
+            setattr(alert, key, value)
+    alert.resub_month = facts.get("cumulative_months", 0)
+    alert.hype_train_level, alert.hype_train_total = facts.get("level", 0), facts.get("total", 0)
+    return with_common_names({**vars(alert), **pictures, "event_id": alert_id})
+
+
 def build_typed_alert_payload(
     alert_system: str,
     alert_type: str,
@@ -276,13 +353,78 @@ def build_typed_alert_payload(
     """
     pools = pools if pools is not None else _demo_pools()
     at = (alert_type or "follow").strip().lower()
-    payload: Dict[str, Any] = {
-        "alert_type": at,
-        "username": random.choice(pools["usernames"]),
-        "duration": 5,
-        "timestamp": time.time(),
-    }
-    payload.update(_typed_alert_fields(at))
+    payload = _as_real_alert(alert_system, {
+        "alert_type": at, "username": random.choice(pools["usernames"]), **_typed_alert_fields(at)})
+    if str(alert_system or "queue").strip().lower() == "queue":
+        payload["queue_seq"] = _assign_preview_alert_queue_seq()
+    return payload
+
+
+# "Custom…" in the preview and the rule window: what each kind of alert can be given. The number's
+# name, what it starts with and which field of the alert it is.
+_CUSTOM_FIELDS: Dict[str, Tuple[Tuple[str, ...], str, float, str]] = {
+    "follow": (("name",), "", 0, ""),
+    "sub": (("name", "tier", "message"), "", 0, ""),
+    "resub": (("name", "tier", "months", "message"), "", 0, ""),
+    "giftsub": (("name", "amount", "tier"), "Gifted subs", 5, "gift_qty"),
+    "bit": (("name", "amount", "message"), "Bits", 100, "amt_cheered"),
+    "raid": (("name", "amount"), "Raiders", 25, "raider_count"),
+    "donation": (("name", "amount", "message"), "Amount", 5, "amount"),
+    "point": (("name", "reward", "amount", "message"), "Cost in points", 500, "point_cost"),
+    "streak": (("name", "amount", "message"), "Streams in a row", 5, "streak_count"),
+    "hype_train": (("amount",), "Level", 3, "level"),
+}
+# As long as a Twitch name can be, in the widest letter: shows whether names fit.
+LONGEST_NAME = "WWWWWWWWWWWWWWWWWWWWWWWWW"
+
+
+def custom_alert_kinds() -> List[Dict[str, Any]]:
+    """The editor's form for a test alert with your own details."""
+    return [{"id": kind, "label": label, "fields": list(_CUSTOM_FIELDS[kind][0]),
+             "amount_label": _CUSTOM_FIELDS[kind][1], "amount": _CUSTOM_FIELDS[kind][2]}
+            for kind, label in _PREVIEW_ALERT_TYPES]
+
+
+def _custom_number(value: Any, default: float, lowest: float = 0, whole: bool = True) -> Any:
+    try:
+        number = float(str(value).replace(",", "."))
+    except (TypeError, ValueError):
+        number = default
+    if number != number:  # NaN
+        number = default
+    number = min(1_000_000_000, max(lowest, number))
+    return int(number) if whole or number == int(number) else round(number, 2)
+
+
+def build_custom_alert_payload(alert_system: str, values: Any) -> Dict[str, Any]:
+    """A test alert with the user's own ``name``, ``amount``, ``tier`` (1, 2, 3 or "prime"),
+    ``months``, ``message`` and ``reward``, in the shape of a real one."""
+    values = values if isinstance(values, dict) else {}
+    kind = str(values.get("kind") or "follow").strip().lower()
+    kind = kind if kind in _CUSTOM_FIELDS else "follow"
+    fields, _label, default, key = _CUSTOM_FIELDS[kind]
+    facts: Dict[str, Any] = {"alert_type": kind, "message": ""}
+    facts["username"] = str(values.get("name") or "").strip()[:100] or random.choice(_demo_pools()["usernames"])
+    if "amount" in fields:
+        facts[key] = _custom_number(values.get("amount"), default, whole=kind != "donation")
+    if kind == "donation":
+        facts["currency"] = str(values.get("currency") or "USD").strip().upper()[:3]
+    if "tier" in fields:
+        tier = str(values.get("tier") or "1").strip().lower()
+        facts["tier"] = int(tier) if tier in ("1", "2", "3") else 1
+        if kind == "sub":
+            facts["is_prime"] = tier == "prime"
+    if "months" in fields:
+        facts["cumulative_months"] = _custom_number(values.get("months"), 12, 1)
+    if "message" in fields:
+        facts["message"] = str(values.get("message") or "")[:500]
+    if "reward" in fields:
+        facts["alert_name"] = str(values.get("reward") or "").strip()[:100] or "Hydrate"
+    if kind == "hype_train":
+        facts["total"] = facts["level"] * 1000
+    payload = _as_real_alert(alert_system, facts)
+    if kind == "point":
+        payload["point_cost"] = facts["point_cost"]
     if str(alert_system or "queue").strip().lower() == "queue":
         payload["queue_seq"] = _assign_preview_alert_queue_seq()
     return payload
@@ -294,6 +436,7 @@ def _next_alert_queue_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
         preset = _alert_payload(pools)
         if preset.get("alert_type") != "follow":
             break
+    preset = _as_real_alert("queue", preset)
     preset["queue_seq"] = _assign_preview_alert_queue_seq()
     return preset
 
@@ -398,11 +541,16 @@ def _prediction_payload(ended: bool) -> Dict[str, Any]:
 _MINIGAME_MOCK_TURN = [0]
 
 
-def _minigame_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
-    """Each press shows the next game, so every mini-game block gets a turn in the preview."""
-    kinds = ("trivia", "marble_race", "bar_race", "plinko")
-    kind = kinds[_MINIGAME_MOCK_TURN[0] % len(kinds)]
-    _MINIGAME_MOCK_TURN[0] += 1
+MINIGAME_KINDS = ("trivia", "marble_race", "bar_race", "plinko")
+
+
+def _minigame_payload(pools: Dict[str, Any], kind: str = "") -> Dict[str, Any]:
+    """Each press shows the next game, so every mini-game block gets a turn in the preview
+    (*kind*: this one)."""
+    kinds = MINIGAME_KINDS
+    if not kind:
+        kind = kinds[_MINIGAME_MOCK_TURN[0] % len(kinds)]
+        _MINIGAME_MOCK_TURN[0] += 1
     names = list((pools or {}).get("usernames") or []) or ["MossyMika", "SporeKid", "GlowShroom", "PixelPip"]
     now = time.time()
     base = {"kind": kind, "server_now": now, "winners": [], "message": "", "players": len(names[:6])}
@@ -637,7 +785,8 @@ def _giveaway_winner_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
         names = list(names) + ["PreviewUser", "MockViewer", "SampleChat"]
     k = min(5, len(names))
     users = random.sample(names, k=k)
-    winner = random.choice(users)
+    # A real draw takes the winner out of the pool before it is announced.
+    winner = users.pop()
     return {
         "winners": [winner],
         "pool_entries": list(users),
@@ -714,7 +863,7 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
     ),
     "instant_alert": (
         "instant_alert",
-        lambda pools: _alert_payload(pools),
+        lambda pools: _as_real_alert("instant", _alert_payload(pools)),
     ),
     "alerts_play_alert": (
         "alerts_play_alert",
@@ -746,7 +895,7 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
     ),
     "new-message": (
         "new-message",
-        lambda pools: _chat_payload(pools),
+        lambda pools: _mixed_chat_payload(pools),
     ),
     "chat_add_message": (
         "chat_add_message",
@@ -911,6 +1060,15 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
         "bitbar_reset",
         lambda pools: {},
     ),
+    "stream_started": ("stream_started", lambda pools: {"platform": "twitch", "platform_name": "Twitch"}),
+    "stream_ended": ("stream_ended", lambda pools: {"platform": "twitch", "platform_name": "Twitch", "minutes": 185}),
+    "stream_platform_change": (
+        "stream_platform_change", lambda pools: {"platform": "twitch", "platform_name": "Twitch", "live": random.random() < 0.5}),
+    "obs_scene_changed": ("obs_scene_changed", lambda pools: {"scene": "Gameplay", "previous_scene": "Starting soon"}),
+    "obs_recording_started": ("obs_recording_started", lambda pools: {"recording": True}),
+    "obs_recording_stopped": ("obs_recording_stopped", lambda pools: {"recording": False}),
+    "obs_mute_changed": ("obs_mute_changed", lambda pools: {"input": "Mic/Aux", "muted": random.random() < 0.5}),
+    "timer_tick": ("timer_tick", lambda pools: {"count": random.randint(1, 9), "live": True}),
     "subbar_instant_alert": (
         "instant_alert",
         lambda pools: _subbar_instant_payload(pools),
@@ -932,6 +1090,31 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
         lambda pools: {},
     ),
 }
+
+
+# Events whose test event can't be made up from their field list alone: a block that shows a
+# poll needs one that is running, with options.
+SAMPLE_EVENTS: Tuple[str, ...] = (
+    "hype_train_active", "giveaway_start", "giveaway_entry", "giveaway_winner", "giveaway_sync", "poll_state",
+    "poll_ended", "prediction_state", "prediction_ended", "viewer_queue_update", "ad_schedule_update",
+    "song_requests_update", "qa_update", "bingo_update", "livesplit_update", "game_tracker_games",
+)
+
+
+def event_samples() -> Dict[str, Any]:
+    """The rule window's test events: ``samples`` per event, ``kinds`` per mini-game, and when
+    they were made (``at``), so the editor can bring their times up to date."""
+    pools = _demo_pools()
+    samples: Dict[str, Any] = {}
+    for name in SAMPLE_EVENTS:
+        made = build_mock_payload(name)
+        if made and isinstance(made[1], dict):
+            samples[name] = made[1]
+    return {
+        "at": time.time(),
+        "samples": samples,
+        "kinds": {"minigame_update": {kind: _minigame_payload(pools, kind) for kind in MINIGAME_KINDS}},
+    }
 
 
 def build_mock_payload(
@@ -1121,8 +1304,8 @@ def derive_preview_mocks(model: Dict[str, Any]) -> List[Dict[str, Any]]:
         )
     actions.extend(_rule_source_mocks(model, {a["event"] for a in actions}))
     actions.extend(_hype_cup_mocks(model))
-    # Avatars come from chat messages, which no rule of the template names.
-    if any(isinstance(e, dict) and e.get("type") == "chat_avatars" for e in model.get("elements") or []) \
+    # These blocks get chat messages by themselves, which no rule of the template names.
+    if any(isinstance(e, dict) and e.get("type") in ("chat_avatars", "chat_box") for e in model.get("elements") or []) \
             and not any(a["event"] == "new-message" for a in actions):
         actions.append({"event": "new-message", "label": _registry_event_label("new-message")})
     return actions
@@ -1243,6 +1426,10 @@ def _rule_source_mocks(model: Dict[str, Any], taken: set) -> List[Dict[str, Any]
                 continue
             src = feed.get("source") if isinstance(feed.get("source"), dict) else {}
             kind = src.get("kind")
+            for row in _moment_mocks(src):
+                if row["label"] not in seen:
+                    seen.add(row["label"])
+                    out.append(row)
             if kind == "streamdeck":
                 key_id = str(src.get("streamdeck_action") or "").strip()
                 event = streamdeck_key_event(model, key_id)
@@ -1270,6 +1457,31 @@ def _rule_source_mocks(model: Dict[str, Any], taken: set) -> List[Dict[str, Any]
                     "data": sample,
                 })
     return out
+
+
+def _moment_mocks(src: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Buttons that play what a rule waits for: going live or offline, an OBS scene, a mute.
+
+    A rule that checks for one scene or audio source gets a button for that one.
+    """
+    value = src.get("value") if isinstance(src.get("value"), dict) else {}
+    source = str(value.get("source") or "") if src.get("kind") == "value" else ""
+    which = str(value.get("source_id") or "").strip()
+
+    def state(label: str, **data: Any) -> Dict[str, Any]:
+        return {"event": "stream_state", "label": label, "data": data}
+
+    if source in ("channel.is_live", "channel.uptime"):
+        return [state("You are live", live=True, platforms=["twitch", "youtube", "kick"]),
+                state("You are offline", live=False, platforms=[])]
+    if source in ("obs.scene", "obs.in_scene"):
+        return [state(f"OBS scene: {which or 'Gameplay'}", obs={"connected": True, "scene": which or "Gameplay"}),
+                state("OBS: another scene", obs={"connected": True, "scene": "Another scene"})]
+    if source == "obs.recording":
+        return [state("OBS records", obs={"recording": True}), state("OBS doesn't record", obs={"recording": False})]
+    if source == "obs.muted" and which:
+        return [state(f"{which} muted", obs={"muted": {which: True}}), state(f"{which} unmuted", obs={"muted": {which: False}})]
+    return []
 
 
 def supported_events() -> Tuple[str, ...]:

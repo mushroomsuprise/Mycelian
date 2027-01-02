@@ -184,3 +184,30 @@ def test_display_name_is_read_again_when_the_file_changes(fonts):
     assert fr.font_display_name("a.ttf") == "Second One Bold"
     assert fr.font_display_name("missing.ttf") == "missing"
     assert fr.read_font_names(str(fonts / "missing.ttf")) == ("", "")
+
+
+def test_fonts_in_an_overlays_own_folder(fonts):
+    own = fonts.parents[1] / "My bar"
+    (own / "more").mkdir(parents=True)
+    _touch(own, "b.ttf", "A#1.woff2", "pic.png", ".hidden.ttf")
+    _touch(own / "more", "c.otf")
+    assert fr.list_template_fonts("My bar") == [
+        {"url": "/assets/My%20bar/A%231.woff2", "name": "A#1"},
+        {"url": "/assets/My%20bar/b.ttf", "name": "b"},
+        {"url": "/assets/My%20bar/more/c.otf", "name": "c"},
+    ]
+    assert fr.template_font_url("My bar", "b.ttf") == "/assets/My%20bar/b.ttf"
+    for name, value in (("My bar", "gone.ttf"), ("My bar", "pic.png"), ("My bar", "../My bar/b.ttf"),
+                        ("../assets/My bar", "b.ttf"), ("", "b.ttf"), ("..", "b.ttf"), ("My bar", None)):
+        assert fr.template_font_url(name, value) is None
+    for name in ("", None, "..", "../assets/My bar", "nothing here", "default_assets"):
+        assert fr.list_template_fonts(name) == []
+
+
+def test_an_own_font_is_never_taken_for_one_that_comes_with_mycelian(fonts):
+    _touch(fonts, "Hand.ttf")
+    assert fr.own_font_url("/assets/bar/Hand.ttf") == "/assets/bar/Hand.ttf"
+    assert fr.resolve_font_filename("/assets/bar/Hand.ttf") is None
+    assert fr.resolve_font_filename("/assets/default_assets/fonts/Hand.ttf") == "Hand.ttf"
+    for value in ("Hand.ttf", "/assets/default_assets/fonts/Hand.ttf", "/assets/bar/a.png", "/assets/../x/a.ttf", None, 3):
+        assert fr.own_font_url(value) is None

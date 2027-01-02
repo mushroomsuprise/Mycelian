@@ -31,16 +31,16 @@ const LABELS = {
     embed: "Embed", list: "List", now_playing: "Now playing", game_panel: "Game panel", qr: "QR code",
     stat_card: "Stat card", poll: "Poll", prediction: "Prediction", text: "Text", timer: "Timer", video: "Video",
     wheel: "Wheel", archipelago_feed: "Archipelago console", hype_cup: "Hype Cup",
-    emote_combo: "Emote combo", stream_schedule: "Stream schedule", clip_player: "Clip player", bingo_card: "Stream bingo", chat_avatars: "Chat avatars", splits: "Splits",
+    emote_combo: "Emote combo", stream_schedule: "Stream schedule", clip_player: "Clip player", bingo_card: "Stream bingo", chat_avatars: "Chat avatars", slideshow: "Slideshow", chat_box: "Chat box", splits: "Splits",
 };
 
 const PALETTE = [
     { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer", "stream_schedule"] },
     { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown", "hype_cup"] },
     { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
-    { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "clip_player", "game_panel", "splits"] },
+    { group: "Media", types: ["image", "slideshow", "video", "audio", "embed", "qr", "now_playing", "clip_player", "game_panel", "splits"] },
     { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race", "bingo_card"] },
-    { group: "Chat & community", types: ["list", "emote_combo", "chat_avatars", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
+    { group: "Chat & community", types: ["list", "chat_box", "emote_combo", "chat_avatars", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
     { group: "Layout", types: ["container", "shape", "divider", "gradient", "cam_frame"] },
 ];
 

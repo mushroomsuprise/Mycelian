@@ -716,6 +716,26 @@ def test_rename_config_guards_and_dialog(env, monkeypatch):
     run_ui(build, check)
 
 
+def test_rename_config_mentions_stream_deck_keys_only_when_there_are_any(env):
+    def parser(actions):
+        return SimpleNamespace(load_config=lambda name, **_k: {"streamdeck_options": {"actions": actions}})
+
+    def broken(name, **_k):
+        raise OSError("gone")
+
+    assert cs._has_streamdeck_keys("wheel", parser({})) is False
+    assert cs._has_streamdeck_keys("wheel", SimpleNamespace(load_config=broken)) is False
+
+    def build():
+        ui.button("go", on_click=lambda: cs.rename_config(parser({"spin": {}}), FakeSelect("wheel"), "container"))
+
+    async def check(user):
+        user.find("go").click()
+        await user.should_see("Stream Deck keys don't follow")
+
+    run_ui(build, check)
+
+
 def test_rename_action_paths(env, monkeypatch):
     cs._disk_baselines["d"] = {"a": 1}
     cs.form_data_store["d"] = {"a": 2}
@@ -741,6 +761,9 @@ def test_rename_action_paths(env, monkeypatch):
 
 def test_rename_action_success(env, monkeypatch):
     monkeypatch.setattr(cs, "_rename_template_files", lambda s, r, p: "b")
+    from modules.uiwindows.spore_studio import editor_view
+    told = []
+    monkeypatch.setattr(editor_view, "tell_template_renamed", lambda old, new: told.append((old, new)))
     shown = []
     monkeypatch.setattr(cs, "_show_duplicated_config", lambda *a, **k: shown.append((a[0], k)))
     monkeypatch.setattr(cs, "_active_config_name", "a")
@@ -750,6 +773,7 @@ def test_rename_action_success(env, monkeypatch):
     cs.rename_config_action("a", "b", None, None, None, dlg)
     assert cs._active_config_name is None and "a" not in cs.form_data_store and "a" not in cs._disk_baselines
     assert env.titles() == ["Renamed a to b"] and dlg.closed == 1 and shown == [("b", {"verb": "Renamed"})]
+    assert told == [("a", "b")], "an open editor follows"
     monkeypatch.setattr(cs, "_active_config_name", "other")
     cs.rename_config_action("a", "b", None, None, None, Dlg())
     assert cs._active_config_name == "other"
@@ -779,7 +803,8 @@ def test_delete_template_files(env, real_parser):
     assert not (env.templates / "template_configs" / "t.json").exists()
     assert not (env.templates / "_spore" / "t.spore.json").exists()
     assert not (env.templates / "template_configs" / "t.spore.json").exists()
-    assert progress[:2] == [("preparing", 0, 7), ("deleting", 0, 7)] and progress[-1] == ("deleting", 7, 7)
+    # The media folder moved to the bin in one go, so only the single files are left to delete.
+    assert progress[0] == ("preparing", 0, 0) and progress[-1][1] == progress[-1][2] > 0
     cs._delete_template_files("t", real_parser)  # nothing left: no error
 
 
@@ -787,7 +812,7 @@ def test_delete_template_files_errors(env, real_parser, monkeypatch):
     write_template(env, "t", assets={"a.png": b"1"})
     monkeypatch.setattr(cs.os, "remove", lambda p: (_ for _ in ()).throw(PermissionError("in use")))
     monkeypatch.setattr(cs.shutil, "rmtree", lambda p: (_ for _ in ()).throw(OSError("busy")))
-    with pytest.raises(SporeStudioError, match="Could not fully delete 't': .*a.png: in use"):
+    with pytest.raises(SporeStudioError, match="Could not fully delete 't': .*t.json: in use"):
         cs._delete_template_files("t", real_parser)
 
 

@@ -49,6 +49,7 @@ export function frameDoc(tree, opts = {}) {
     const styles = new Map();
     const textRects = new Map();
     styles.set(doc.body, Object.assign({}, DEFAULT_STYLE, opts.bodyStyle || {}));
+    if (opts.htmlStyle) { styles.set(doc.documentElement, Object.assign({}, DEFAULT_STYLE, opts.htmlStyle)); }
     if (opts.bodyRect) { doc.body._rect = rectOf(opts.bodyRect); }
 
     function build(spec, parent) {

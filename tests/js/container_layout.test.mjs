@@ -273,8 +273,38 @@ test("locked slots larger than the span leave negative room and warn", () => {
         slot("f", { y: 2, h: 100, link: link("L") }),
     ]);
     const res = plain(L.solve(c));
-    assert.deepEqual(res.warnings.map((w) => w.code), ["min_overflow"]);
+    assert.deepEqual(res.warnings.map((w) => w.code), ["boxes_overlap"]);
     assert.deepEqual(rects(res).f, [0, 2000, 640, 0], "flexible collapses to its minimum, like containers.py");
+});
+
+test("a box that is off takes no room and no gap, and warns about nothing", () => {
+    const { L } = setup();
+    const c = container([
+        slot("a", { y: 0, h: 300, link: link("L") }),
+        slot("off", { y: 300, h: 300, visible: false, link: link("L", { role: "locked", min_px: 5000 }) }),
+        slot("b", { y: 600, h: 300, link: link("L") }),
+    ], { spacing: 20 });
+    const res = plain(L.solve(c));
+    const r = rects(res);
+    assert.deepEqual([r.a, r.b], [[0, 0, 640, 440], [0, 460, 640, 440]]);
+    assert.deepEqual(res.warnings, []);
+});
+
+test("warnings name the real reason: a minimum above its maximum, overlapping boxes, or the gap", () => {
+    const { L } = setup();
+    const codes = (slots, over) => plain(L.solve(container(slots, over))).warnings.map((w) => w.code);
+    const column = (over) => [slot("a", { y: 0, h: 300, link: link("L", over) }), slot("b", { y: 300, h: 300, link: link("L") })];
+    assert.deepEqual(codes(column({ min_px: 200, max_px: 100 })), ["min_above_max"]);
+    assert.deepEqual(codes(column({ role: "locked", min_px: 200, max_px: 100 })), ["min_above_max"]);
+    assert.deepEqual(codes(column({ min_px: 900 })), ["min_overflow"]);
+    const packed = [slot("a", { y: 0, h: 300, link: link("L", { role: "locked" }) }), slot("b", { y: 300, h: 300, link: link("L", { role: "locked" }) })];
+    assert.deepEqual(codes(packed), []);
+    assert.deepEqual(codes(packed, { spacing: 50 }), ["gap_overflow"]);
+    packed[1].y = 100;
+    assert.deepEqual(codes(packed), ["boxes_overlap"]);
+    const named = column({ min_px: 200, max_px: 100 });
+    named[0].name = "Main camera";
+    assert.match(plain(L.solve(container(named))).warnings[0].message, /Main camera/);
 });
 
 test("percent limits round like containers.py (span * pct / 100)", () => {

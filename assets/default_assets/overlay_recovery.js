@@ -76,6 +76,22 @@
 
     var reloadTimer = null;
 
+    /* An alert is playing here, or in a template inside this page (a scene reloads all of them). */
+    function pageBusy(win) {
+        if (win.MycelianOverlay && win.MycelianOverlay.busy) {
+            return true;
+        }
+        var frames = win.document && win.document.querySelectorAll ? win.document.querySelectorAll('iframe') : [];
+        for (var i = 0; i < frames.length; i++) {
+            try {
+                if (frames[i].contentWindow && pageBusy(frames[i].contentWindow)) {
+                    return true;
+                }
+            } catch (e) { /* another website */ }
+        }
+        return false;
+    }
+
     function reloadWhenIdle(rev) {
         if (reloadTimer || previewTokenFromUrl()) {
             return;
@@ -84,8 +100,7 @@
         // Spread out, so a dozen sources don't all reload in the same frame.
         var delay = 100 + Math.floor(Math.random() * 700);
         function attempt() {
-            var api = global.MycelianOverlay;
-            if (api && api.busy && waited < RELOAD_BUSY_MAX_MS) {
+            if (pageBusy(global) && waited < RELOAD_BUSY_MAX_MS) {
                 waited += 1000;
                 reloadTimer = setTimeout(attempt, 1000);
                 return;
@@ -147,6 +162,15 @@
         }
     }
 
+    /* ?mycelian_pretend=1: the page only shows what the overlay looks like (the Scenes canvas). */
+    function pretendFromUrl() {
+        try {
+            return /[?&]mycelian_pretend=1(&|$)/.test((global.location && global.location.search) || '');
+        } catch (e) {
+            return false;
+        }
+    }
+
     function mergeSocketOptions(options) {
         var ioOpts = {};
         var key;
@@ -167,6 +191,9 @@
         var tok = previewTokenFromUrl();
         if (tok && !ioOpts.query) {
             ioOpts.query = { __preview_token: tok };
+        }
+        if (pretendFromUrl()) {
+            ioOpts.query = Object.assign({}, ioOpts.query, { mycelian_pretend: '1' });
         }
         return ioOpts;
     }

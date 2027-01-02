@@ -3501,6 +3501,33 @@ class ClearBannerAction(BaseAction):
         return True
 
 
+@dataclass
+class SceneBoxAction(BaseAction):
+    """Show, hide or switch one box of a Spore Studio scene, on stream right away."""
+
+    scene: str = ""  # the scene's address
+    box: str = ""    # the box's id
+    operation: str = "toggle"  # show, hide or toggle
+
+    def __post_init__(self):
+        self.action_type = ActionType.SCENE_BOX
+
+    async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
+        from . import web_engine
+        from .spore_studio import scene_live
+
+        engine = web_engine.web_engine_instance
+        if not engine:
+            report_action_problem("the box couldn't be changed", "Check that Mycelian's overlay server is running.")
+            return False
+        try:
+            await asyncio.to_thread(scene_live.set_box, self.scene, self.box, self.operation, engine.safe_emit)
+        except scene_live.SceneBoxError as exc:
+            report_action_problem(str(exc), "Open this connector and choose the scene and the box again.")
+            return False
+        return True
+
+
 # --- Chatbot features ----------------------------------------------------------------
 
 
@@ -4108,6 +4135,7 @@ def create_action(
         ActionType.SET_CONNECTOR_ENABLED: SetConnectorEnabledAction,
         ActionType.ALERT_CONTROL: AlertControlAction,
         ActionType.CLEAR_BANNER: ClearBannerAction,
+        ActionType.SCENE_BOX: SceneBoxAction,
         ActionType.GIVEAWAY_CONTROL: GiveawayControlAction,
         ActionType.VIEWER_QUEUE_CONTROL: ViewerQueueControlAction,
         ActionType.QA_CONTROL: QaControlAction,

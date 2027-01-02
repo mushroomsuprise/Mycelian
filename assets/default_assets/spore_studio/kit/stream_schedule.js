@@ -19,14 +19,14 @@
         { key: "sch_layout", label: "Layout", type: "select", default: "list",
           options: [{ value: "list", label: "List" }, { value: "cards", label: "Cards side by side" }, { value: "next", label: "Only the next stream" }],
           tooltip: "Rows under each other, cards next to each other, or one big line for the next stream" },
-        { key: "sch_count", label: "Streams shown", type: "number", default: 5, min: 1, max: 20, tooltip: "How many coming streams to list" },
+        { key: "sch_count", label: "Streams shown", type: "number", default: 5, min: 1, max: 20, tooltip: "How many coming streams to list. Ones that don't fit the block are left out." },
         { key: "sch_show_title", label: "Show stream titles", type: "checkbox", default: true, tooltip: "The title you gave the stream in your Twitch schedule" },
         { key: "sch_show_category", label: "Show categories", type: "checkbox", default: true, tooltip: "The game or category" },
-        { key: "sch_countdown", label: "Show how long until the next one", type: "checkbox", default: true, tooltip: "Adds \u201cin 2 h 5 min\u201d to the next stream" },
-        { key: "sch_cancelled", label: "Show cancelled streams", type: "checkbox", default: false, tooltip: "On: cancelled streams stay in the list, crossed out" },
+        { key: "sch_countdown", label: "Show how long until the next one", type: "checkbox", default: true, tooltip: "Adds \u201cin 2 h 5 min\u201d to the next stream, in this computer's language" },
+        { key: "sch_cancelled", label: "Show cancelled streams", type: "checkbox", default: false, tooltip: "On: cancelled streams stay in the list, crossed out. Only the next stream never shows one." },
         { key: "sch_day", label: "Day", type: "select", default: "short",
           options: [{ value: "short", label: "Mon" }, { value: "long", label: "Monday" }, { value: "date", label: "Mon, Jan 5" }],
-          tooltip: "How the day is written. Today and tomorrow always read \u201cToday\u201d and \u201cTomorrow\u201d." },
+          tooltip: "How the day is written. Today and tomorrow always read \u201cToday\u201d and \u201cTomorrow\u201d, in this computer's language." },
         { key: "sch_clock", label: "Time", type: "select", default: "auto",
           options: [{ value: "auto", label: "Like this computer" }, { value: "12", label: "7:30 PM" }, { value: "24", label: "19:30" }],
           tooltip: "12 or 24 hour clock" },
@@ -44,6 +44,7 @@
         ".spore-sch-row { display: flex; align-items: center; gap: .8em; padding: .45em .7em; border-left: .2em solid transparent; box-sizing: border-box; min-width: 0; }\n" +
         ".spore-sch-row.is-next { border-left-color: var(--sch-accent); }\n" +
         ".spore-sch-when { flex: none; min-width: 6.2em; }\n" +
+        ".spore-sch-row.is-cut { display: none; }\n" +
         ".spore-sch-when b { display: block; color: var(--sch-accent); }\n" +
         ".spore-sch-when span { font-variant-numeric: tabular-nums; }\n" +
         ".spore-sch-what { min-width: 0; flex: 1; }\n" +
@@ -55,6 +56,8 @@
         ".is-cards .spore-sch-rows { flex-direction: row; flex: 1; }\n" +
         ".is-cards .spore-sch-row { flex: 1 1 0; flex-direction: column; align-items: flex-start; border-left: 0; border-top: .2em solid transparent; gap: .4em; }\n" +
         ".is-cards .spore-sch-row.is-next { border-top-color: var(--sch-accent); }\n" +
+        ".is-cards .spore-sch-when { min-width: 0; max-width: 100%; }\n" +
+        ".is-cards .spore-sch-when > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n" +
         ".is-cards .spore-sch-what { flex: none; max-width: 100%; }\n" +
         ".is-cards .spore-sch-what > * { white-space: normal; }\n" +
         ".is-next-only .spore-sch-row { font-size: 1.25em; }\n" +
@@ -64,8 +67,8 @@
 
     function dayText(date, now, style) {
         var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-        if (sameDay(date, now)) { return "Today"; }
-        if (sameDay(date, tomorrow)) { return "Tomorrow"; }
+        if (sameDay(date, now)) { return words().today; }
+        if (sameDay(date, tomorrow)) { return words().tomorrow; }
         /* A week or more away, a day name alone would be read as this week's. */
         var far = date - new Date(now.getFullYear(), now.getMonth(), now.getDate()) >= 7 * 86400000;
         if (style === "date" || far) { return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
@@ -77,6 +80,33 @@
         if (clock === "12") { opt.hour12 = true; }
         if (clock === "24") { opt.hour = "2-digit"; opt.hourCycle = "h23"; }
         return date.toLocaleTimeString(undefined, opt);
+    }
+
+    /* The words around the times: in the page's language, like its day names. locale is for tests. */
+    var spoken = null;
+    function words(locale) {
+        if (spoken && !locale) { return spoken; }
+        var out = { today: "Today", tomorrow: "Tomorrow", now: "now", until: untilText };
+        try {
+            var day = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }), lang = day.resolvedOptions().locale;
+            if (!/^en\b/i.test(lang)) {
+                var upper = function (s) { return s.charAt(0).toLocaleUpperCase(lang) + s.slice(1); };
+                out = { today: upper(day.format(0, "day")), tomorrow: upper(day.format(1, "day")), now: day.format(0, "second"),
+                    until: function (ms) { return untilIn(lang, ms); } };
+            }
+        } catch (e) { /* an old browser: English */ }
+        if (!locale) { spoken = out; }
+        return out;
+    }
+
+    /* "in 2 Std. 5 Min.": languages that end with the unit get the minutes added, others the hours alone. */
+    function untilIn(lang, ms) {
+        var say = new Intl.RelativeTimeFormat(lang, { style: "short" }), min = Math.max(1, Math.round(ms / 60000)), h = Math.floor(min / 60);
+        if (min < 60) { return say.format(min, "minute"); }
+        if (h >= 24) { return say.format(Math.floor(h / 24), "day"); }
+        function unit(n, name) { return new Intl.NumberFormat(lang, { style: "unit", unit: name, unitDisplay: "short" }).format(n); }
+        var text = say.format(h, "hour");
+        return min % 60 && text.slice(-unit(h, "hour").length) === unit(h, "hour") ? text + " " + unit(min % 60, "minute") : text;
     }
 
     function untilText(ms) {
@@ -101,7 +131,7 @@
         return ((data && data.segments) || []).map(function (s) {
             var start = new Date(s.start), end = s.end ? new Date(s.end) : new Date(start.getTime() + 4 * 3600000);
             return { start: start, end: end, title: s.title || "", category: s.category || "", cancelled: !!s.cancelled };
-        }).filter(function (s) { return s.end > now && (cfg.sch_cancelled || !s.cancelled); })
+        }).filter(function (s) { return s.end > now && (!s.cancelled || (cfg.sch_cancelled && cfg.sch_layout !== "next")); })
             .sort(function (a, b) { return a.start - b.start; })
             .slice(0, cfg.sch_layout === "next" ? 1 : cfg.sch_count);
     }
@@ -142,18 +172,29 @@
             if (title && category) { what.appendChild(K.make("small", "", category)); }
             row.appendChild(what);
             if (s === next && cfg.sch_countdown) {
-                row.appendChild(K.make("div", "spore-sch-in", s.start <= now ? "now" : untilText(s.start - now)));
+                row.appendChild(K.make("div", "spore-sch-in", s.start <= now ? words().now : words().until(s.start - now)));
             }
             rows.appendChild(row);
         });
         host.appendChild(rows);
+        K.refit(host, function () { cutRows(host, rows, cfg.sch_layout === "cards"); });
+    }
+
+    /* Leaves out the streams at the end of a list that don't fit the block, instead of cutting one in half. */
+    function cutRows(host, rows, cards) {
+        var all = Array.prototype.slice.call(rows.children);
+        all.forEach(function (row) { row.classList.remove("is-cut"); });
+        if (cards || !host.clientHeight) { return; }
+        all.filter(function (row, i) { return i > 0 && row.offsetTop + row.offsetHeight > host.clientHeight; })
+            .forEach(function (row) { row.classList.add("is-cut"); });
     }
 
     K.define("stream_schedule", {
         fields: FIELDS,
+        words: words,
         css: CSS,
         editor: {
-            size: { w: 640, h: 380 },
+            size: { w: 640, h: 480 },
             style: { font_size: 22, color: "#ffffff", font_family: "Arial", background_color: "rgba(15,15,25,0.86)" },
             content: ["sch_title", "sch_empty", "sch_vacation"],
             settings: [["Streams", ["sch_count", "sch_show_title", "sch_show_category", "sch_countdown", "sch_cancelled"]],
@@ -164,7 +205,7 @@
         mount: function (host, cfg, ctx) {
             var data = null;
             function draw() { paint(host, cfg, data, new Date()); }
-            function ask() { if (ctx.socket) { ctx.socket.emit("stream_schedule_request", {}); } }
+            function ask(fresh) { if (ctx.socket) { ctx.socket.emit("stream_schedule_request", fresh === true ? { fresh: true } : {}); } }
             draw();
             if (ctx.socket) {
                 ctx.socket.on("stream_schedule_update", function (d) {
@@ -172,11 +213,11 @@
                     if (d && d.ok) { data = d; draw(); }
                 });
                 ctx.socket.on("connect", ask);
-                setInterval(ask, REFRESH_MS);
+                setInterval(function () { ask(); }, REFRESH_MS);
                 setInterval(draw, REPAINT_MS);
                 ask();
             }
-            return { action: function (target) { if (target === "schedule_refresh") { ask(); } } };
+            return { action: function (target) { if (target === "schedule_refresh") { ask(true); } } };
         },
         sample: function (host, cfg) {
             var now = new Date(), day = function (n, h, m) { return new Date(now.getFullYear(), now.getMonth(), now.getDate() + n, h, m).toISOString(); };

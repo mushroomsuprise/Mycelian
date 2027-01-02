@@ -60,6 +60,9 @@ def test_warning_once_per_ad_then_break_and_end(ads):
     assert ads.state == am.BREAK and ads.said[-1] == "Ads for 90 s"
     snap = ads.snapshot()
     assert snap["break_left"] == 90 and snap["state"] == "break"
+    t.t += 30  # an overlay that loads now still knows how long the break is
+    assert (ads.snapshot()["break_left"], ads.snapshot()["break_seconds"]) == (60, 90)
+    t.t -= 30
     t.t += 91
     ads.tick()
     assert ads.state == am.IDLE and ads.said[-1] == "Ads are over, welcome back!"

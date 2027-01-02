@@ -8,7 +8,9 @@ Bundle layout (a zip)::
     manifest.json            {"format": "mycelian-template-bundle", "format_version": 1, ...}
     template/model.json      the Spore Studio model (the editor's sidecar)
     template/config.json     the template's Source Settings (values are carried over)
-    assets/<files>           everything in assets/<template>/ (media and fonts only)
+    assets/<files>           everything in assets/<template>/ (media and fonts only), and the media it
+                             uses from other folders
+    fonts/<files>            fonts it uses that don't come with Mycelian (:mod:`modules.template_extras`)
 
 The HTML is not shipped: installing compiles it again from the model, so a bundle can't
 smuggle in a hand-made page. (A model's own Advanced JS still runs in the overlay, as with
@@ -121,6 +123,7 @@ def template_assets(name: str) -> List[Tuple[str, str]]:
 
 def export_bundle(template_name: str, out_path: str) -> str:
     """Write ``out_path`` (``.mycelian``) for a Spore Studio template. Returns the path written."""
+    from . import template_extras
     from .spore_studio import template_parser_back
     from .spore_studio.save_pipeline import _validate_name
 
@@ -128,20 +131,27 @@ def export_bundle(template_name: str, out_path: str) -> str:
     model = template_parser_back.load_sidecar(name)
     if not model:
         raise BundleError(f"“{name}” isn't a Spore Studio template, so it can't be shared as a bundle.")
-    config = template_config(name)
-    files = template_assets(name)
-    manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "template_name": name,
-                "app_version": _app_version(), "created": time.time(), "assets": [rel for rel, _ in files]}
+    model, config, files = template_extras.bring_media(name, model, template_config(name), template_assets(name))
+    fonts = template_extras.own_fonts([model, config])
+    manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "template_name": name, "app_version": _app_version(),
+                "created": time.time(), "assets": [rel for rel, _ in files], "fonts": sorted(fonts)}
     if not out_path.lower().endswith(EXTENSION):
         out_path += EXTENSION
     tmp = out_path + ".tmp"
-    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("manifest.json", json.dumps(manifest, indent=2))
-        zf.writestr("template/model.json", json.dumps(model, indent=2, ensure_ascii=False))
-        zf.writestr("template/config.json", json.dumps(config, indent=2, ensure_ascii=False))
-        for rel, full in files:
-            zf.write(full, f"assets/{rel}")
-    os.replace(tmp, out_path)
+    try:
+        # strict_timestamps: a zip can't hold dates before 1980, and some files have one.
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as zf:
+            zf.writestr("manifest.json", json.dumps(manifest, indent=2))
+            zf.writestr("template/model.json", json.dumps(model, indent=2, ensure_ascii=False))
+            zf.writestr("template/config.json", json.dumps(config, indent=2, ensure_ascii=False))
+            for rel, full in files:
+                zf.write(full, f"assets/{rel}")
+            for font, full in fonts.items():
+                zf.write(full, f"{template_extras.FOLDER}{font}")
+        os.replace(tmp, out_path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     logger.info("Exported template bundle %s (%d assets)", out_path, len(files))
     return out_path
 
@@ -282,14 +292,18 @@ def defuse(value: Any) -> Any:
 def free_name(wanted: str, also_taken: Iterable[str] = ()) -> str:
     """``wanted`` or ``wanted 2``, ``wanted 3``… with no template HTML and no non-empty assets folder."""
     from .spore_studio.containers import APP_PAGES, container_route_exists
-    from .spore_studio.save_pipeline import check_name
+    from .spore_studio.save_pipeline import MAX_NAME_LENGTH, WINDOWS_DEVICE_NAMES, check_name
 
+    # Room for " 999". A file from before these limits still installs, under a shorter name.
     base = check_name(wanted)
+    base = base if len(base) <= MAX_NAME_LENGTH else base[:MAX_NAME_LENGTH - 4].strip()
     get_template_path, get_assets_path = _paths()
     promised = {str(n).lower() for n in also_taken}
 
     def taken(candidate: str) -> bool:
         if candidate.lower() in promised or candidate.lower() in APP_PAGES or container_route_exists(candidate):
+            return True
+        if candidate.lower() in WINDOWS_DEVICE_NAMES:
             return True
         folder = os.path.join(get_assets_path(), candidate)
         return os.path.exists(get_template_path(f"{candidate}.html")) or (os.path.isdir(folder) and bool(os.listdir(folder)))
@@ -441,6 +455,7 @@ def install_template(zf: zipfile.ZipFile, target: str, model: Dict[str, Any], co
 
 def install_bundle(path: str, name: Optional[str] = None) -> str:
     """Install the bundle as a new template (never overwrites). Returns the installed name."""
+    from . import template_extras
     from .overlay_names import own_events, rewrite
     from .spore_studio.save_pipeline import SporeStudioError
 
@@ -453,6 +468,13 @@ def install_bundle(path: str, name: Optional[str] = None) -> str:
         except SporeStudioError as exc:
             raise BundleError(str(exc)) from exc
         events = own_events(model, original, target)
-        install_template(zf, target, model, config, assets, lambda value: rewrite(value, {original: target}, events))
+        fonts, _left_out = template_extras.font_members(zf, members, [model, config])
+        renamed, written = template_extras.install_fonts(zf, fonts)
+        try:
+            install_template(zf, target, template_extras.point_fonts(model, renamed), template_extras.point_fonts(config, renamed),
+                             assets, lambda value: rewrite(value, {original: target}, events))
+        except Exception:
+            template_extras.remove_fonts(written)
+            raise
     logger.info("Installed template bundle as %r (%d assets)", target, len(assets))
     return target

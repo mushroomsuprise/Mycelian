@@ -23,7 +23,8 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 import pytest  # noqa: E402
 
 from pack_env import HAS_GALLERY, NO_GALLERY, PACKS, PNG, ROOT, env, model, sb  # noqa: E402,F401
-from modules import pack_gallery as pg, template_bundles as tb, template_packs as tp  # noqa: E402
+from modules import pack_gallery as pg, template_bundles as tb, template_extras as te, template_packs as tp  # noqa: E402
+from modules.spore_studio import fonts_registry  # noqa: E402
 
 if not HAS_GALLERY:
     pytest.skip(NO_GALLERY, allow_module_level=True)
@@ -338,6 +339,61 @@ def test_workflows_use_only_what_github_knows_for_a_whole_job():
     for path in (ROOT / "gallery_repo" / ".github" / "workflows").glob("*.yml"):
         head = re.split(r"^    steps:$", path.read_text(encoding="utf-8"), flags=re.MULTILINE)[0]
         assert not re.search(r"\$\{\{[^}]*\b(runner|steps|job|env)\.", head), path.name
+
+
+FONT = b"\x00\x01\x00\x00" + b"brand" * 20
+
+
+def test_a_pack_with_a_font_made_by_the_app_is_listed(env, repo, monkeypatch):
+    fonts = env.assets / "default_assets" / "fonts"
+    fonts.mkdir(parents=True, exist_ok=True)
+    (fonts / "My Brand.ttf").write_bytes(FONT)
+    monkeypatch.setattr(fonts_registry, "get_assets_path", lambda rel="": str(env.assets / rel))
+    monkeypatch.setattr(fonts_registry, "_fonts_listing_cache", None)
+    monkeypatch.setattr(te, "own_fonts", lambda value: {"My Brand.ttf": str(fonts / "My Brand.ttf")})
+    data = Path(ready(env)).read_bytes()
+    info = tool.inspect(data)
+    assert info["fonts"] == ["My Brand.ttf"] and not info["custom_code"]
+    text = tool.report(info)
+    assert "fonts: 1" in text and "licenses" in text and "My Brand.ttf" in text
+    assert tool.add(repo, data, "d") == "signs-lights"
+    assert "licenses" not in tool.report(tool.inspect(packed(env)))
+
+
+def test_the_tool_and_the_app_have_the_same_font_rules():
+    assert set(tool.FONTS) == set(fonts_registry.FONT_EXTS) and tool.FONT_STARTS == te._FONT_STARTS
+    assert (tool.MAX_FONTS, tool.MAX_FONT_BYTES) == (te.MAX_FONTS, te.MAX_FONT_BYTES)
+    assert tool.BAD_NAME.pattern == tb._BAD_NAME.pattern and tool.BAD_NAME.flags == tb._BAD_NAME.flags
+
+
+@pytest.mark.parametrize("start", te._FONT_STARTS)
+def test_every_kind_of_font_is_accepted(env, start):
+    assert tool.inspect(packed(env, {"fonts/a.WOFF2": start + b"x"}))["fonts"] == ["a.WOFF2"]
+
+
+@pytest.mark.parametrize("extra, message", [
+    ({"fonts/a.ttf": "MZ not a font"}, "isn't a font"), ({"fonts/a.ttf": ""}, "isn't a font"), ({"fonts/a.exe": FONT}, "isn't a font"),
+    ({"fonts/a.png": FONT}, "isn't a font"), ({"fonts/more/a.ttf": FONT}, "don't belong"), ({"fonts/con.ttf": FONT}, "every computer"),
+    ({"fonts/a?.ttf": FONT}, "every computer"), ({"fonts/a.ttf": FONT, "fonts/A.ttf": FONT}, "Two fonts"),
+    ({f"fonts/{n}.ttf": FONT for n in range(51)}, "more than 50"),
+])
+def test_fonts_the_app_would_leave_out_are_refused(env, extra, message):
+    with pytest.raises(tool.Problem, match=message):
+        tool.inspect(packed(env, extra))
+    with zipfile.ZipFile(env.tmp / "odd.zip") as zf:
+        _used, skipped = te.font_members(zf, {i.filename: i for i in zf.infolist()}, [])
+    assert skipped
+
+
+def test_a_font_that_is_too_large_or_damaged_is_refused(env, monkeypatch):
+    data = packed(env, {"fonts/a.ttf": FONT})
+    with zipfile.ZipFile(env.tmp / "odd.zip") as zf:
+        at = zf.getinfo("fonts/a.ttf").header_offset
+    with pytest.raises(tool.Problem, match="damaged"):
+        tool.inspect(data[:at] + b"XXXX" + data[at + 4:])
+    monkeypatch.setattr(tool, "MAX_FONT_BYTES", 10)
+    with pytest.raises(tool.Problem, match="larger than"):
+        tool.inspect(data)
 
 
 def two_templates(env, names, scripts=("one()", "two()")):

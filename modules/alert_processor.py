@@ -30,6 +30,7 @@ from collections import deque
 from types import SimpleNamespace
 
 from . import alert_template_ties, audio_ducking
+from .alert_payloads import with_common_names
 from .alertutils import AlertObj, initialize_alert_state
 from .hub_safe_lock import HubSafeLock
 from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
@@ -538,10 +539,8 @@ def _process_alert(alert: AlertObj):
         # Copy for JSON serialization; the AlertObj itself stays unchanged.
         alert_data = dict(vars(alert))
         _drop_missing_alert_audio(alert_data)
-        if str(alert_data.get("alert_type") or "").startswith("hype_train"):
-            # The names overlay rules use, as instant alerts send them.
-            alert_data.setdefault("level", alert_data.get("hype_train_level"))
-            alert_data.setdefault("total", alert_data.get("hype_train_total"))
+        # The names overlay rules use, the same as instant alerts.
+        alert_data = with_common_names(alert_data)
         try:
             from . import alert_rules
 

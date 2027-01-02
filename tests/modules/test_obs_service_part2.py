@@ -523,6 +523,47 @@ def test_scene_browser_urls_locked():
     }
 
 
+def _repoint_client():
+    client = FakeOBS(
+        browser_inputs=[{"inputName": n} for n in ("Scene", "Scene mic", "Other", "Site", "File", "Broken", "")],
+        settings={
+            "Scene": {"url": "http://localhost:5000/Main?x=1"},
+            "Scene mic": {"url": "127.0.0.1:5000/main"},
+            "Other": {"url": "http://127.0.0.1:5000/main_2"},
+            "Site": {"url": "https://example.com/main"},
+            "File": {"url": "http://127.0.0.1:5000/main", "is_local_file": True},
+            "Broken": RuntimeError("gone"),
+        },
+    )
+    client.changed = []
+    client.set_input_settings = lambda name, settings, overlay: client.changed.append((name, settings, overlay))
+    return client
+
+
+def test_repoint_browser_sources_locked():
+    """A scene got another address: only its own browser sources follow (SCENES-GAP-2)."""
+    with pytest.raises(RuntimeError):
+        obs.ObsServiceImpl()._repoint_browser_sources_locked(5000, "main", "live", True)
+    client = _repoint_client()
+    assert svc_with(client)._repoint_browser_sources_locked(5000, "main", "live", False) == ["Scene", "Scene mic"]
+    assert client.changed == [], "only looking changes nothing"
+    assert svc_with(client)._repoint_browser_sources_locked("5000", "main", "live", True) == ["Scene", "Scene mic"]
+    assert client.changed == [("Scene", {"url": "http://localhost:5000/live?x=1"}, True),
+                              ("Scene mic", {"url": "http://127.0.0.1:5000/live"}, True)]
+    # Main -> main: the one that is right already is left alone.
+    assert svc_with(_repoint_client())._repoint_browser_sources_locked(5000, "Main", "main", False) == ["Scene"]
+
+
+def test_repoint_browser_sources_blocking():
+    def ask(svc):
+        return svc.repoint_browser_sources_blocking(port=5000, old_route="a", new_route="b", apply=True, timeout_s=0.01)
+
+    assert ask(obs.ObsServiceImpl()) == (False, [])
+    assert ask(connected_svc(done_future((True, None, ["Scene"])))) == (True, ["Scene"])
+    assert ask(connected_svc(done_future((False, "x", None)))) == (False, [])
+    assert ask(connected_svc(done_future(exc=TimeoutError()))) == (False, [])
+
+
 def test_scene_browser_urls_locked_scene_list_error():
     client = FakeOBS(inputs=[{"inputName": "A"}], browser_inputs=[], scenes=RuntimeError("down"))
     assert svc_with(client)._scene_browser_urls_locked() == {"taken_names": ["A"], "urls_by_scene": {}}

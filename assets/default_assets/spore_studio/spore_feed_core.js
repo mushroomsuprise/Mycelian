@@ -32,10 +32,25 @@
         return cur;
     }
 
+    /* What one entry of a list is called: a waiting viewer, a poll option or a song is an
+       object, and a text shows its name. '' for an entry without one. */
+    var NAME_KEYS = ['name', 'username', 'title', 'label', 'question', 'text'];
+    function entryName(entry) {
+        if (entry == null) { return ''; }
+        if (typeof entry !== 'object') { return String(entry); }
+        for (var i = 0; i < NAME_KEYS.length; i++) {
+            var v = entry[NAME_KEYS[i]];
+            if (v != null && v !== '' && typeof v !== 'object') { return String(v); }
+        }
+        return '';
+    }
+
+    function entryText(entry) { return entryName(entry) || text(entry); }
+
     function text(raw) {
         if (raw == null) { return ''; }
-        if (Array.isArray(raw) && raw.every(function (v) { return v == null || typeof v !== 'object'; })) {
-            return raw.join(', ');
+        if (Array.isArray(raw) && raw.every(function (v) { return v == null || typeof v !== 'object' || entryName(v) !== ''; })) {
+            return raw.map(entryName).join(', ');
         }
         if (typeof raw === 'object') {
             try { return JSON.stringify(raw); } catch (e) { return String(raw); }
@@ -58,10 +73,14 @@
         tip: 'donation', subscription: 'sub', gift_sub: 'giftsub', giftsubs: 'giftsub', follower: 'follow'
     };
 
+    function alertKind(name) {
+        var raw = String(name == null ? '' : name).trim().toLowerCase();
+        return ALERT_ALIASES[raw] || raw;
+    }
+
     function alertType(payload) {
         if (!payload || typeof payload !== 'object') { return ''; }
-        var raw = String(payload.alert_type || payload.alerttype || payload.type || '').toLowerCase();
-        return ALERT_ALIASES[raw] || raw;
+        return alertKind(payload.alert_type || payload.alerttype || payload.type || '');
     }
 
     /* The alert kinds a filter accepts ([] = any): alert_types, else the single alert_type. */
@@ -115,10 +134,24 @@
 
     /* ------------------------------------------------------------ filters */
 
+    /* A check on the alert kind or the sub tier compares what they mean: a Twitch cheer is
+       "bit", and tier "1000" is 1. */
+    function sameWords(r, value) {
+        if (r.field === 'alert_type') { return alertKind(value); }
+        var tier = normalizeSubTier(value);
+        return tier == null ? value : tier;
+    }
+
     function rule(r, payload) {
         var raw = get(payload, r.field);
         var op = r.op || 'eq';
         var want = r.value == null ? '' : String(r.value);
+        if ((r.field === 'alert_type' || r.field === 'tier') && raw != null && raw !== '' && typeof raw !== 'object') {
+            raw = sameWords(r, raw);
+            want = op === 'regex' ? want : want.split(/([\n,]+)/).map(function (part, i) {
+                return i % 2 || part.trim() === '' ? part : String(sameWords(r, part));
+            }).join('');
+        }
         var got = text(raw);
         var gl = got.toLowerCase();
         var wl = want.toLowerCase();
@@ -132,12 +165,12 @@
             case 'ne': return numeric ? gn !== wn : gl !== wl;
             case 'contains':
                 if (Array.isArray(raw)) {
-                    return raw.some(function (x) { return text(x).toLowerCase() === wl; });
+                    return raw.some(function (x) { return entryText(x).toLowerCase() === wl; });
                 }
                 return gl.indexOf(wl) >= 0;
             case 'not_contains':
                 if (Array.isArray(raw)) {
-                    return !raw.some(function (x) { return text(x).toLowerCase() === wl; });
+                    return !raw.some(function (x) { return entryText(x).toLowerCase() === wl; });
                 }
                 return gl.indexOf(wl) < 0;
             case 'starts_with': return gl.indexOf(wl) === 0;
@@ -151,7 +184,7 @@
             case 'between':
                 parts = want.split(',');
                 if (parts.length < 2 || got === '' || isNaN(gn)) { return false; }
-                return gn >= Number(parts[0]) && gn <= Number(parts[1]);
+                return gn >= Math.min(Number(parts[0]), Number(parts[1])) && gn <= Math.max(Number(parts[0]), Number(parts[1]));
             case 'in_list': return list(want).indexOf(gl) >= 0;
             case 'not_in_list': return list(want).indexOf(gl) < 0;
             case 'empty': return isEmpty;
@@ -201,6 +234,21 @@
         return out;
     }
 
+    /* What "Ignore repeats" compares: the event without what is new every time it is sent (its
+       ids, its time, its place in the alert queue and the picture picked for it). */
+    var REPEAT_IGNORES = {
+        event_id: 1, timestamp: 1, alert_id: 1, queue_seq: 1, queue_holders: 1, redemption_id: 1,
+        message_id: 1, twmsgid: 1, images: 1, alert_media: 1, gif_dir: 1, gif_name: 1
+    };
+    function repeatKey(payload) {
+        var out = {};
+        Object.keys(payload).forEach(function (k) {
+            if (REPEAT_IGNORES[k] || (k === 'id' && payload.type === 'chat')) { return; }
+            out[k] = payload[k];
+        });
+        return text(out);
+    }
+
     /* Shared filter check. ``state`` carries rate-limit memory for one feed. ``eventName``
        (optional): the event the payload came on. Alert kind and tier checks only apply to
        alerts (isAlertPayload); other events of the same rule pass them. */
@@ -244,8 +292,11 @@
             if (state.stamps.length >= filters.max_per_minute) { return false; }
         }
         if (filters.dedupe_ms > 0) {
-            var key = text(payload);
+            var key = repeatKey(payload);
             state.recent = state.recent || {};
+            Object.keys(state.recent).forEach(function (k) {
+                if (now - state.recent[k] >= filters.dedupe_ms) { delete state.recent[k]; }
+            });
             if (state.recent[key] && now - state.recent[key] < filters.dedupe_ms) { return false; }
             state.recent[key] = now;
         }
@@ -261,7 +312,7 @@
         var name = (cut >= 0 ? m.slice(0, cut) : m).trim().toLowerCase();
         var arg = cut >= 0 ? m.slice(cut + 1) : '';
         if (Array.isArray(value)) {
-            if (name === 'join') { return value.join(arg === '' ? ', ' : arg); }
+            if (name === 'join') { return value.map(entryText).join(arg === '' ? ', ' : arg); }
             if (name === 'count') { return String(value.length); }
             value = text(value);
         }
@@ -315,12 +366,15 @@
         return s;
     }
 
-    function render(template, data) {
+    /* ``marked``: event values come out with their < and & marked, so richHtml() can tell them from
+       the tags the user typed. */
+    function render(template, data, marked) {
         return String(template == null ? '' : template).replace(
             /\{([^{}|]+)((?:\|[^{}|]*)*)\}/g,
             function (all, field, mods) {
                 var raw = get(data, field.trim());
                 var value = raw == null ? '' : (typeof raw === 'object' && !Array.isArray(raw) ? text(raw) : raw);
+                if (marked) { value = Array.isArray(value) ? value.map(markValue) : typeof value === 'string' ? markValue(value) : value; }
                 if (mods) {
                     mods.split('|').slice(1).forEach(function (m) {
                         if (m !== '') { value = mod(value, m); }
@@ -330,6 +384,83 @@
                 return value == null ? '' : String(value);
             }
         );
+    }
+
+    /* ------------------------------------------------------------ text with formatting */
+
+    /* Typed text may hold a few formatting tags; everything else in it shows as typed. The server
+       does the same when the page loads (Python: modules/spore_studio/text_format.py): keep the two
+       alike. */
+    var TEXT_TAGS = { b: 1, i: 1, u: 1, s: 1, strong: 1, em: 1, small: 1, big: 1, sub: 1, sup: 1, span: 1 };
+    var TEXT_STYLES = {
+        color: 1, 'background-color': 1, background: 1, opacity: 1, 'font-size': 1, 'font-weight': 1, 'font-style': 1,
+        'font-family': 1, 'font-variant': 1, 'letter-spacing': 1, 'word-spacing': 1, 'line-height': 1, 'text-decoration': 1,
+        'text-transform': 1, 'text-shadow': 1, 'vertical-align': 1, 'white-space': 1, padding: 1, 'border-radius': 1
+    };
+    var TEXT_TAG_RE = /<(\/?)([a-z]+)((?:\s+style\s*=\s*(?:"[^"<>]*"|'[^'<>]*'))?)\s*(\/?)>/gi;
+    var MARK_LT = '\uE000';
+    var MARK_AMP = '\uE001';
+
+    function markValue(value) {
+        return text(value).replace(/</g, MARK_LT).replace(/&/g, MARK_AMP);
+    }
+
+    function escapeHtml(value) {
+        return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    /* A span's style when it only sets how text looks, '' when there is none, null when it may not be used. */
+    function textStyle(attribute) {
+        if (!attribute) { return ''; }
+        var css = attribute.replace(/^\s+style\s*=\s*/i, '').slice(1, -1);
+        var out = [];
+        var parts = css.split(';');
+        for (var i = 0; i < parts.length; i++) {
+            if (!parts[i].trim()) { continue; }
+            var cut = parts[i].indexOf(':');
+            var name = parts[i].slice(0, Math.max(0, cut)).trim().toLowerCase();
+            var value = parts[i].slice(cut + 1).trim();
+            if (TEXT_STYLES[name] !== 1 || !/^[\w\s#%.,()+\-'"!]+$/.test(value)) { return null; }
+            if (/(?:url|image|image-set|expression|element|attr)\s*\(/i.test(value)) { return null; }
+            out.push(name + ': ' + value);
+        }
+        return out.join('; ');
+    }
+
+    function formatText(value) {
+        var src = String(value == null ? '' : value);
+        var out = [];     /* pieces of HTML */
+        var open = [];    /* {tag, at, typed}: tags waiting for their end */
+        var last = 0;
+        src.replace(TEXT_TAG_RE, function (typed, slash, name, attribute, self, at) {
+            var tag = name.toLowerCase();
+            out.push(escapeHtml(src.slice(last, at)));
+            last = at + typed.length;
+            if (tag === 'br' && !slash && !attribute) { out.push('<br>'); return typed; }
+            if (TEXT_TAGS[tag] !== 1 || self || (attribute && (slash || tag !== 'span'))) { out.push(escapeHtml(typed)); return typed; }
+            if (!slash) {
+                var style = textStyle(attribute);
+                if (style === null) { out.push(escapeHtml(typed)); return typed; }
+                open.push(tag);
+                out.push('<' + tag + (style ? ' style="' + escapeHtml(style) + '"' : '') + '>');
+                return typed;
+            }
+            if (open.lastIndexOf(tag) < 0) { out.push(escapeHtml(typed)); return typed; }
+            for (;;) {  /* tags opened inside this one end with it */
+                var inner = open.pop();
+                out.push('</' + inner + '>');
+                if (inner === tag) { break; }
+            }
+            return typed;
+        });
+        out.push(escapeHtml(src.slice(last)));
+        while (open.length) { out.push('</' + open.pop() + '>'); }
+        return out.join('');
+    }
+
+    /* HTML for a text whose event values were marked (item.rich, actionRich). */
+    function richHtml(rich) {
+        return formatText(rich).split(MARK_LT).join('&lt;').split(MARK_AMP).join('&amp;');
     }
 
     /* ------------------------------------------------------------ formula language */
@@ -712,6 +843,30 @@
     var TEXT_KEYS = ['username', 'message', 'label', 'result', 'text'];
     var VALUE_KEYS = ['value', 'amount', 'amt_cheered', 'gift_qty', 'quantity', 'total', 'count'];
 
+    /* An alert's own number, by kind. A queued alert carries the fields of every kind (unused
+       ones are 0), so the first one that is there says nothing. Kinds without a number of their
+       own (a follow, a sub) have none, and an action that counts then counts 1. */
+    var ALERT_VALUE_KEYS = {
+        bit: ['amt_cheered', 'amount', 'quantity'],
+        giftsub: ['gift_qty', 'quantity', 'amount'],
+        donation: ['amount', 'donation_amount']
+    };
+    var ALERT_KINDS = { follow: 1, sub: 1, resub: 1, giftsub: 1, bit: 1, donation: 1, raid: 1, hype_train: 1, point: 1, streak: 1 };
+
+    function ownNumber(payload) {
+        var kind = payload.alert_type ? alertType(payload) : '';
+        if (!ALERT_KINDS[kind]) { return first(payload, VALUE_KEYS); }
+        var keys = ALERT_VALUE_KEYS[kind] || ['amount', 'count'];
+        /* A train's total keeps growing, so only its end counts as an amount. */
+        if (kind === 'hype_train') { keys = /end$/.test(String(payload.type || payload.alert_type)) ? ['total'] : []; }
+        keys = ['value'].concat(keys);
+        for (var i = 0; i < keys.length; i++) {
+            var v = payload[keys[i]];
+            if (v != null && v !== '' && v !== 0 && v !== '0') { return v; }
+        }
+        return '';
+    }
+
     function first(obj, keys) {
         for (var i = 0; i < keys.length; i++) {
             if (obj[keys[i]] != null && obj[keys[i]] !== '') { return obj[keys[i]]; }
@@ -732,13 +887,53 @@
     }
 
     /* One payload -> the item every action receives: value (number result), text, username. */
+    /* An instant alert's alert_type only repeats its type ("cheer"): texts show the kind. */
+    function repeatsType(payload) { return payload.alert_type != null && payload.alert_type === payload.type; }
+
     /* The payload's own alert_type / tier (only those it has). */
     function rawAlertFields(payload) {
         var out = {};
         ['alert_type', 'tier'].forEach(function (k) {
+            if (k === 'alert_type' && repeatsType(payload)) { return; }
             if (Object.prototype.hasOwnProperty.call(payload, k)) { out[k] = payload[k]; }
         });
+        if (payload.what_happened == null) { out.what_happened = whatHappened(payload); }
         return out;
+    }
+
+    /* {what_happened} in a text: what an alert says someone did, after their name ("cheered 100
+       bits"). '' for anything that isn't an alert. */
+    function whatHappened(payload) {
+        function most() {
+            return Array.prototype.reduce.call(arguments, function (top, key) { return Math.max(top, Number(payload[key]) || 0); }, 0);
+        }
+        function count(n, one, many) { return n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many); }
+        var n;
+        switch (alertType(payload)) {
+            case 'follow': return 'followed';
+            case 'sub': return 'subscribed';
+            case 'resub':
+                n = most('cumulative_months', 'resub_month');
+                return 'resubscribed' + (n > 1 ? ' (' + count(n, 'month', 'months') + ')' : '');
+            case 'giftsub': return 'gifted ' + count(most('gift_qty', 'quantity') || 1, 'sub', 'subs');
+            case 'bit':
+                n = most('amt_cheered', 'amount', 'quantity');
+                return n ? 'cheered ' + (String(payload.platform).toLowerCase() === 'kick' ? count(n, 'Kick', 'Kicks') : count(n, 'bit', 'bits')) : 'cheered';
+            case 'donation':
+                n = most('amount', 'donation_amount');
+                return n ? 'tipped ' + (n % 1 ? n.toFixed(2) : n.toLocaleString('en-US')) + (payload.currency ? ' ' + payload.currency : '') : 'tipped';
+            case 'raid':
+                n = most('raider_count', 'viewers', 'quantity');
+                return 'raided' + (n ? ' with ' + count(n, 'viewer', 'viewers') : '');
+            case 'point': return 'redeemed ' + (payload.alert_name || payload.title || 'a reward');
+            case 'streak':
+                n = most('streak_count');
+                return n ? 'watched ' + count(n, 'stream', 'streams') + ' in a row' : 'watched another stream';
+            case 'hype_train':
+                n = most('hype_train_level', 'level');
+                return n ? 'Hype train level ' + n : 'Hype train';
+        }
+        return '';
     }
 
     function buildItem(feed, payload, valueKind, opts) {
@@ -754,9 +949,9 @@
         var item = {};
         Object.keys(payload).forEach(function (k) { item[k] = payload[k]; });
         var who = first(payload, TEXT_KEYS);
-        if (Array.isArray(who)) { who = who.join(', '); }
+        if (Array.isArray(who)) { who = text(who); }
         item.username = who == null ? '' : who;
-        var base = first(payload, VALUE_KEYS);
+        var base = ownNumber(raw0);
         var formula = String(v.number == null ? '' : v.number).trim();
         var value;
         if (formula) {
@@ -786,11 +981,14 @@
         } else {
             txt = item.username !== '' ? String(item.username) : (shown === '' ? '' : String(shown));
         }
-        if (txt === '' && v.fallback) { txt = String(v.fallback); }
+        var rich = v.text ? render(v.text, Object.assign({}, item, rawAlertFields(raw0), { value: shown }), true) : markValue(txt);
+        if (txt === '' && v.fallback) { txt = rich = String(v.fallback); }
         item.text = txt;
         item.custom_text = !!v.text;
         /* The value as shown (kept out of the item's own fields). */
         Object.defineProperty(item, 'shown', { value: shown, enumerable: false, writable: true, configurable: true });
+        /* The text for richHtml(): typed tags work, values from the event stay plain text. */
+        Object.defineProperty(item, 'rich', { value: rich, enumerable: false, writable: true, configurable: true });
         return item;
     }
 
@@ -840,13 +1038,18 @@
     /* An action's own text ("Text" in the Action step), or null when it uses the Value step's.
        Fields come from the event itself ({message}, {user.name}); {value} is the Value step's
        result as shown. */
-    function actionText(action, item, payload) {
+    function actionText(action, item, payload, marked) {
         if (!action || action.text == null || action.text === '') { return null; }
         item = item || {};
         var data = Object.assign({}, item, (payload && typeof payload === 'object') ? payload : {});
+        if (payload && typeof payload === 'object' && repeatsType(payload) && item.alert_type) { data.alert_type = item.alert_type; }
         data.value = item.shown != null ? item.shown : item.value;
-        return render(String(action.text), data);
+        if (data.what_happened == null) { data.what_happened = whatHappened(data); }
+        return render(String(action.text), data, marked);
     }
+
+    /* The same text for richHtml(). */
+    function actionRich(action, item, payload) { return actionText(action, item, payload, true); }
 
     /* The requestId a Twitch API rule sends and listens for (Python: twitch_request_id). */
     function twitchRequestId(elementId, feedId) {
@@ -866,7 +1069,11 @@
         return entries.map(function (entry) {
             var row = {};
             Object.keys(payload || {}).forEach(function (k) { row[k] = payload[k]; });
-            if (entry && typeof entry === 'object') { Object.keys(entry).forEach(function (k) { row[k] = entry[k]; }); }
+            if (entry && typeof entry === 'object') {
+                Object.keys(entry).forEach(function (k) { row[k] = entry[k]; });
+                /* "Everyone's name" of a poll option or a song is what it is called. */
+                if (row.username == null || row.username === '') { row.username = entryName(entry); }
+            }
             else { row.username = String(entry); row.item = entry; }
             return row;
         });
@@ -924,14 +1131,40 @@
         return out;
     }
 
+    /* How likely a prize wheel slice is compared with the others: 1 unless it says so. */
+    function wheelChance(slice) {
+        var n = Number(slice && slice.chance);
+        return slice && slice.chance != null && slice.chance !== '' && isFinite(n) ? Math.min(1000, Math.max(0.1, n)) : 1;
+    }
+
+    /* Where each slice starts, in degrees, and 360 at the end: slice i goes from edges[i] to
+       edges[i + 1]. A slice is as wide as its chance, so the wheel shows the real odds. */
+    function wheelEdges(slices) {
+        var chances = (slices || []).map(wheelChance);
+        var total = chances.reduce(function (sum, c) { return sum + c; }, 0);
+        var at = 0, edges = [0];
+        chances.forEach(function (c, i) {
+            at += c;
+            edges.push(i === chances.length - 1 ? 360 : (at / total) * 360);
+        });
+        return edges;
+    }
+
+    /* Every slice's chance, or null when they are all the same. */
+    function wheelChances(slices) {
+        var chances = (slices || []).map(wheelChance);
+        return chances.some(function (c) { return c !== chances[0]; }) ? chances : null;
+    }
+
     var api = {
-        get: get, text: text, list: list, alertType: alertType, normalizeSubTier: normalizeSubTier,
-        isAlertPayload: isAlertPayload, tierMatches: tierMatches, alertKinds: alertKinds, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
-        mod: mod, render: render,
+        wheelChance: wheelChance, wheelEdges: wheelEdges, wheelChances: wheelChances,
+        get: get, text: text, entryName: entryName, entryText: entryText, list: list, alertKind: alertKind, alertType: alertType, normalizeSubTier: normalizeSubTier,
+        isAlertPayload: isAlertPayload, whatHappened: whatHappened, tierMatches: tierMatches, alertKinds: alertKinds, rule: rule, filterPasses: filterPasses, filterReport: filterReport,
+        mod: mod, render: render, formatText: formatText, richHtml: richHtml, actionRich: actionRich,
         tokenize: tokenize, parse: parse, compile: compile, fields: fields, run: run,
         runNumber: runNumber, runBool: runBool, truthy: truthy, num: num,
         FUNCTIONS: Object.keys(FUNCTIONS),
-        buildItem: buildItem, actionAmount: actionAmount, actionText: actionText, randomAmount: randomAmount,
+        ownNumber: ownNumber, buildItem: buildItem, actionAmount: actionAmount, actionText: actionText, randomAmount: randomAmount,
         twitchRequestId: twitchRequestId, splitRows: splitRows, UNITS: UNIT,
         upgradeFeed: upgradeFeed
     };

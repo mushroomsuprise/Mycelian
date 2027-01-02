@@ -126,6 +126,8 @@
     var ctx = {
         model: model,
         el: roleEl,
+        /* A counter's name as the lists in the editor show it. */
+        counterName: function (el) { return quote(ed().counterLabel(el.counter.counter_id) || el.id); },
         overlap: function (a, b) {
             var one = roleEl(a), two = roleEl(b);
             if (!one || !two) { return false; }
@@ -268,7 +270,7 @@
                 var row = fieldRow(s.field);
                 var closed = row && row.closest ? row.closest("details:not([open])") : null;
                 if (closed) { return { ring: closed.querySelector("summary"), say: "Open " + s.section + "." }; }
-                return { ring: row || $("#ss-properties-host"), say: s.say };
+                return { ring: row || $("#ss-properties-host"), say: typeof s.say === "function" ? s.say(ctx) : s.say };
             },
             auto: function (s) {
                 if (!s.put) { return false; }
@@ -348,7 +350,7 @@
             sheet: "streamdeck",
             aim: function (s) {
                 return sheetAim("streamdeck", "Stream Deck", $("#ss-streamdeck-host [data-ss-fkey='sd-add']"),
-                    "Press Add Stream Deck key. You can name it " + quote(s.name) + ".");
+                    "Press Add Stream Deck key. Its name is up to you, like " + quote(s.name) + ". You can change it here at any time.");
             },
             auto: function (s) {
                 var n = 1;
@@ -701,7 +703,9 @@
             return { ring: $("#ss-preview-mocks"), say: "Press one of these test buttons, one your overlay should react to." };
         }
         if (!mockEvent(s)) { return { ring: $("#ss-preview-iframe"), say: [s.expect, s.confirm].filter(Boolean).join(" ") }; }
-        return { ring: mockButton(s) || $("#ss-preview-mocks"), say: "Press the " + quote(s.button) + " test button. " + s.expect };
+        // The name on the button itself: the user may have called a key something else.
+        var press = mockButton(s);
+        return { ring: press || $("#ss-preview-mocks"), say: "Press the " + quote((press && press.textContent.trim()) || s.button) + " test button. " + s.expect };
     }
 
     function autoTry(s) {
@@ -1500,6 +1504,7 @@
         input.addEventListener("keydown", function (ev) {
             if (ev.key === "Enter" && !found.empty && found.sure) {
                 ev.preventDefault();
+                ev.stopPropagation(); // or the questions that open now take it as their own Enter
                 showSetup(found.results[0].guide, found.results[0].answers);
             } else if (ev.key === "ArrowDown") {
                 var first = $(".ss-ask__row", list);

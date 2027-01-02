@@ -20,7 +20,8 @@
         { key: "lower", name: "Lower third", w: 1280, h: 200 },
         { key: "widget", name: "Widget", w: 440, h: 620 },
         { key: "720p", name: "720p", w: 1280, h: 720 },
-        { key: "1080p", name: "1080p", w: 1920, h: 1080 }
+        { key: "1080p", name: "1080p", w: 1920, h: 1080 },
+        { key: "vertical", name: "Vertical", w: 1080, h: 1920 }
     ];
     var SHAPE_BOX = { w: 54, h: 32 };
     var SLIDER_MIN_MAX = 30;

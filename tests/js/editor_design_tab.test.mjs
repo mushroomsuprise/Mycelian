@@ -37,7 +37,8 @@ test("every block type: each schema field shows exactly once, in Content or Styl
         for (const entry of s.E.ELEMENT_PROP_SCHEMA[type]) {
             const all = host(s).querySelectorAll('[data-prop="' + entry.key + '"]');
             // `when`: the field only shows while another setting gives it a purpose.
-            const hidden = Object.keys(entry.when || {}).some((k) => !entry.when[k].includes(el.props[k]));
+            const now = (k) => el.props[k] === undefined ? s.win.SporeStyleFields.unsetValue(s.E.ELEMENT_PROP_SCHEMA[type], k) : el.props[k];
+            const hidden = Object.keys(entry.when || {}).some((k) => !entry.when[k].includes(now(k))) || !!(entry.whenSet && !el.props[entry.whenSet]) || !!(entry.shown && !entry.shown(el.props));
             assert.equal(all.length, hidden ? 0 : 1, type + "." + entry.key + (hidden ? " is hidden" : " shows once on the Design tab"));
             if (hidden) { continue; }
             const inContent = entry.group === s.E.CONTENT_GROUP || !!entry.in_content;
@@ -98,7 +99,7 @@ test("sections: Content, Style, Position, Visibility, Advanced divider, then Tra
     // Poll words live in Content; Style is split into headings in PROP_GROUPS order.
     assert.ok(prop(body(s, "Content"), "Title"));
     assert.ok(prop(body(s, "Content"), "Footer note"));
-    assert.deepEqual(groupNames(body(s, "Style")), ["Layout", "Show/hide", "Colors", "Text", "Bars & spacing", "Border & shadow"]);
+    assert.deepEqual(groupNames(body(s, "Style")), ["Layout", "Show/hide", "Colors", "Text", "Bars & spacing", "Border & shadow", "Text effect"]);
     // How it behaves (D2): page rotation and what happens after a winner are Content settings, not looks.
     assert.deepEqual(groupNames(body(s, "Content")), ["Rotating pages", "After a winner"]);
     // Element info: plain labels, same id/category logic; the delete button sits there too.
@@ -108,9 +109,12 @@ test("sections: Content, Style, Position, Visibility, Advanced divider, then Tra
     assert.ok(info.querySelectorAll("button").find((b) => b.textContent === "Delete element"));
 });
 
-test("blocks with no content (container, shape) have no Content section; a text block shows its words on the header", async () => {
+test("blocks with no content (shape) have no Content section; a text block shows its words on the header", async () => {
     const s = await blank();
     await s.add("container");
+    assert.deepEqual(groupNames(body(s, "Content")), [], "a container has one thing in Content: how it arranges its blocks");
+    assert.equal(details(s, "Content").querySelector(".ss-collapse__sum").textContent, "Free");
+    await s.add("shape");
     assert.equal(details(s, "Content"), null);
     assert.equal(sectionNames(s)[0], "Style");
     const t = await s.add("text", 0, 0, { text: "Subs = Gitaroo Man Plat Run" });
@@ -121,7 +125,7 @@ test("blocks with no content (container, shape) have no Content section; a text 
     // Wheel: slices and result under their own headings in Content.
     await s.add("wheel");
     assert.deepEqual(groupNames(body(s, "Content")), ["Slices", "Result", "Spin", "Sound"]);
-    assert.deepEqual(groupNames(body(s, "Style")), ["Colors", "Result text"]);
+    assert.deepEqual(groupNames(body(s, "Style")), ["Colors", "Text effect", "Result text"]);
     assert.match(details(s, "Content").querySelector(".ss-collapse__sum").textContent, /slices$/);
 });
 
@@ -293,7 +297,7 @@ test("D3/D5: selects show plain words, the saved value stays the keyword", async
     const optionLabels = (sel) => sel.options.map((o) => [o.value, o.textContent]);
     const clock = await s.add("clock");
     const tz = prop(body(s, "Content"), "Timezone");
-    assert.deepEqual(optionLabels(tz.control).filter((o) => o[0]), [["local", "This computer"], ["utc", "UTC"], ["offset", "UTC + offset"]]);
+    assert.deepEqual(optionLabels(tz.control).filter((o) => o[0]), [["local", "This computer"], ["named", "Another place"], ["utc", "UTC"], ["offset", "UTC + offset"]]);
     assert.match(tz.wrap.querySelector(".ss-form-prop__label").getAttribute("data-ss-tip"), /PC running OBS/);
     assert.doesNotMatch(tz.wrap.querySelector(".ss-form-prop__label").getAttribute("data-ss-tip"), /viewer clock/);
     setValue(s.win, tz.control, "utc", ["change"]);

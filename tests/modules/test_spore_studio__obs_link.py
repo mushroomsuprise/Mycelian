@@ -15,6 +15,7 @@ class FakeObs:
         self.scenes, self.urls = list(scenes), urls or {}
         self.created, self.refreshed, self.scanned = [], 0, 0
         self.create_result = (True, "Added “goal”")
+        self.moved, self.move_result = [], (True, ["Main scene"])
 
     def is_connected(self):
         return self.connected
@@ -33,6 +34,10 @@ class FakeObs:
     def list_scene_browser_urls_blocking(self, timeout_s=12.0):
         self.scanned += 1
         return True, {"taken_names": [], "urls_by_scene": self.urls}
+
+    def repoint_browser_sources_blocking(self, **kwargs):
+        self.moved.append(kwargs)
+        return self.move_result
 
     def create_browser_source_blocking(self, **kwargs):
         self.created.append(kwargs)
@@ -132,3 +137,36 @@ def test_handle_routes_and_failures(setup, monkeypatch):
     monkeypatch.setattr(obs_link, "_obs", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
     body, code = obs_link.handle(engine, "GET", {"name": "Goal"})
     assert code == 500 and "boom" not in body["error"]
+
+
+def test_a_scene_that_is_off_says_so(setup, monkeypatch):
+    """Not "Save it first": it is saved, but its page shows nothing while it is off."""
+    monkeypatch.setattr(containers, "container_route_exists", lambda r: r in ("main", "resting"))
+    for method, payload in (("GET", {"name": "resting"}), ("POST", {"name": "resting", "scene": "Live"})):
+        body, code = obs_link.handle(setup[0], method, payload)
+        assert code == 400 and "This scene is off" in body["error"]
+
+
+def test_move_finds_then_changes_the_old_address(setup):
+    """SCENES-GAP-2: sources that open a scene's old address, and the same with a change."""
+    engine, obs, _pages = setup
+    ask = {"op": "move", "from": "old_main", "name": "main"}
+    assert obs_link.handle(engine, "POST", ask) == ({"connected": True, "sources": ["Main scene"]}, 200)
+    assert obs_link.handle(engine, "POST", {**ask, "apply": True})[1] == 200
+    assert obs.moved == [
+        {"port": 5000, "old_route": "old_main", "new_route": "main", "apply": False},
+        {"port": 5000, "old_route": "old_main", "new_route": "main", "apply": True}]
+    # Only upper and lower case changed: same page, still allowed.
+    assert obs_link.move(engine, "Main", "main")["connected"] is True
+
+
+def test_move_refusals(setup):
+    engine, obs, _pages = setup
+    for old, text in (("chat", "in use by another overlay"), ("../x", "isn't an address"), (None, "isn't an address")):
+        body, code = obs_link.handle(engine, "POST", {"op": "move", "from": old, "name": "main"})
+        assert code == 400 and text in body["error"]
+    assert obs.moved == []
+    obs.move_result = (False, [])
+    assert "didn't change the address" in obs_link.handle(engine, "POST", {"op": "move", "from": "x", "name": "main"})[0]["error"]
+    obs.connected = False
+    assert obs_link.move(engine, "x", "main") == {"connected": False, "sources": []}

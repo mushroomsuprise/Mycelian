@@ -654,6 +654,44 @@ _add(ActionSpec("alert_control", "Alert controls", "Alerts & overlays", "tune",
 _add(ActionSpec("clear_banner", "Clear banner", "Alerts & overlays", "playlist_remove",
                 "Take the chat overlay's banner down"))
 
+
+def _scene_options(_cfg: dict) -> Dict[str, str]:
+    try:
+        from ..spore_studio.containers import list_container_models
+
+        return {model["route"]: model["name"] for model in list_container_models() if model["slots"]}
+    except Exception:
+        return {}
+
+
+def _scene_box_options(cfg: dict) -> Dict[str, str]:
+    try:
+        from ..spore_studio.containers import box_label, load_container
+
+        model = load_container(str(cfg.get("scene") or ""))
+        labels = [(slot["id"], box_label(slot)) for slot in (model or {}).get("slots") or []]
+    except Exception:
+        return {}
+    names = [label for _box, label in labels]
+    out: Dict[str, str] = {}
+    for at, (box, label) in enumerate(labels):
+        # Two boxes with one name get a number, in the order of the editor's list.
+        out[box] = f"{label} ({names[:at + 1].count(label)})" if names.count(label) > 1 else label
+    return out
+
+
+_add(ActionSpec("scene_box", "Show or hide a scene's box", "Alerts & overlays", "dashboard",
+                "Show or hide one template of a Spore Studio scene", [
+    Field("scene", "Scene", "select", options=_scene_options, required=True, strict=False, rerender=True, clears=("box",),
+          width="half", help="Make scenes in Spore Studio \u2192 Scenes."),
+    Field("box", "Box", "select", options=_scene_box_options, required=True, strict=False, width="half",
+          help="Give a box its own name in Spore Studio to tell two apart."),
+    Field("operation", "Do", "select", default="toggle", width="half",
+          options={"show": "Show it", "hide": "Hide it", "toggle": "Show / hide"},
+          help="A hidden box is silent and its template keeps running. The saved scene doesn't change, and restarting "
+               "Mycelian goes back to it."),
+]))
+
 _add(ActionSpec("giveaway_control", "Giveaway", "Chatbot features", "redeem",
                 "Start a giveaway, close entries or draw winners (Chatbot → Giveaways)", [
     Field("operation", "Do", "select", default="draw", rerender=True, width="half", clears=("keyword",), options={
@@ -1078,6 +1116,12 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
         op = labels.get(c.get("operation", ""), c.get("operation", ""))
         detail = next((str(v) for k, v in c.items() if k.startswith("arg_") and str(v).strip()), "")
         return " · ".join(p for p in (op, _quote(render(detail), 40)) if p) or "Choose an OBS action"
+    if action_type == "scene_box":
+        scene, box = str(c.get("scene") or ""), str(c.get("box") or "")
+        if not scene or not box:
+            return "Choose a scene and a box"
+        verb = {"show": "Show", "hide": "Hide"}.get(str(c.get("operation")), "Show / hide")
+        return f"{verb} {_scene_box_options(c).get(box, box)} in {_scene_options(c).get(scene, scene)}"
     if action_type == "game_hook":
         return labels.get(c.get("operation", ""), c.get("operation", "")) or "Choose an operation"
     if action_type == "game_lookup":

@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Union
 
 from nicegui import context, run, ui
 
-from .. import overlay_looks, pack_gallery, template_packs
+from .. import overlay_looks, pack_gallery, template_extras, template_packs
 from ..notification_engine import notify
 from ..template_bundles import EXTENSION, BundleError
 from ..template_exporter import bundle_path, downloads_folder, reveal as show_in_folder
@@ -284,6 +284,8 @@ class PacksWindow:
                         self._line("web_asset", t.name, f"Installs as {names[t.name]}, because the name is taken" if names[t.name] != t.name else "Template")
                     for scene in pack.scenes:
                         self._line("dashboard", scene["name"], f"Scene with {_count(len(scene['slots']), 'overlay')}")
+                    for font in pack.fonts:
+                        self._line("text_fields", font, "Font, added to the fonts in Mycelian")
                 if known:
                     switch_row(f"Restyle my {' and '.join(known)}", "Colors, fonts and animations only. You can undo it here later", True,
                                lambda on: chosen.update(looks=on))
@@ -422,7 +424,7 @@ class PacksWindow:
                     with ui.element("div").classes("itg-add").style("margin-top:0"):
                         self.form["picture"] = ui.input(placeholder="No picture chosen").props('outlined dense readonly aria-label="Picture"')
                         outline_button("Browse", self.pick_picture, icon="image").props("dense").classes("px-3")
-            hint("A pack holds your templates, their settings and their pictures and sounds. Look through them for private things, such as names or "
+            hint("A pack holds your templates, their settings, and their pictures, sounds and fonts. Look through them for private things, such as names or "
                  "links, and only share media you are allowed to share.", icon="lock")
             with button_row():
                 primary_button("Save as a file", lambda: self.export(False), icon="save").props("dense").classes("px-3")
@@ -486,8 +488,9 @@ class PacksWindow:
             notify(f"Attach {path.name} from {path.parent} to the GitHub form that just opened, then submit it.", type="positive",
                    source="source_settings", title="One step left", actions=actions)
         else:
-            notify(f"Saved {path.name} in {path.parent}. Others open it from Template packs or with Import in Source Settings.", type="positive",
-                   source="source_settings", title="Pack saved", actions=actions)
+            fonts = template_extras.sharing_note(str(path))
+            notify(f"Saved {path.name} in {path.parent}. Others open it from Template packs or with Import in Source Settings."
+                   + (f" {fonts}" if fonts else ""), type="positive", source="source_settings", title="Pack saved", actions=actions)
 
 
 _window: Optional[PacksWindow] = None

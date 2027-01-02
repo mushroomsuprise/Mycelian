@@ -184,6 +184,7 @@ class QaQueue(StoredState):
                 "pending": len(self._by_status(PENDING)),
                 "upcoming": [{"username": i.get("username", ""), "question": i.get("text", "")}
                              for i in queued[:_UPCOMING_SHOWN]],
+                "command": "!" + self.settings.command,
             }
 
     # -- chat ----------------------------------------------------------------------

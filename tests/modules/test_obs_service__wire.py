@@ -313,3 +313,33 @@ def test_a_late_answer_is_not_taken_for_the_next_request(link, monkeypatch):
     wait_until(lambda: link.service.connection_session() > session
                and link.service.get_connector_snapshot()["sources_by_scene"] == before["sources_by_scene"],
                what="the sources of the slow scene")
+
+
+# --------------------------------------------------------------------------- what overlays hear
+
+
+def test_overlays_hear_scenes_recordings_and_mutes(link, monkeypatch):
+    from modules import stream_state
+
+    sent = []
+    monkeypatch.setattr(stream_state, "_obs", stream_state.ObsSide())
+    monkeypatch.setattr(stream_state, "send_to_overlays", lambda e, p: sent.append((e, p() if callable(p) else p)))
+    monkeypatch.setattr(obs, "obs_service", link.service)
+    stream_state.answer({"inputs": ["Mic/Aux", "Not there"]})
+    link.connect()
+    state = stream_state.snapshot()["obs"]
+    assert state == {"connected": True, "scene": "Gameplay", "recording": False, "muted": {"Mic/Aux": False}}
+    assert {e for e, _ in sent} == {"stream_state"}, "connecting is not a scene change"
+    link.server.event("CurrentProgramSceneChanged", sceneName="Starting soon", sceneUuid="u")
+    link.next_event(1)
+    link.server.output("RecordStateChanged", "STARTED", outputPath=None)
+    link.next_event(2)
+    link.server.event("InputMuteStateChanged", inputName="Mic/Aux", inputUuid="u", inputMuted=True)
+    link.next_event(3)
+    assert [(e, p) for e, p in sent if e != "stream_state"] == [
+        ("obs_scene_changed", {"scene": "Starting soon", "previous_scene": "Gameplay"}),
+        ("obs_recording_started", {"recording": True}), ("obs_mute_changed", {"input": "Mic/Aux", "muted": True})]
+    stream_state.answer({"inputs": ["Alerts"]})
+    wait_until(lambda: "Alerts" in stream_state.snapshot()["obs"]["muted"], what="the other mute")
+    link.server.drop()
+    wait_until(lambda: not stream_state.snapshot()["obs"]["connected"], what="OBS gone")

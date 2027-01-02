@@ -1,0 +1,130 @@
+/* Earlier versions, the bin, the "Add to OBS" offer and the list in a question before deleting. */
+
+.ss-modal .ss-callout > span { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Template settings → Earlier versions */
+.ss-vers, .ss-bin__list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ss-ver {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px 8px 8px;
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius);
+    background: var(--ss-soft);
+}
+.ss-ver__thumb {
+    position: relative;
+    flex: 0 0 116px;
+    height: 66px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--ss-bg-input);
+}
+.ss-ver__text, .ss-bin__text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.ss-ver__text b, .ss-bin__text b { font-size: 13px; overflow-wrap: anywhere; }
+.ss-ver__text small, .ss-bin__text small { color: var(--ss-text-muted); font-size: 12px; }
+.ss-ver > .ss-btn, .ss-bin__row > .ss-btn { flex: none; }
+
+/* Home screen → Bin */
+.ss-bin__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius);
+    background: var(--ss-soft);
+}
+.ss-bin__icon { flex: none; color: var(--ss-text-muted); line-height: 0; }
+
+/* Name field with its Rename button */
+.ss-gen-affix > .ss-btn { flex: none; }
+
+/* "Show it on stream?" after the first save */
+.ss-offer {
+    position: fixed;
+    z-index: 60;
+    bottom: 124px; /* above the messages */
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 10px 12px 10px 16px;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: 12px;
+    background: var(--ss-bg-elevated);
+    box-shadow: var(--ss-shadow);
+    color: var(--ss-text);
+    font-size: 13px;
+    transform: translateX(-50%);
+}
+.ss-offer__text { min-width: 0; overflow-wrap: anywhere; }
+
+/* Order of your templates */
+select.ss-hm__sortpick {
+    width: auto;
+    min-width: 0;
+    height: 32px;
+    padding: 4px 8px;
+    border: 1px solid var(--ss-border-strong);
+    border-radius: var(--ss-radius);
+    background: var(--ss-bg-input);
+    color: var(--ss-text);
+}
+.ss-hm__sortpick option { background: var(--ss-bg-elevated); color: var(--ss-text); }
+.ss-hm__sortpick:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: 1px; }
+
+/* Order of the Source Controls */
+.ss-binding-row__head > .ss-binding-row__title { margin-right: auto; }
+.ss-binding-row__move {
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ss-text-muted);
+    cursor: pointer;
+}
+.ss-binding-row__move:hover:not(:disabled) { background: var(--ss-soft); color: var(--ss-text); }
+.ss-binding-row__move:disabled { opacity: .35; cursor: default; }
+
+/* A file field: the template's files, Upload, Play */
+.ss-media-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ss-media-field__line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ss-media-field__line > select { flex: 1 1 120px; width: auto; min-width: 0; }
+.ss-media-field__line > .ss-btn { flex: none; }
+.ss-media-field__note { margin: 0; color: var(--ss-text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.ss-media-field__screen > video { display: block; width: 100%; max-height: 180px; border-radius: 8px; background: #000; object-fit: contain; }
+
+/* Play on a file in Media */
+.ss-asset__play.ss-btn {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 24px;
+    height: 24px;
+    min-height: 0;
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+}
+.ss-asset__play.ss-btn:hover { background: var(--ss-accent); color: var(--ss-on-accent); }
+.ss-asset__play.is-failed { background: var(--ss-error); }
+.ss-asset__play .ss-ic { width: 13px; height: 13px; }
+.ss-asset__thumb { position: relative; }
+.ss-asset__screen { position: absolute; inset: 0; background: #000; }
+.ss-asset__screen > video { width: 100%; height: 100%; object-fit: contain; }
+
+/* Behind the canvas and Preview (canvas_background.js) */
+#ss-stage[data-backdrop="dark"], #ss-preview-viewport[data-backdrop="dark"] { background: #14161b; }
+#ss-stage[data-backdrop="light"], #ss-preview-viewport[data-backdrop="light"] { background: #f1f2f4; }
+#ss-stage[data-backdrop="image"], #ss-preview-viewport[data-backdrop="image"] { background: #000 var(--ss-backdrop) center / cover no-repeat; }
+.ss-zoom-bar__btn.is-on { color: var(--ss-accent); }
+.ss-menu__item.is-checked .ss-menu__label { font-weight: 700; }
+.ss-menu__item.is-checked .ss-menu__icon { color: var(--ss-accent); }

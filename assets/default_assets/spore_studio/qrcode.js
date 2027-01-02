@@ -2284,6 +2284,9 @@ var qrcode = function() {
     return toUTF8Array(s);
   };
 
+  // Mycelian: phones read a code's text as UTF-8; the default keeps only Latin letters right.
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+
 }();
 
 (function (factory) {

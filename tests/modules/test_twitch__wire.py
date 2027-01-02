@@ -407,7 +407,9 @@ def test_moderation_actions_reach_the_overlays(wire):
     ban = _action(wire, "moderate_ban")["ban"]
     assert (ban["user_id"], ban["reason"], ban["permanent"]) == ("141981764", "spam", True)
     wire.capture.raw.clear()
-    assert _action(wire, "moderate_raid") == {}
+    assert _action(wire, "moderate_raid") == {} and wire.got("engine:clear_chat") == []
+    wire.capture.raw.clear()
+    assert _action(wire, "moderate_clear") == {} and wire.got("engine:clear_chat") == [["twitch"]]
 
 
 def test_a_timeout_says_how_long_it_lasts(wire, monkeypatch):

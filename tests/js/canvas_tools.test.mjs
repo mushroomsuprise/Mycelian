@@ -82,12 +82,11 @@ test("resizeBox: bounds stop the top and left edges only", () => {
     assert.deepEqual(resize("n", 0, -300, { keepRatio: true, bounds: { y: 0 } }), { x: 50, y: 0, w: 300, h: 150 });
 });
 
-xfail(test, "resizeBox: keepRatio on a left/right edge keeps the top edge inside bounds.y",
-    "BUG: canvas_tools.js resizeBox only clamps the ratio scale by bounds.y for top handles; a Shift drag on the w/e edge grows the height around the middle and pushes the top edge past bounds.y (y 25 with bounds.y 30)",
-    () => {
-        const b = resize("w", -300, 0, { keepRatio: true, bounds: { x: 0, y: 30 } });
-        assert.ok(b.y >= 30, `top edge at ${b.y}`);
-    });
+test("resizeBox: keepRatio on a side handle keeps the edges it grows around inside the bounds", () => {
+    assert.deepEqual(resize("w", -300, 0, { keepRatio: true, bounds: { x: 0, y: 30 } }), { x: 0, y: 30, w: 300, h: 150 });
+    assert.deepEqual(resize("e", 200, 0, { keepRatio: true, bounds: { x: 0, y: 40 } }), { x: 100, y: 40, w: 400, h: 200 });
+    assert.deepEqual(resize("s", 0, 200, { keepRatio: true, bounds: { x: 90, y: 0 } }), { x: 90, y: 50, w: 600, h: 300 });
+});
 
 test("resizeBox: fractional drags round to whole pixels and keep the opposite edge exact", () => {
     for (const d of [0.4, 0.5, 0.6, 3.3, -7.7]) {
@@ -360,6 +359,47 @@ test("scaleElement: box and pixel settings scale; counts, times and text don't",
     // Back to where it started.
     T.scaleElement(el, 1 / 3);
     assert.deepEqual([el.props.font_size, el.size.w, el.ui_scale], [18, 200, 1]);
+});
+
+test("scaleElement / scalePlace: down and back up is exactly what it was, whatever rounding and limits did", () => {
+    const make = () => ({
+        type: "progress_bar", size: { w: 300, h: 28 }, position: { x: 33, y: 41 },
+        placement: { anchor_h: "left", anchor_v: "top", offset_x: 33, offset_y: 41 },
+        props: { font_size: 13, border_radius: 8, border_width: 1, letter_spacing: "1.25", box_shadow: "0 1px 3px #000" },
+        transforms: [{ property: "translate_x", out_min: 0, out_max: 7 }],
+        data_feed: [{ actions: [{ target: "set_transform", options: { translate_x: 5, translate_y: 3 } }] }],
+    });
+    const limits = { border_width: { min: 1 }, font_size: { min: 4 } };
+    for (const steps of [[0.25], [0.1], [0.3333, 2, 0.77], [10], [0.1, 0.1, 50]]) {
+        const el = make();
+        let total = 1;
+        for (const k of steps) {
+            const used = T.scaleAfter(el, k) / (el.ui_scale || 1);
+            T.scaleElement(el, used, { min: { w: 20, h: 12 }, limits });
+            T.scalePlace(el, used);
+            total *= used;
+        }
+        assert.ok(el.size.w >= 20 && el.size.h >= 12 && el.props.border_width >= 1, String(steps));
+        T.scaleElement(el, 1 / total, { min: { w: 20, h: 12 }, limits });
+        T.scalePlace(el, 1 / total);
+        assert.deepEqual(plain(el), Object.assign(make(), { ui_scale: 1 }), String(steps));
+    }
+});
+
+test("scaleElement: a setting changed by hand while the block is scaled counts from there", () => {
+    const el = { type: "text", size: { w: 30, h: 30 }, props: { font_size: 20 } };
+    T.scaleElement(el, 0.25, { min: { w: 20, h: 12 } });
+    assert.deepEqual(plain(el.size), { w: 20, h: 12 });
+    el.size = { w: 50, h: 12 };
+    el.props.font_size = 10;
+    T.scaleElement(el, 4, { min: { w: 20, h: 12 } });
+    assert.deepEqual([plain(el.size), el.props.font_size], [{ w: 200, h: 30 }, 40]);
+    // opts.box: the size a drag ended on, kept as it is.
+    const dragged = { type: "text", size: { w: 100, h: 33 }, props: {} };
+    T.scaleElement(dragged, 0.5, { box: { w: 50, h: 17 } });
+    assert.deepEqual(plain(dragged.size), { w: 50, h: 17 });
+    T.scaleElement(dragged, 2, {});
+    assert.deepEqual(plain(dragged.size), { w: 100, h: 33 });
 });
 
 test("scaleElement: the smallest box and the inspector's limits hold; an embed scales its page", () => {

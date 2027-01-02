@@ -40,18 +40,42 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
             "label": "Background"
+        },
+        {
+            "type": "select",
+            "id": "background_gradient_kind",
+            "label": "background gradient kind",
+            "value": "linear",
+            "description": "Gradient kind of 'background'.",
+            "options": [
+                "linear",
+                "radial"
+            ],
+            "option_labels": {
+                "linear": "Linear",
+                "radial": "Radial"
+            }
+        },
+        {
+            "type": "number",
+            "id": "background_angle",
+            "label": "background angle",
+            "value": 160,
+            "description": "Angle of the linear gradient 'background' (degrees).",
+            "min": 0,
+            "max": 360
         },
         {
             "type": "number",
@@ -107,25 +131,46 @@
             "description": "Color for 'title'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "title_font_family",
             "label": "title font family",
             "value": "Arial",
-            "description": "Font Family for 'title'."
+            "description": "Font Family for 'title'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "title_font_weight",
             "label": "title font weight",
             "value": "bold",
-            "description": "Font Weight for 'title'."
+            "description": "Font Weight for 'title'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "title_text_align",
             "label": "title text align",
             "value": "center",
-            "description": "Text Align for 'title'."
+            "description": "Text Align for 'title'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -141,7 +186,7 @@
             "id": "title_letter_spacing",
             "label": "title letter spacing",
             "value": 4,
-            "min": 0,
+            "min": -100,
             "max": 4096,
             "description": "Letter Spacing for 'title' (pixels)."
         },
@@ -160,25 +205,46 @@
             "description": "Color for 'subtitle'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "subtitle_font_family",
             "label": "subtitle font family",
             "value": "Arial",
-            "description": "Font Family for 'subtitle'."
+            "description": "Font Family for 'subtitle'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "subtitle_font_weight",
             "label": "subtitle font weight",
             "value": "normal",
-            "description": "Font Weight for 'subtitle'."
+            "description": "Font Weight for 'subtitle'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "subtitle_text_align",
             "label": "subtitle text align",
             "value": "center",
-            "description": "Text Align for 'subtitle'."
+            "description": "Text Align for 'subtitle'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -194,11 +260,23 @@
             "label": "Countdown"
         },
         {
-            "type": "text",
+            "type": "select",
+            "options": [
+                "count_down",
+                "count_up",
+                "to_time",
+                "to_date"
+            ],
             "id": "countdown_mode",
             "label": "countdown mode",
             "value": "count_down",
-            "description": "Timer mode for 'countdown': count_down or count_up."
+            "description": "What 'countdown' counts.",
+            "option_labels": {
+                "count_down": "Count down",
+                "count_up": "Count up",
+                "to_time": "Count down to a clock time",
+                "to_date": "Count down to a date"
+            }
         },
         {
             "type": "number",
@@ -223,7 +301,7 @@
             "id": "countdown_format",
             "label": "countdown format",
             "value": "{mm}:{ss}",
-            "description": "Display format for 'countdown'. Tokens: {hh}, {h}, {mm}, {m}, {ss}, {s}, {time}, {total}."
+            "description": "Display format for 'countdown'. Tokens: {d}, {hours_in_day}, {hh}, {h}, {mm}, {m}, {ss}, {s}, {time}, {total}."
         },
         {
             "type": "text",
@@ -247,25 +325,46 @@
             "description": "Color for 'countdown'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "countdown_font_family",
             "label": "countdown font family",
             "value": "Arial",
-            "description": "Font Family for 'countdown'."
+            "description": "Font Family for 'countdown'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "countdown_font_weight",
             "label": "countdown font weight",
             "value": "bold",
-            "description": "Font Weight for 'countdown'."
+            "description": "Font Weight for 'countdown'.",
+            "options": [
+                "normal",
+                "bold"
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "countdown_text_align",
             "label": "countdown text align",
             "value": "center",
-            "description": "Text Align for 'countdown'."
+            "description": "Text Align for 'countdown'.",
+            "options": [
+                "left",
+                "center",
+                "right"
+            ],
+            "option_labels": {
+                "left": "Left",
+                "center": "Center",
+                "right": "Right"
+            }
         },
         {
             "type": "number",
@@ -368,7 +467,7 @@
     "outputs": {
         "countdown_finished": {
             "event": "timer_finished",
-            "label": "countdown finished",
+            "label": "Finished (Countdown)",
             "description": "The timer reached its limit or countdown (not fired on pause).",
             "element_id": "countdown",
             "element_type": "timer",
@@ -380,7 +479,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {

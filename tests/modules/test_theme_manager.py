@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -475,3 +476,35 @@ def test_bundled_theme_defines_every_color(path):
 def test_bundled_theme_names_are_unique():
     names = [json.loads(p.read_text(encoding="utf-8"))["display_name"] for p in BUNDLED_THEMES]
     assert len(names) == len(set(names)) and PROTECTED_THEMES <= {p.stem[: -len("_theme")] for p in BUNDLED_THEMES}
+
+
+def _rgba(color):
+    nums = [float(n) for n in re.findall(r"[\d.]+", color)]
+    return nums[:3], nums[3] if len(nums) > 3 else 1.0
+
+
+def _over(color, ground):
+    rgb, alpha = _rgba(color) if isinstance(color, str) else color
+    return [c * alpha + g * (1 - alpha) for c, g in zip(rgb, ground)]
+
+
+def _contrast(a, b):
+    def light(rgb):
+        parts = [c / 255 / 12.92 if c / 255 <= 0.03928 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+    low, high = sorted((light(a), light(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("path", sorted((ROOT / "themes").glob("*_theme.json")), ids=lambda p: p.stem)
+def test_hint_text_is_readable_in_every_theme(path):
+    """Hints are 11 px text: 4.5:1 on the page, cards, fields and the tinted rows of Spore Studio."""
+    theme = json.loads(path.read_text(encoding="utf-8"))
+    page = _over(theme["bg_base"], [0, 0, 0])
+    raised = _over(theme["bg_elevated"], page)
+    field = _over(theme["bg_surface"], raised)
+    row = _over((_rgba(theme["text_primary"])[0], 0.09), raised)
+    picked = _over((_rgba(theme["primary"])[0], 0.16), raised)
+    for name, ground in (("page", page), ("card", raised), ("field", field), ("row", row), ("picked", picked)):
+        ratio = _contrast(_over(theme["text_muted"], ground), ground)
+        assert ratio >= 4.5, f"{path.stem}: hints on the {name} are {ratio:.2f}:1"

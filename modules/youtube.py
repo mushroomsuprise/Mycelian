@@ -100,6 +100,7 @@ YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 _LIVE_OFFLINE_BACKOFF_SEC = 60.0
 _VIEWERS_EVERY_SEC = 300.0
 _SUBSCRIBERS_EVERY_SEC = 12 * 3600.0
+_SUBSCRIBERS_OVERLAY_SEC = 300.0  # while an overlay shows the number
 _LIVE_CHAT_ERROR_BACKOFF_SEC = 5.0
 _LIVE_CHAT_ENDED = object()
 # YouTube no longer knows this chat. That isn't proof the stream ended, so look it up again.
@@ -349,6 +350,8 @@ class YouTubeClient:
         self._live_chat_id: Optional[str] = None
         self._live_video_id = ""
         self._viewers_read = self._subscribers_read = float("-inf")
+        self.subscribers_now: Optional[int] = None  # the newest count, for overlays
+        self.overlay_wants_until = 0.0  # an overlay shows it until then
         self._live_page_token: Optional[str] = None
         self._seen_message_ids: Set[str] = set()
         self._seen_message_id_order: list = []
@@ -1945,7 +1948,7 @@ class YouTubeClient:
                     try:
                         from .stream_sessions import get_stream_sessions
 
-                        get_stream_sessions().platform_live("youtube")
+                        get_stream_sessions().platform_live("youtube", known=was_on_air)
                     except Exception:
                         logger.debug("Stream tracking hook failed", exc_info=True)
                     if not was_on_air:
@@ -2064,11 +2067,13 @@ class YouTubeClient:
                     from .stream_sessions import get_stream_sessions
 
                     get_stream_sessions().note_viewers(int(details["concurrentViewers"]), "youtube")
-            if now - self._subscribers_read >= _SUBSCRIBERS_EVERY_SEC:
+            every = _SUBSCRIBERS_OVERLAY_SEC if now < self.overlay_wants_until else _SUBSCRIBERS_EVERY_SEC
+            if now - self._subscribers_read >= every:
                 self._subscribers_read = now
                 data = self._oauth_get("channels", {"part": "statistics", "mine": "true"}) or {}
                 stats = next((i.get("statistics") or {} for i in data.get("items") or []), {})
                 if stats.get("subscriberCount") is not None and not stats.get("hiddenSubscriberCount"):
+                    self.subscribers_now = int(stats["subscriberCount"])
                     from .channel_history import note_total
                     from .statistics_manager import get_statistics_manager
 

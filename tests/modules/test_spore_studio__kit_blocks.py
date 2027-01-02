@@ -5,6 +5,7 @@ place that lists block types knows them."""
 
 from __future__ import annotations
 
+import html
 import json
 import shutil
 import subprocess
@@ -70,3 +71,20 @@ def test_source_settings_list_every_setting_with_the_editors_label():
     for etype, fields in KIT_FIELDS.items():
         assert [row[0] for row in cg._WIDGET_CONFIG_FIELDS[etype]] == [f[0] for f in fields]
         assert all(KIT_LABELS[f[0]] for f in fields)
+
+
+def test_slides_reach_the_page_as_typed():
+    from jinja2.sandbox import SandboxedEnvironment
+
+    slides = '8 | /assets/a/logo.png | Say "hi" <b>& more</b> {{ config }}\\nsecond line\n |  | It\'s {% raw %} late'
+    out = cg._render_widget_element({"props": {"sld_slides": slides}}, eid="b1", etype="slideshow", style="", classes="", hidden_attr="", anim_attrs="")
+    page = SandboxedEnvironment(autoescape=True).from_string(out).render()
+    attr = page.split('data-spore-sld-slides="')[1].split('"')[0]
+    assert html.unescape(attr) == slides and "<b>" not in attr
+
+
+@pytest.mark.parametrize("etype,keys", [("emote_combo", ("ec_kick", "ec_7tv", "ec_bttv", "ec_ffz")), ("chat_avatars", ("avt_emotes",))])
+def test_a_block_from_before_the_emote_switches_stays_as_it_was(etype, keys):
+    out = cg._render_widget_element({"props": {}}, eid="b1", etype=etype, style="", classes="", hidden_attr="", anim_attrs="")
+    for key in keys:
+        assert f'data-spore-{key.replace("_", "-")}="{{{{ b1_{key}|default("false")|string|lower }}}}"' in out

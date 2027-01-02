@@ -5,8 +5,11 @@
     <title>Spore Studio</title>
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/editor.css">
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/studio_settings.css">
+    <link rel="stylesheet" href="/assets/default_assets/spore_studio/multi_select.css">
+    <link rel="stylesheet" href="/assets/default_assets/spore_studio/phone_areas.css">
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/container_editor.css">
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/studio_home.css">
+    <link rel="stylesheet" href="/assets/default_assets/spore_studio/safety.css">
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/guides.css">
     <link rel="stylesheet" href="/assets/default_assets/spore_studio/command_palette.css">
     <link rel="stylesheet" href="/assets/default_assets/mycelian_color_picker.css">
@@ -97,6 +100,8 @@
                         title="Create a new scene"><span>New scene</span></button>
                 <button type="button" class="ss-btn" id="mc-btn-duplicate"
                         title="Duplicate this scene" aria-label="Duplicate scene" data-ss-icon="copy"><span>Duplicate scene</span></button>
+                <button type="button" class="ss-btn" id="mc-btn-obs"
+                        title="Put this scene in an OBS scene" aria-label="Add to OBS" data-ss-icon="scenes"><span>Add to OBS</span></button>
                 <button type="button" class="ss-btn ss-btn--danger" id="mc-btn-delete"
                         title="Delete this scene" aria-label="Delete scene" data-ss-icon="trash"><span>Delete scene</span></button>
             </div>
@@ -160,6 +165,7 @@
                             title="Open this template's assets folder"><span>Reveal folder</span></button>
                     <input type="file" id="ss-asset-file" multiple hidden>
                 </div>
+                <p class="mc-hint" id="ss-asset-hint">Double-click a file, press Enter on it or drag it to put it on the canvas.</p>
                 <div id="ss-asset-grid" class="ss-asset-grid ss-shell-panel__body"></div>
             </section>
             <section class="ss-shell-panel ss-panel-container-blocks ss-container-only" data-panel="scenes" id="mc-library" aria-labelledby="mc-library-title">
@@ -200,6 +206,10 @@
                         title="Show block outlines, animation badges and the stand-ins for sound and effect blocks (confetti, emote rain). Turn off for a cleaner view. Blocks that start hidden still show faintly so you can edit them; Preview shows the overlay as it plays."><span>Outlines</span></button>
                 <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="ss-zoom-snap" aria-pressed="true"
                         title="Snap blocks to the canvas edges and center and to each other while you drag or resize, with pink guides. Hold Alt (Option on a Mac) while dragging to place freely for a moment."><span class="ss-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/></svg></span><span>Snap</span></button>
+                <button type="button" class="ss-zoom-bar__btn ss-zoom-bar__btn--text" id="ss-zoom-phone" aria-pressed="false" hidden
+                        title="Shade the parts that TikTok, Shorts and Reels cover with their own buttons and captions. This is approximate: each app is a little different. Only shown here, never in the overlay."><span class="ss-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M6 6h12M6 17h12"/></svg></span><span>Phone areas</span></button>
+                <button type="button" class="ss-zoom-bar__btn" id="ss-zoom-background" data-ss-icon="image" aria-label="Background"
+                        title="Background: dark, light, a picture or your OBS scene behind the canvas and Preview. Only for you, not in the overlay."></button>
                 <span class="ss-zoom-bar__sep" aria-hidden="true"></span>
                 <button type="button" class="ss-zoom-bar__btn" id="ss-zoom-out" data-ss-icon="minus"
                         aria-label="Zoom out" title="Zoom out (Ctrl+-)"></button>
@@ -330,6 +340,8 @@
                             aria-controls="ss-settings-sourcecontrols" data-ss-icon="toggle"><span class="ss-sheet__navlabel">Source Controls</span><span class="ss-sheet__count" data-count="sourcecontrols"></span></button>
                     <button type="button" class="ss-sheet__navitem" role="tab" data-section="code" id="ss-settings-nav-code"
                             aria-controls="ss-settings-code" data-ss-icon="code"><span class="ss-sheet__navlabel">Custom code</span><span class="ss-sheet__count" data-count="code"></span></button>
+                    <button type="button" class="ss-sheet__navitem" role="tab" data-section="versions" id="ss-settings-nav-versions"
+                            aria-controls="ss-settings-versions" data-ss-icon="clock"><span class="ss-sheet__navlabel">Earlier versions</span><span class="ss-sheet__count" data-count="versions"></span></button>
                     <button type="button" class="ss-sheet__navitem" role="tab" data-section="share" id="ss-settings-nav-share"
                             aria-controls="ss-settings-share" data-ss-icon="share"><span class="ss-sheet__navlabel">Share &amp; export</span><span class="ss-sheet__count" data-count="share"></span></button>
                     <span class="ss-sheet__navspacer" aria-hidden="true"></span>
@@ -348,8 +360,9 @@
                                         <label for="ss-gen-name">Name</label>
                                         <div class="ss-gen-affix">
                                             <input type="text" id="ss-gen-name" readonly aria-describedby="ss-gen-name-help">
+                                            <button type="button" class="ss-btn ss-btn--sm" id="ss-gen-rename" aria-label="Rename this template">Rename…</button>
                                         </div>
-                                        <p class="ss-gen-help" id="ss-gen-name-help">Overlay address: <code class="ss-gen-url" id="ss-gen-name-url"></code><br>To rename it, open <b>Source Settings</b> in Mycelian, pick this template and click its rename (pencil) button.</p>
+                                        <p class="ss-gen-help" id="ss-gen-name-help">Overlay address: <code class="ss-gen-url" id="ss-gen-name-url"></code></p>
                                     </div>
                                     <div class="ss-form-row">
                                         <label for="ss-template-title">Page title</label>
@@ -475,22 +488,31 @@
                                 </p>
                                 <button type="button" class="ss-btn ss-btn--block" id="ss-btn-js-expand" data-ss-icon="external"
                                         title="Open a larger editor for this script"><span>Expand editor</span></button>
-                                <textarea id="ss-advanced-js" class="ss-code-area" rows="20" spellcheck="false"
+                                <textarea id="ss-advanced-js" class="ss-code-area" aria-label="Custom JavaScript for this template" rows="20" spellcheck="false"
                                           placeholder="// Place advanced custom JavaScript here.&#10;// You can call sporeShow(id), sporeHide(id), sporeSetText(id, value),&#10;// sporePlayMediaAudio(id, { volume?, fade_in_ms? }),&#10;// or attach additional socket.on(...) handlers."></textarea>
                                 <button type="button" id="ss-advanced-js-lint" class="ss-js-lint-chip" hidden
                                         title="Open the editor to see the problems"></button>
                             </div>
                         </div>
                     </section>
+                    <section class="ss-sheet__section" id="ss-settings-versions" data-section="versions" role="tabpanel" aria-labelledby="ss-settings-nav-versions" hidden>
+                        <div class="ss-section ss-pane-card">
+                            <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="clock"></span><span>Earlier versions</span></h3>
+                            <p class="ss-sheet__lead">Each save keeps the version before it: the last 10, and one a day for a week.
+                                <b>Restore</b> puts one in the editor. Nothing changes on stream until you save, and <b>Undo</b> goes back. Media files aren't kept.</p>
+                            <div id="ss-versions-list"></div>
+                        </div>
+                    </section>
                     <section class="ss-sheet__section" id="ss-settings-share" data-section="share" role="tabpanel" aria-labelledby="ss-settings-nav-share" hidden>
                         <div class="ss-section ss-pane-card" id="ss-share-host">
                             <h3 class="ss-pane-head"><span class="ss-sic" data-ss-icon="link"></span><span>Overlay address</span></h3>
-                            <p class="ss-sheet__lead">Add a Browser Source in OBS and paste this address. Set the source to the canvas size: <b id="ss-share-size">–</b>.</p>
+                            <p class="ss-sheet__lead"><b>Add to OBS</b> puts it in an OBS scene for you. By hand: add a Browser Source in OBS, paste this address and set the source to the canvas size: <b id="ss-share-size">–</b>.</p>
                             <div class="ss-share-url">
                                 <code id="ss-share-url" class="ss-share-url__text"></code>
                                 <button type="button" class="ss-btn ss-btn--sm" id="ss-share-copy" data-ss-icon="copy"><span>Copy</span></button>
                                 <button type="button" class="ss-btn ss-btn--sm" id="ss-share-open" data-ss-icon="external" hidden><span>Open in browser</span></button>
                             </div>
+                            <button type="button" class="ss-btn ss-btn--primary" id="ss-share-obs" data-ss-icon="scenes"><span>Add to OBS</span></button>
                             <p class="ss-sheet__note" id="ss-share-unsaved" hidden>The overlay shows the last saved version. Save first to see your latest changes there.</p>
                         </div>
                         <div class="ss-section ss-pane-card">
@@ -597,6 +619,8 @@
         <div class="ss-preview-dialog__mocktools" id="ss-preview-mocks"
              role="group" aria-label="Send test events to the preview">
         </div>
+        <!-- "Custom…": a test alert with your own details (test_alert.js). -->
+        <div class="ss-preview-dialog__custom" id="ss-preview-custom" hidden></div>
         <div class="ss-preview-dialog__zoom" id="ss-preview-zoom">
             <span class="ss-preview-dialog__group">
                 <label class="ss-preview-dialog__zoom-label" for="ss-preview-size-w">Size</label>
@@ -621,6 +645,8 @@
                         title="Fit: zoom so the whole preview fits in this window">Fit</button>
                 <button type="button" class="ss-btn ss-btn--ghost" id="ss-preview-zoom-reset"
                         title="Zoom to 100%">100%</button>
+                <button type="button" class="ss-btn ss-btn--ghost" id="ss-preview-background" data-ss-icon="image"
+                        title="Background: dark, light, a picture or your OBS scene behind the canvas and Preview. Only for you, not in the overlay."><span>Background</span></button>
             </span>
         </div>
         <div class="ss-preview-dialog__body">
@@ -720,6 +746,7 @@
                             <button type="button" data-w="440" data-h="620">Widget · 440×620</button>
                             <button type="button" data-w="1280" data-h="720">720p · 1280×720</button>
                             <button type="button" data-w="1920" data-h="1080">1080p · 1920×1080</button>
+                            <button type="button" data-w="1080" data-h="1920">Vertical · 1080×1920</button>
                         </div>
                     </div>
                     <div class="ss-form-error" data-create="error" role="alert" hidden></div>
@@ -746,6 +773,9 @@
     <script src="/assets/default_assets/spore_studio/kit/bingo_card.js"></script>
     <script src="/assets/default_assets/spore_studio/kit/splits.js"></script>
     <script src="/assets/default_assets/spore_studio/kit/chat_avatars.js"></script>
+    <script src="/assets/default_assets/spore_studio/kit/chat_box.js"></script>
+    <script src="/assets/default_assets/spore_studio/kit/slideshow.js"></script>
+    <script src="/assets/default_assets/spore_studio/kit_controls.js"></script>
     <script src="/assets/default_assets/spore_studio/container_layout.js"></script>
     <script src="/assets/default_assets/spore_studio/container_measure.js"></script>
     <script src="/assets/default_assets/spore_studio/vendor/acorn.js"></script>
@@ -754,17 +784,44 @@
     <script src="/assets/default_assets/mycelian_color_picker.js"></script>
     <script src="/assets/default_assets/spore_studio/studio_rules.js"></script>
     <script src="/assets/default_assets/spore_studio/spore_feed_core.js"></script>
+    <script src="/assets/default_assets/spore_studio/spore_time_core.js"></script>
+    <script src="/assets/default_assets/spore_studio/time_tools.js"></script>
+    <script src="/assets/default_assets/spore_studio/memory_tools.js"></script>
+    <script src="/assets/default_assets/spore_studio/goal_tools.js"></script>
+    <script src="/assets/default_assets/spore_studio/block_style.js"></script>
+    <script src="/assets/default_assets/spore_studio/style_fields.js"></script>
+    <script src="/assets/default_assets/spore_studio/rotate_tool.js"></script>
     <script src="/assets/default_assets/spore_studio/spore_ui.js"></script>
+    <script src="/assets/default_assets/spore_studio/unsaved_work.js"></script>
+    <script src="/assets/default_assets/spore_studio/template_uses.js"></script>
+    <script src="/assets/default_assets/spore_studio/media_field.js"></script>
+    <script src="/assets/default_assets/spore_studio/canvas_background.js"></script>
+    <script src="/assets/default_assets/spore_studio/template_rename.js"></script>
+    <script src="/assets/default_assets/spore_studio/earlier_versions.js"></script>
+    <script src="/assets/default_assets/spore_studio/obs_offer.js"></script>
+    <script src="/assets/default_assets/spore_studio/home_bin.js"></script>
     <script src="/assets/default_assets/spore_studio/template_export.js"></script>
     <script src="/assets/default_assets/spore_studio/studio_shell.js"></script>
     <script src="/assets/default_assets/spore_studio/block_catalog.js"></script>
     <script src="/assets/default_assets/spore_studio/studio_settings.js"></script>
     <script src="/assets/default_assets/spore_studio/canvas_tools.js"></script>
+    <script src="/assets/default_assets/spore_studio/arrange_tools.js"></script>
+    <script src="/assets/default_assets/spore_studio/multi_select.js"></script>
+    <script src="/assets/default_assets/spore_studio/block_clipboard.js"></script>
+    <script src="/assets/default_assets/spore_studio/phone_areas.js"></script>
+    <script src="/assets/default_assets/spore_studio/live_rules.js"></script>
+    <script src="/assets/default_assets/spore_studio/test_alert.js"></script>
+    <script src="/assets/default_assets/spore_studio/bar_shapes.js"></script>
+    <script src="/assets/default_assets/spore_studio/stack_layout.js"></script>
+    <script src="/assets/default_assets/spore_studio/stack_editor.js"></script>
     <script src="/assets/default_assets/spore_studio/editor.js"></script>
     <script src="/assets/default_assets/spore_studio/studio_floatbar.js"></script>
     <script src="/assets/default_assets/spore_studio/studio_home.js"></script>
     <script src="/assets/default_assets/spore_studio/command_palette.js"></script>
+    <script src="/assets/default_assets/spore_studio/obs_dialog.js"></script>
+    <script src="/assets/default_assets/spore_studio/container_tools.js"></script>
     <script src="/assets/default_assets/spore_studio/container_editor.js"></script>
+    <script src="/assets/default_assets/spore_studio/studio_home_scenes.js"></script>
     <script src="/assets/default_assets/spore_studio/walkthrough.js"></script>
     <script src="/assets/default_assets/spore_studio/guides.js"></script>
     <script src="/assets/default_assets/spore_studio/guide_engine.js"></script>

@@ -35,9 +35,9 @@
 <tr><td><a href="#hx-text-numbers">Text &amp; numbers</a></td><td>Text, Counter, Data display, Stat card, Marquee, Clock, Timer, Subathon timer, Stream schedule</td></tr>
 <tr><td><a href="#hx-alerts-effects">Alerts &amp; effects</a></td><td>Confetti, Emote rain, Shoutout card, Instant replay, Ad countdown, Hype Cup</td></tr>
 <tr><td><a href="#hx-goals-meters">Goals &amp; meters</a></td><td>Progress bar, Train meter, Leaderboard, Live chart</td></tr>
-<tr><td><a href="#hx-media">Media</a></td><td>Image, Video, Audio, Embed, QR code, Now playing, Clip player, Game panel, Splits</td></tr>
+<tr><td><a href="#hx-media">Media</a></td><td>Image, Slideshow, Video, Audio, Embed, QR code, Now playing, Clip player, Game panel, Splits</td></tr>
 <tr><td><a href="#hx-chat-games">Chat games</a></td><td>Poll, Prediction, Wheel, Trivia, Marble race, Plinko, Bits race, Stream bingo</td></tr>
-<tr><td><a href="#hx-chat-community">Chat &amp; community</a></td><td>List, Viewer queue, Q&amp;A card, Song requests, Credits roll, Emote combo, Chat avatars, Archipelago console</td></tr>
+<tr><td><a href="#hx-chat-community">Chat &amp; community</a></td><td>List, Chat box, Viewer queue, Q&amp;A card, Song requests, Credits roll, Emote combo, Chat avatars, Archipelago console</td></tr>
 <tr><td><a href="#hx-layout">Layout</a></td><td>Container, Shape, Divider, Gradient, Cam frame</td></tr>
 </tbody>
 </table></div>
@@ -57,8 +57,8 @@
 <thead><tr><th>Design section</th><th>What's in it</th></tr></thead>
 <tbody>
 <tr><td><strong>Content</strong></td><td>What the block shows: its text, source, counter, slices… Each block's own list is below.</td></tr>
-<tr><td><strong>Style</strong></td><td>Colours, fonts, borders and spacing</td></tr>
-<tr><td><strong>Position</strong></td><td>X, Y, width and height in pixels. Inside a container, also where it is anchored.</td></tr>
+<tr><td><strong>Style</strong></td><td>Colours, fonts, text effect, borders, shadow and spacing</td></tr>
+<tr><td><strong>Position</strong></td><td>X, Y, width and height in pixels, scale and rotation. Inside a container, also where it is anchored.</td></tr>
 <tr><td><strong>Visibility</strong></td><td><strong>On overlay load</strong>: Auto (hidden until a rule shows it, visible when no rule does), <strong>Start hidden until shown</strong> or <strong>Start visible</strong></td></tr>
 <tr><td colspan="2"><em>Advanced</em></td></tr>
 <tr><td><strong>Transformations</strong></td><td>Map a live value to size, position, rotation or skew</td></tr>
@@ -75,7 +75,21 @@
 
 <h3>Text style</h3>
 
-<p>Blocks that show text share these Style settings: <strong>Size</strong>, <strong>Color</strong>, <strong>Font</strong>, <strong>Bold</strong>, <strong>Italic</strong>, <strong>Underline</strong>, <strong>Strikethrough</strong>, <strong>Letter spacing</strong>, <strong>Line height</strong>, <strong>Align</strong> and <strong>Vertical align</strong>, and on most of them a <strong>Background</strong>. Colour settings open the shared <a href="help:color_picker">colour picker</a>; most fills can be a gradient too.</p>
+<p>Blocks that show text share these Style settings: <strong>Size</strong>, <strong>Color</strong>, <strong>Font</strong>, <strong>Bold</strong>, <strong>Italic</strong>, <strong>Underline</strong>, <strong>Strikethrough</strong>, <strong>Letter spacing</strong>, <strong>Line height</strong>, <strong>Align</strong> and <strong>Vertical align</strong>, and on most of them a <strong>Background</strong>. <strong>Text effect</strong> adds a shadow, outline or glow (see <a href="help:spore_studio_design">Designing templates</a>). Colour settings open the shared <a href="help:color_picker">colour picker</a>; most fills can be a gradient too.</p>
+
+<h3>Long texts</h3>
+
+<p>Text, Counter and Data display have <strong>If the text is too long</strong>, for a name that is longer than you planned:</p>
+<ul>
+  <li><strong>Wrap</strong>: goes on below the block. This is how it always was.</li>
+  <li><strong>Shrink to fit</strong>: the letters get smaller until all of it fits in the block. A short text goes back to its own size.</li>
+  <li><strong>Cut off with "…"</strong>: shows as many lines as the block has room for, and ends with dots.</li>
+</ul>
+<p>It isn't there while <strong>Scroll</strong> is on.</p>
+
+<h3>How numbers are written</h3>
+
+<p>Counter, Data display, Stat card and the text on a Progress bar have <strong>Decimals</strong> (how many digits after the point; empty shows the number as it is) and <strong>Thousands separator</strong>, such as 1,234.5 or 1.234,5. Words in the same block stay as they are.</p>
 
 <h2>What can make a block react</h2>
 
@@ -129,7 +143,7 @@
 <tr><td>Timer</td><td>Start the timer, Pause the timer, Reset the timer, Set the timer</td></tr>
 <tr><td>Subathon timer</td><td>Add time, Start the timer, Pause the timer</td></tr>
 <tr><td>Image</td><td>Set the image</td></tr>
-<tr><td>Video</td><td>Set the video / GIF, Play the video's sound</td></tr>
+<tr><td>Video</td><td>Set the video / GIF, Play the video</td></tr>
 <tr><td>Audio</td><td>Set the audio file, Play the audio</td></tr>
 <tr><td>List</td><td>Add a row, Clear the list, Replace all rows</td></tr>
 <tr><td>Wheel</td><td>Spin the wheel, Add a slice</td></tr>
@@ -139,6 +153,8 @@
 <tr><td>Archipelago console</td><td>Add a line, Clear the console</td></tr>
 <tr><td>Hype Cup</td><td>Drop the alert's marbles, Empty the cup, Shake the cup, Drop small marbles, Break the cup</td></tr>
 <tr><td>Cam frame</td><td>Pulse the frame, Start glowing, Stop glowing, Beat with a heart rate, Change the frame color</td></tr>
+<tr><td>Chat box</td><td>Add a line, Clear the chat</td></tr>
+<tr><td>Slideshow</td><td>Next slide, Show a slide</td></tr>
 <tr><td>Emote combo</td><td>Show the combo, Clear the combos</td></tr>
 <tr><td>Chat avatars</td><td>Everyone jumps, Everyone dances, A crowd runs in, Send everyone away</td></tr>
 <tr><td>Clip player</td><td>Play the clips, Next clip, Stop the clips, Play one clip</td></tr>
@@ -178,16 +194,17 @@
 <h3>Text</h3>
 <p>Words, names and labels. 320 × 60 to start.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Text</strong>. Style adds <strong>Highlight color</strong> and <strong>Highlight background</strong>.</li>
+  <li><strong>Content</strong>: <strong>Text</strong>, and <strong>Keep line breaks</strong>: Enter in the text starts a new line in the overlay too. It is on for new blocks; in an older one it turns on with the first line break you type. Style adds <strong>Highlight color</strong> and <strong>Highlight background</strong>.</li>
   <li><strong>Reacts with</strong>: no starting rule. Action <em>Replace this text</em>. Recipes <em>Latest follower</em>, <em>Latest cheer</em> and <em>Name of whoever triggered any alert</em>. Text <code>{nothing}</code> blanks it.</li>
 </ul>
 <p>Wrap words in double brackets to highlight them: <code>Type [[!enter]] to enter!</code> shows <em>!enter</em> in the highlight colours, without the brackets. It also works in text that rules write. With both highlight settings empty, highlighted words look like the rest.</p>
+<p>Simple formatting tags work too, in Text and Marquee blocks: <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code>, <code>&lt;s&gt;</code>, <code>&lt;strong&gt;</code>, <code>&lt;em&gt;</code>, <code>&lt;small&gt;</code>, <code>&lt;big&gt;</code>, <code>&lt;sub&gt;</code>, <code>&lt;sup&gt;</code>, <code>&lt;br&gt;</code> for a new line, and <code>&lt;span style="color: red"&gt;</code> for a color, size or font. Anything else shows exactly as you type it, such as <code>I &lt;3 you</code>. Names and messages from viewers are always plain text.</p>
 
 <h3>Counter</h3>
 <p>A number that goes up or down on events, with an optional target like 42/75. 220 × 60.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Counter name (used in code)</strong>, <strong>Initial value</strong>, <strong>Min</strong>, <strong>Max</strong> or <strong>Progressive goals</strong>, the format (<code>{value}</code>, <code>{min}</code>, <code>{max}</code>), <strong>Remember the value</strong> (keeps it across restarts) and a <strong>Value change animation</strong>.</li>
-  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Add to this counter</em>, <em>Subtract from this counter</em>, <em>Set this counter</em>, <em>Reset this counter</em>; recipes <em>Count follows</em>, <em>Count subs (gifts count each)</em>, <em>Add up bits</em>. Any block can also change it with <em>Change a counter</em>, and Source Controls with a counter control.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Add to this counter</em>, <em>Subtract from this counter</em>, <em>Set this counter</em>, <em>Reset this counter</em>; recipes <em>Count follows</em>, <em>Count subs (gifts count each)</em>, <em>Add up bits</em>, <em>Add up tips</em>. Any block can also change it with <em>Change a counter</em>, and Source Controls with a counter control.</li>
 </ul>
 <p>Style can scroll the number like a marquee. Full guide: <a href="help:spore_studio_counters">Counters</a>.</p>
 
@@ -197,6 +214,7 @@
   <li><strong>Content</strong>: <strong>Format (use {value})</strong> and <strong>Default text</strong>, shown before the first value arrives.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Latest alert's name</em> (the live value <em>Username</em>, read again on every alert). Action <em>Show this value</em>. Recipes <em>Latest follower</em>, <em>Latest sub</em>, <em>Latest cheer</em>, <em>Latest raid</em> and <em>Name of whoever triggered any alert</em>.</li>
 </ul>
+<p>To keep a name after a refresh, pick a live value from <em>Latest and top supporters</em> (<em>Latest follower</em>, <em>Top cheerer</em> and so on).</p>
 <p>See <a href="help:spore_studio_data_sources">Data sources</a> for the values you can show.</p>
 
 <h3>Stat card</h3>
@@ -216,17 +234,25 @@
 <p>For a scrolling number, use a Counter or Data display with Scroll on.</p>
 
 <h3>Clock</h3>
-<p>The current time. 200 × 48.</p>
+<p>The current time, the weekday or the date. 200 × 48.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Format</strong> (tokens <code>HH</code>, <code>mm</code>, <code>ss</code>), <strong>Timezone</strong>: This computer, UTC or UTC + offset, with <strong>Offset (min)</strong>.</li>
+  <li><strong>Content</strong>: <strong>Format</strong>, <strong>Timezone</strong>: This computer, Another place, UTC or UTC + offset.</li>
+  <li><strong>Format</strong> has ready-made ones for 24 and 12 hours, with or without seconds, weekday and date. <em>Custom</em> lets you write your own: <code>HH</code> (24 hours), <code>mm</code>, <code>ss</code>, <code>{h}</code> and <code>{hh}</code> (12 hours), <code>{ampm}</code>, <code>{weekday}</code>, <code>{weekday_short}</code>, <code>{day}</code>, <code>{month}</code>, <code>{month_short}</code>, <code>{month_number}</code>, <code>{year}</code>, <code>{date}</code>, <code>{date_short}</code>.</li>
+  <li><strong>Language</strong> shows when the format has a weekday, month or date in words.</li>
+  <li><em>Another place</em> adds <strong>Place</strong>: pick a city, and the clock follows summer time there by itself. <em>UTC + offset</em> adds <strong>Offset (min)</strong>.</li>
 </ul>
 <p><em>This computer</em> is the time on the PC running OBS, so every viewer sees the same time.</p>
 
 <h3>Timer</h3>
-<p>A countdown or a stopwatch. 160 × 48.</p>
+<p>A countdown, a stopwatch, or a countdown to a clock time or a date. 160 × 48.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Mode</strong> (Count down / Count up), <strong>Start (seconds)</strong>, <strong>Limit (seconds)</strong> for count up (0 = none), <strong>Switch OBS scene at zero</strong> (exact scene name; needs OBS connected), <strong>Format</strong> (or a custom one with <code>{hh} {h} {mm} {m} {ss} {s} {time} {total}</code>), <strong>Auto start</strong>. The <strong>Preview</strong> buttons Start, Pause and Reset only play it on the canvas.</li>
-  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Start the timer</em>, <em>Pause the timer</em>, <em>Reset the timer</em>, <em>Set the timer</em> (seconds, minutes or hours); recipes <em>Start on follow</em>, <em>Restart on raid</em>.</li>
+  <li><strong>Content</strong>: <strong>Mode</strong>, <strong>Start (seconds)</strong>, <strong>Limit (seconds)</strong> for count up (0 = none), <strong>At zero</strong>, <strong>Switch OBS scene at zero</strong> (exact scene name; needs OBS connected), <strong>Format</strong> (or a custom one with <code>{d} {hours_in_day} {hh} {h} {mm} {m} {ss} {s} {time} {total}</code>), <strong>Auto start</strong>, <strong>Remember the time</strong>. The <strong>Preview</strong> buttons Start, Pause and Reset only play it on the canvas.</li>
+  <li><strong>Mode</strong> <em>Count down to a clock time</em> counts to the next time it is, for example, 19:00 on the PC running OBS. The line under the time says when that is. It stays at zero for the hours in <strong>Stay at zero for (hours)</strong>, then counts to the next day. <em>Count down to a date</em> counts to a day and time. Both run by themselves and are right again after every reload.</li>
+  <li><strong>At zero</strong>: <em>Stay at zero</em>, <em>Show a text</em> in place of the time, or <em>Hide this block</em> with its exit animation. Starting or resetting the timer brings it back.</li>
+  <li><strong>Remember the time</strong>: when the overlay loads again, a running timer goes on at the right time, a paused one stays paused and one that ended stays ended. Reset it to start over. When it is off, the timer starts from the beginning each time the overlay loads.</li>
+  <li>A <strong>Format</strong> without hours counts them as minutes (an hour and a half shows <code>90:00</code>); one without minutes shows all of it as seconds.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Start the timer</em>, <em>Pause the timer</em>, <em>Reset the timer</em>, <em>Set the timer</em> (seconds, minutes or hours; not for a countdown to a clock time or date); recipes <em>Start on follow</em>, <em>Restart on raid</em>.</li>
+  <li><em>Start the timer</em> goes on from where it was paused. A timer that is over starts from the top.</li>
 </ul>
 <p>Adding a timer also adds a Timer control (Start, Stop, reset) to the template's Source Controls. Custom code: <code>sporeTimerStart(id)</code>, <code>sporeTimerPause(id)</code>, <code>sporeTimerReset(id)</code>.</p>
 
@@ -236,12 +262,13 @@
   <li><strong>Content</strong>: <strong>Label</strong>, <strong>Starting time (seconds)</strong>, <strong>Most time (seconds)</strong> (0 = no cap), <strong>Time format</strong> (<code>{h}:{mm}:{ss}</code>; also <code>{d}</code>, <code>{hours_in_day}</code>, <code>{total_minutes}</code>, <code>{m}</code>, <code>{s}</code>), <strong>Finished text</strong>. Options: <strong>Flash added time</strong>, <strong>Start on first load</strong>.</li>
   <li><strong>Reacts with</strong>: one rule per way to earn time, each with <em>Add time</em> and a unit (seconds, minutes, hours). A new block starts with <em>Subs add time</em>: a minute for every sub, resub or gifted sub. Recipes: <em>Gift subs add time</em>, <em>Bits add time</em>, <em>Any sub adds a minute (gifts count each)</em>, <em>New subs add time</em>, <em>Tips add time</em>. Rules can also <em>Start the timer</em> and <em>Pause the timer</em>.</li>
 </ul>
+<p>A new timer stands still. When the subathon begins, press <strong>Start</strong> in Source Controls or on your Stream Deck, or turn on <strong>Start on first load</strong>. <strong>Start</strong>, <strong>Pause</strong> and <strong>Reset</strong> under <strong>How it starts</strong> only run it on the canvas.</p>
 <p>The time is kept in Mycelian, so it survives OBS reloads and app restarts (a running timer keeps running while Mycelian is closed). A new block gets a Subathon control in Source Controls with Start, Stop and reset, also on the Stream Deck. Custom code: <code>sporeSubathonAdd</code>, <code>sporeSubathon</code>.</p>
 
 <h3>Stream schedule</h3>
-<p>Your next streams from your Twitch schedule, in your computer's time zone. 640 × 380.</p>
+<p>Your next streams from your Twitch schedule, in your computer's time zone. Words such as “Today” and “Tomorrow” are in your computer's language. 640 × 480; streams that don't fit in the block are left out.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Title</strong>, <strong>When nothing is planned</strong>, <strong>On vacation</strong>. Streams: <strong>Streams shown</strong>, <strong>Show stream titles</strong>, <strong>Show categories</strong>, <strong>Show how long until the next one</strong>, <strong>Show cancelled streams</strong>. Date and time: <strong>Day</strong>, <strong>Time</strong>, <strong>Show the time zone</strong>. Style: <strong>Layout</strong>.</li>
+  <li><strong>Content</strong>: <strong>Title</strong>, <strong>When nothing is planned</strong>, <strong>On vacation</strong>. Streams: <strong>Streams shown</strong>, <strong>Show stream titles</strong>, <strong>Show categories</strong>, <strong>Show how long until the next one</strong>, <strong>Show cancelled streams</strong>. Date and time: <strong>Day</strong>, <strong>Time</strong>, <strong>Show the time zone</strong>. Style: <strong>Layout</strong>: with <em>Only the next stream</em>, cancelled streams are skipped.</li>
   <li><strong>Reacts with</strong>: it reads the schedule by itself. Action <em>Read the schedule again</em> shows a change right away.</li>
 </ul>
 <p>Set your schedule on Twitch: Creator Dashboard → Settings → Channel → Schedule.</p>
@@ -259,10 +286,11 @@
 <h3>Emote rain</h3>
 <p>Chat emotes (and GIFs) fall, bounce or float up across the block. 1280 × 720. See-through, like Confetti; the canvas shows a still scatter.</p>
 <ul>
-  <li><strong>Content</strong>: Limits: <strong>Emotes per message</strong>, <strong>Most on screen</strong>. Burst: <strong>Burst size</strong>, <strong>Burst emotes</strong> (emote ids or image URLs, one per line). Style → Movement: <strong>How they move</strong> (Fall, Bounce, Float up), <strong>Emote size (px)</strong>, <strong>Lifetime (seconds)</strong>.</li>
+  <li><strong>Content</strong>: Limits: <strong>Emotes per message</strong>, <strong>Most on screen</strong>. Besides Twitch emotes: <strong>Kick</strong>, <strong>7TV</strong>, <strong>BetterTTV</strong>, <strong>FrankerFaceZ</strong>. Burst: <strong>Burst size</strong>, <strong>Burst emotes</strong> (emote ids or image URLs, one per line). Style → Movement: <strong>How they move</strong> (Fall, Bounce, Float up), <strong>Emote size (px)</strong>, <strong>Lifetime (seconds)</strong>.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Rain emotes from chat</em> (Chat message, <em>Rain the message's emotes</em>). Add a rule with <em>Burst of emotes</em> to celebrate a cheer or raid.</li>
 </ul>
-<p>Emote images load from Twitch, so OBS needs internet. Custom code: <code>sporeEmoteRain('id')</code> fires a burst.</p>
+<p>Twitch emotes always rain. The other four are on in a new block, moving emotes included; in a block you made with an older version they are off until you tick them. Kick and YouTube messages only reach overlays with <strong>Enable Kick Chat</strong> and <strong>Enable YouTube Chat</strong> on in the Chat overlay's settings. A 7TV, BetterTTV or FrankerFaceZ emote you add while live can take up to half an hour to be known.</p>
+<p>Emote images load from the emote services, so OBS needs internet. Custom code: <code>sporeEmoteRain('id')</code> fires a burst.</p>
 
 <h3>Shoutout card</h3>
 <p>When someone raids, shows their avatar, the game they last streamed and one of their recent clips, then hides again. 560 × 420. Twitch must be connected in Mycelian.</p>
@@ -291,7 +319,7 @@
 <h3>Hype Cup</h3>
 <p>A cup that fills up as viewers support you. Every follow, sub, gift, cheer, tip and raid drops a marble into it: cheermotes for bits, sub badges for subs, profile pictures for follows and raids. Marbles bounce, push each other aside and settle like real ones, and a really big one breaks the cup. 480 × 630, or start from the ready-made <strong>hype_cup</strong> template (1920 × 1080).</p>
 <p>Only the cup and its marbles show; everything around them is see-through. The whole template is their space: marbles bounce off its top and sides and fall out through the bottom. Put the cup anywhere on it.</p>
-<p>To make the cup bigger or smaller, resize its block on the canvas rather than the source in OBS. The marbles and the names that pop up grow and shrink with the cup, so it looks the same at any size, and the whole template stays their space. Marble sizes and the name popup's size and nudges are set for the stock cup, 480 x 630. The cup on the canvas follows the handle while you drag it.</p>
+<p>To make the cup bigger or smaller, resize its block on the canvas rather than the source in OBS. The marbles and the names that pop up grow and shrink with the cup, so it looks the same at any size, and the whole template stays their space. Marble sizes and the name popup's size and nudges are set for the stock cup, 480 x 630. The cup on the canvas follows the handle while you drag it. Names stay inside the template: near its edge they move to where there is room.</p>
 <ul>
   <li><strong>Style → Cup</strong>: Jar, Mug, Trophy, Bowl, or <strong>My own</strong> from a picture behind and a picture in front of the marbles. Glass tint, strength and outline.</li>
   <li><strong>Style → Marble pictures</strong>: <strong>The service's own</strong> (the cheermote, badge, reward icon, sticker or profile picture that comes with the event), <strong>The alert's own image or GIF</strong> from Alert Settings, or <strong>My own picture</strong>. Every event can also have its own choice.</li>
@@ -308,8 +336,8 @@
     With the hit modes, <strong>Cracks that break it</strong> sets how many cracks the glass takes (0: cracks only show). Damage shows as cracks spreading over the glass and stays until the cup breaks, also after a refresh (<strong>Damage stays after a refresh</strong>), unless <strong>Repairs (% per minute)</strong> closes it over time. <strong>Only when this full</strong> holds off a break until the cup is full enough (a cup out of hit points waits). Here you also set how the break looks and what stays.</li>
   <li><strong>Settings → Fill goal</strong>: a line on the cup, with confetti when the marbles reach it.</li>
   <li><strong>Settings → Bounciness</strong>: <strong>Bounce</strong> is for a marble of weight 1. Lighter marbles bounce more (<strong>Light marbles bounce</strong>) and heavier ones less (<strong>Heavy marbles bounce</strong>), blending between <strong>Lightest at weight</strong> and <strong>Heaviest at weight</strong>. A heavy marble that lands hard throws the marbles around it up (<strong>Impact of heavy marbles</strong>, 0 is off), with a wobble of the cup and a puff of dust if you want them. Light marbles land with a high tink, heavy ones with a low clunk.</li>
-  <li><strong>Settings → Channel point actions</strong>: tie your Twitch channel point rewards to the cup. <strong>+ Add a reward</strong>, pick the reward from your channel's list (or type its title when Twitch isn't connected) and choose what it <strong>Does</strong>: <em>Shake the cup</em>, <em>Earthquake</em>, <em>Smash the cup</em>, <em>Launch the marbles</em>, <em>Low gravity</em>, <em>Slow motion</em>, <em>Drop small marbles</em>, <em>Empty the cup</em>, <em>Break the cup (heavy coin)</em>, <em>Damage the cup</em> (a share of its durability, and how it breaks when that is used up), <em>Repair the cup</em> or <em>Run modifiers</em> (one marble with each modifier you pick on it). Each reward has its own <strong>Cooldown</strong> (redemptions during it do nothing) and can <strong>Also drop its marble</strong>. Rewards work even when channel point marbles are off. A smash plays a show before the cup bursts: a <em>Wrecking ball</em> with the reward's icon on it, a <em>Giant hammer</em> or a <em>Lightning strike</em> (or <em>Surprise me</em>). <strong>Stamp on the cup</strong> slams “SMASHED BY {username}” onto the middle of the cup, with its own <strong>Stamp text</strong> and <strong>Stamp color</strong>; <strong>Smash in slow motion</strong> slows the moment of the hit. A smash that comes while the cup is busy waits its turn. Quakes, launches and low gravity throw out at most the share set in <strong>Knocked out of the cup</strong>.</li>
-  <li><strong>Settings → Modifiers</strong>: if-then rules for marbles. Each modifier has a name, an on switch, <strong>When</strong> (its conditions, all or any of them) and <strong>Then</strong> (its effects). Leave When empty for every marble. <strong>+ New modifier</strong> starts one; <strong>Add a recipe…</strong> adds a ready-made one; the arrows, ⧉ and ✕ reorder, copy and remove them. Every modifier whose conditions an alert meets runs, top to bottom, so several stack on the same marble; tick <strong>Stop here</strong> on one to keep the ones below it off that alert.
+  <li><strong>Settings → Channel point actions</strong>: tie your Twitch channel point rewards to the cup. <strong>+ Add a reward</strong>, pick the reward from your channel's list (or type its title when Twitch isn't connected) and choose what it <strong>Does</strong>. Several rows for one reward all run. The choices: <em>Shake the cup</em>, <em>Earthquake</em>, <em>Smash the cup</em>, <em>Launch the marbles</em>, <em>Low gravity</em>, <em>Slow motion</em>, <em>Drop small marbles</em>, <em>Empty the cup</em>, <em>Break the cup (heavy coin)</em>, <em>Damage the cup</em> (a share of its durability, and how it breaks when that is used up), <em>Repair the cup</em> or <em>Run modifiers</em> (one marble with each modifier you pick on it). Each reward has its own <strong>Cooldown</strong> (redemptions during it do nothing) and can <strong>Also drop its marble</strong>. Rewards work even when channel point marbles are off. A smash plays a show before the cup bursts: a <em>Wrecking ball</em> with the reward's icon on it, a <em>Giant hammer</em> or a <em>Lightning strike</em> (or <em>Surprise me</em>). <strong>Stamp on the cup</strong> slams “SMASHED BY {username}” onto the middle of the cup, with its own <strong>Stamp text</strong> and <strong>Stamp color</strong>; <strong>Smash in slow motion</strong> slows the moment of the hit. What comes while the cup is shaking, emptying or breaking waits its turn. Quakes, launches and low gravity throw out at most the share set in <strong>Knocked out of the cup</strong>.</li>
+  <li><strong>Settings → Modifiers</strong>: if-then rules for marbles. Each modifier has its own name (a number is added when two would be the same), an on switch, <strong>When</strong> (its conditions, all or any of them) and <strong>Then</strong> (its effects). Leave When empty for every marble. <strong>+ New modifier</strong> starts one; <strong>Add a recipe…</strong> adds a ready-made one; the arrows, ⧉ and ✕ reorder, copy and remove them. Every modifier whose conditions an alert meets runs, top to bottom, so several stack on the same marble; tick <strong>Stop here</strong> on one to keep the ones below it off that alert.
     <ul>
       <li><strong>When</strong>: the event (any of sub, resub, gift subs, bits, tip, follow, raid, channel points, watch streak, hype train), the sub tier (Prime, 1, 2, 3), months paid at once, gift subs at once, months subscribed, the amount (at least, at most or between; bits, dollars, viewers or points), the viewer's name, a word in their message, where it comes from, which channel point reward, how full the cup is, how many marbles are in it, a hype train at some level (for 5 minutes after its last event), a combo of alerts close together, the same viewer again, every Nth alert, the first marble in an empty cup, or a random chance.</li>
       <li><strong>Then</strong>, each at a moment: <em>As it drops</em>, <em>When it first lands</em>, <em>On every hard bounce</em>, <em>When it comes to rest</em>, <em>Some seconds later</em> or <em>When the cup breaks</em>.
@@ -317,17 +345,18 @@
           <li><em>Body</em>: size, weight, bounciness, gravity (below 0 it floats up and bobs under the rim), super bouncy for some bounces, ghost (passes through marbles), magnet (pulls in or pushes away), heartbeat, spin.</li>
           <li><em>Look</em>: glow, trail (rainbow, fire, sparkle, smoke or one color), recolor, rainbow colors, another picture, mystery marble (a “?” until it lands).</li>
           <li><em>Drop style</em>: meteor, parachute, cannon from a side, portal inside the cup, clones.</li>
-          <li><em>Boom</em>: explode into smaller marbles (0 makes one per month or gift; they can explode again), shockwave, jump, a burst of confetti, sparks, fireworks, hearts, coins, stars or snow, freeze nearby marbles, black hole, nearby marbles take its picture, split in two, grow and pop, pop, hatch into marbles, fade away, popup text, a sound, crack the glass (damages the cup by a share of its durability; used up, it breaks the way you pick), smash the cup.</li>
+          <li><em>Boom</em>: explode into smaller marbles (0 makes one per month or gift; they can explode again), shockwave, jump, a burst of confetti, sparks, fireworks, hearts, coins, stars or snow, freeze nearby marbles, black hole, nearby marbles take its picture, split in two, grow and pop, pop, hatch into marbles, fade away, popup text, play a sound (the landing or breaking sound, or one of your own), crack the glass (damages the cup by a share of its durability; used up, it breaks the way you pick), smash the cup.</li>
           <li><em>Whole cup</em>: shake, earthquake, launch every marble, low gravity, zero gravity, gravity flip, slow motion, confetti party, repair the cup.</li>
           <li><em>When the cup breaks</em>: lands in the new cup too, leaves coins in the new cup.</li>
         </ul>
       </li>
       <li>Recipes: Tier 2 rubber, Tier 3 royal smash, Gift bomb, Meteor raid, Bit balloons, Hype train frenzy, Golden 100th, Black hole tip, Combo chain, Ice cold, Mystery marble, Gravity flip, Durability cup, Follower repairs, Portal follows, Prime ghosts, Cannon cheers, Streak eggs, Big tipper magnet. The ready-made template starts with Tier 3 royal smash, Gift bomb and Meteor raid.</li>
       <li>A channel point reward can <em>Run modifiers</em>: it drops one marble with the modifiers you pick, whatever their conditions. The preview has a <strong>Modifiers</strong> button for each one that does the same.</li>
-      <li>Some things can't loop: effects that add energy don't run on bounces, and nothing smashes or cracks the cup when it breaks. New marbles stop at <strong>Most marbles at once</strong>, at most 60 appear a second, and marbles keep their modifiers and looks after a refresh.</li>
+      <li>Some things can't loop: effects that add energy don't run on bounces, and nothing smashes or cracks the cup when it breaks. New marbles stop at <strong>Most marbles at once</strong>, at most 60 appear a second, and marbles keep their modifiers and looks after a refresh. Timed effects go on where they were, and so does the count of every Nth alert.</li>
     </ul>
   </li>
   <li><strong>Style → Name popup</strong>: who dropped each marble. <strong>Message</strong> takes <code>{username}</code>, <code>{amount}</code> (“+100 bits”), <code>{event}</code> and <code>{message}</code>, the viewer's own words (cheermotes taken out, cut at <strong>Longest viewer message</strong>); each event can have its own <strong>Popup text</strong> in its group. Also <strong>Size (px)</strong>, <strong>Color</strong>, a separate <strong>Amount color</strong>, a <strong>Background</strong> box, <strong>Place</strong> (above, over or below the cup) with <strong>Move right</strong> and <strong>Move down</strong>, <strong>Animation</strong> (pop, slide, fade, zoom, bounce or none), <strong>Direction</strong>, <strong>Names at once</strong> and how long each stays. The canvas shows a sample name where the popup will be.</li>
+  <li><strong>Settings → Sound</strong>: a <strong>Landing sound</strong> and a <strong>Breaking sound</strong>, each with its volume. Pick one of the template's sound files, or keep the cup's own sound. <strong>Play</strong> lets you hear it.</li>
   <li><strong>Style → Counters</strong>: marbles in the cup, full cups and broken cups, in a line under the cup.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Alerts drop marbles</em> (Instant alert). Other actions: <em>Empty the cup</em>, <em>Shake the cup</em>, <em>Drop small marbles</em>, <em>Break the cup</em> (a heavy coin or one of the smashes), <em>Earthquake</em>, <em>Launch the marbles</em>, <em>Low gravity</em>, <em>Slow motion</em>, <em>Damage the cup</em> and <em>Repair the cup</em>. The cup tells other templates when a reward is used, when it is smashed and when it takes damage (with its hit points left). The ready-made template has Stream Deck keys for empty, shake and break.</li>
 </ul>
@@ -338,10 +367,10 @@
 <h3>Progress bar</h3>
 <p>Fills toward a sub, bit or follow goal. 400 × 28.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Progress source</strong>: <strong>Counter that fills the bar</strong>, and <strong>Where 100% comes from</strong>: <em>A number I set</em> (<strong>Max value</strong>) or <em>Another counter</em>. Style: track and fill colours, border, <strong>Fill animation</strong>, <strong>Near-goal threshold (%)</strong> and <strong>Near-goal effect</strong>.</li>
+  <li><strong>Content</strong>: <strong>Progress source</strong>: <strong>Counter that fills the bar</strong>, and <strong>Where 100% comes from</strong>: <em>A number I set</em> (<strong>Max value</strong>) or <em>Another counter</em>. Style: <strong>Shape</strong> (left to right, right to left, bottom to top, top to bottom or a <em>Ring</em> with <strong>Ring thickness (px)</strong>), track and fill colours, border, <strong>Fill animation</strong>, <strong>Near-goal threshold (%)</strong> and <strong>Near-goal effect</strong>. <strong>Text on the bar</strong> puts words on top of it: <code>{value}</code>, <code>{max}</code>, <code>{left}</code> and <code>{percent}</code> become numbers, like <code>{value} / {max}</code>.</li>
   <li><strong>Reacts with</strong>: its counter; no starting rule. A rule can override it with <em>Set the current value</em> or <em>Set the goal (max)</em>; the recipe <em>Follow a Twitch goal</em> mirrors a Twitch goal.</li>
 </ul>
-<p>The counter list says <em>(no counters in template)</em> until you add a Counter. If the counter uses progressive goals, the bar fills toward its current goal and Max value is not used.</p>
+<p>A bar without a counter stays empty. Pick what it counts (subs, follows, bits or tips) and press <strong>Add a counter for this bar</strong>: it puts a Counter with the goal in its text above the bar, links it, turns on <strong>Remember the value</strong> and adds the rule that counts. That counter starts at 0. To fill the bar with your real follower total, add the rule <strong>Follower goal from the real total</strong> on the Behavior tab instead. When you change <strong>Max value</strong> later, the same number in the counter's text or Max changes too. If the counter uses progressive goals, the bar fills toward its current goal and Max value is not used.</p>
 
 <h3>Train meter</h3>
 <p>A level, a bar and a countdown for a running train. 460 × 96. By default it follows the Twitch hype train. Use a rule with <em>Add to the train</em> instead for a combo train from any event (recipes <em>Sub train</em>, <em>Follow train</em>): each event adds to it and restarts the countdown.</p>
@@ -354,7 +383,7 @@
 <h3>Leaderboard</h3>
 <p>Your top viewers from Mycelian's statistics. 320 × 220.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Title</strong>, <strong>Rank by</strong> (Bits, Gift subs, Subs, Donations, Raids, Chat messages, Redeems, Watch streaks), <strong>Period</strong> (This session, Today, This week, This month, All time), <strong>Rows</strong>, <strong>Name text</strong>, <strong>Value text</strong>, <strong>When empty</strong>. Updates: <strong>Refresh every (seconds)</strong> (0 turns the timer off).</li>
+  <li><strong>Content</strong>: <strong>Title</strong>, <strong>Rank by</strong> (Bits, Gift subs, Subs, Donations, Raids, Chat messages, Redeems, Watch streaks), <strong>Period</strong> (This session, Today, This week, This month, All time), <strong>Rows</strong>, <strong>Name text</strong>, <strong>Value text</strong>, <strong>When empty</strong>. Leave out: <strong>Leave out these names</strong> (your own account or bots, with commas between them) and <strong>Leave out hidden viewers</strong> (the <em>Hidden viewers</em> list of the Statistics page; on for new blocks). Updates: <strong>Refresh every (seconds)</strong> (at least 5; 0 turns the timer off).</li>
   <li><strong>Reacts with</strong>: it refreshes on its timer and when its starting rule <em>Refresh on every alert</em> runs (<em>Refresh the leaderboard</em>).</li>
 </ul>
 
@@ -370,26 +399,45 @@
 
 <p>Files for Image, Video and Audio come from <strong>Media</strong> in the left rail: drop or upload files there, then drag one onto the canvas, or double-click it (or press <kbd>Enter</kbd>) to put it in the selected block. They are saved in the template's assets folder.</p>
 
+<h3>Choose a picture, video or sound</h3>
+
+<p>Every file field works the same: pick one of the template's files from the list, click <strong>Upload</strong> to add one from your computer and use it right away, or choose <strong>Another file or link…</strong> and type an address. Sounds and videos also have {{icon:play_arrow}} <strong>Play</strong> to hear or see them here, at the block's volume. Rule actions that use a file have the same field.</p>
+
+<h3>How a picture fills its block</h3>
+
+<p>Image and Video have <strong>Fit</strong> in Style: <strong>Show all</strong> keeps the shape and leaves room at the sides, <strong>Fill and crop</strong> fills the block and cuts off what sticks out, <strong>Stretch</strong> pulls the picture to the size of the block. <strong>Focus</strong> picks the part that stays in view when it is cropped. New Image blocks start with Show all; older ones keep Stretch.</p>
+
 <h3>Image</h3>
 <p>A picture, logo or GIF (PNG, JPG, GIF, WebP). 200 × 200.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Image source</strong>: <em>One image</em> (<strong>Source URL</strong>) or <em>Changes with a counter</em> (a counter, <strong>Default src (fallback)</strong> and <strong>Src ranges (min–max)</strong> rows; <strong>+ Add range</strong>).</li>
-  <li><strong>Reacts with</strong>: no starting rule. Action <em>Set the image</em>: the rule's text is the picture's address or file.</li>
+  <li><strong>Content</strong>: <strong>Image source</strong>: <em>One image</em> (<strong>Picture</strong>) or <em>Changes with a counter</em> (a counter, <strong>Default src (fallback)</strong> and <strong>Src ranges (min–max)</strong> rows; <strong>+ Add range</strong>).</li>
+  <li><strong>Reacts with</strong>: no starting rule. Action <em>Set the image</em>: the rule's text is the picture's address or file. The recipe <strong>Picture of whoever triggered the alert</strong> shows the viewer's profile picture.</li>
 </ul>
+
+<h3>Slideshow</h3>
+<p>Slides that take turns: sponsors, your socials, rules or tips. 480 × 270. Each slide has a picture, a text or both.</p>
+<ul>
+  <li><strong>Content</strong>: a card per slide with its <strong>Text</strong>, <strong>Picture</strong> (from <strong>Media</strong>, uploaded here, or a web address) and <strong>Seconds</strong> (empty uses <strong>Seconds per slide</strong>). The buttons on a card move, duplicate or remove it; <strong>+ Add a slide</strong> adds one, up to 100. The canvas shows the slide you work on. When it shows: <strong>Show it</strong> <em>All the time</em> or <em>For a while, every few minutes</em>, with <strong>Show for (seconds)</strong> and <strong>Every (minutes)</strong>. Slides: <strong>Order</strong> (<em>As listed</em> or <em>Shuffled</em>).</li>
+  <li><strong>Style</strong>: <strong>Picture and text</strong> (picture above, picture left, or the text over it), <strong>Picture fit</strong>, <strong>Text position</strong>, space, corners, <strong>Text background</strong>, and the <strong>Transition</strong> (<em>Fade</em>, <em>Slide</em> or <em>None</em>). A long text gets smaller until it fits.</li>
+  <li><strong>Reacts with</strong>: nothing needed. Actions <em>Next slide</em> and <em>Show a slide</em> (by its number) for your own rules, a button or a Stream Deck key. Recipes <em>First slide on a raid</em>, <em>Next slide on a follow</em>.</li>
+</ul>
+<p>With <em>For a while, every few minutes</em> it shows when the overlay first loads, then hides and comes back with the slide that is next. A refresh in OBS doesn't start it again. An action shows it right away, and the wait starts from there. In Source Settings the slides are one line each: <code>seconds | picture | text</code>, with <code>\n</code> for a new line in the text.</p>
 
 <h3>Video</h3>
 <p>A video clip or GIF. 320 × 180.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Visual source URL</strong>, <strong>Visual kind</strong> (video, or image for a GIF or still), <strong>Optional audio URL</strong>. Playback: <strong>Play automatically</strong>, <strong>Loop</strong>, <strong>Muted</strong>. Sound: volume and fades.</li>
-  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Set the video / GIF</em> and <em>Play the video's sound</em> (<strong>Volume (0 to 1)</strong>, <strong>Fade in</strong>; blank uses the block's own); recipes <em>Play on follow</em>, <em>Play on cheer</em>, <em>Play on raid</em>.</li>
+  <li><strong>Content</strong>: <strong>Video or picture</strong>, <strong>Visual kind</strong> (video, or image for a GIF or still; it follows the file you choose), <strong>Extra sound (optional)</strong>. Playback: <strong>Play automatically</strong>, <strong>Loop</strong>, <strong>Muted</strong>. Sound: with Muted off, <strong>Video volume (0–1)</strong> and its fades for the video's own sound; volume and fades for the extra sound.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Set the video / GIF</em> and <em>Play the video</em> (from the start, with its sound; <strong>Volume (0 to 1)</strong>, <strong>Fade in</strong>, blank uses the block's own) and <em>Stop the video</em>; recipes <em>Play on follow</em>, <em>Play on sub</em>, <em>Play on cheer</em>, <em>Play on raid</em>.</li>
 </ul>
+<p>With <strong>Play automatically</strong> on, a hidden video waits: it plays from the start each time its block is shown, and stops when the block hides.</p>
 
 <h3>Audio</h3>
 <p>A sound or music file. 120 × 32; nothing shows on stream.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Source URL</strong>. Sound: <strong>Volume (0–1)</strong>, <strong>Fade-in (ms)</strong>, <strong>Fade-out (ms)</strong>.</li>
-  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Set the audio file</em> and <em>Play the audio</em> (<strong>Volume (0 to 1)</strong>, <strong>Fade in</strong>; blank uses the block's own); recipes <em>Play on follow</em>, <em>Play on cheer</em>, <em>Play on raid</em>. Custom code: <code>sporePlayMediaAudio(id, opts)</code>.</li>
+  <li><strong>Content</strong>: <strong>Sound file</strong>. Playback: <strong>Play when the overlay loads</strong> and <strong>Loop</strong>, for background music. Sound: <strong>Volume (0–1)</strong>, <strong>Fade-in (ms)</strong>, <strong>Fade-out (ms)</strong>.</li>
+  <li><strong>Reacts with</strong>: no starting rule. Actions <em>Set the audio file</em> and <em>Play the audio</em> (<strong>Volume (0 to 1)</strong>, <strong>Fade in</strong>; blank uses the block's own) and <em>Stop the sound</em>; recipes <em>Play on follow</em>, <em>Play on sub</em>, <em>Play on cheer</em>, <em>Play on raid</em>. Custom code: <code>sporePlayMediaAudio(id, opts)</code>.</li>
 </ul>
+<p>OBS plays sound right away. A normal browser keeps a page silent until you click it, so click the overlay once when you test it there.</p>
 
 <h3>Embed</h3>
 <p>A web page inside the overlay. 480 × 270.</p>
@@ -409,7 +457,7 @@
 <h3>Now playing</h3>
 <p>The song that is playing: art, title, artist and progress. 360 × 84. It comes from <a href="help:integrations_spotify">Spotify</a>, or from another player on this computer: see <a href="help:now_playing">Now playing from any player</a>.</p>
 <ul>
-  <li><strong>Style</strong>: Layout (art beside or above the text; show art, title, artist, progress), text and colours.</li>
+  <li><strong>Style</strong>: Layout (art beside or above the text; show art, title, artist, progress), text and colours. <strong>Hide when nothing plays</strong>: the block leaves 3 seconds after the music stops or pauses and comes back with the next song, with the entrance and exit from its Motion tab. On the canvas it always shows.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show the song playing</em>, which paints it from Spotify updates.</li>
 </ul>
 
@@ -417,7 +465,7 @@
 <p>Plays Twitch clips one after another, for example on your break scene. 960 × 540.</p>
 <ul>
   <li><strong>Content</strong>: <strong>Channel</strong> (empty is yours), <strong>Title line</strong> and <strong>Second line</strong> (<code>{title}</code>, <code>{creator}</code>, <code>{category}</code>, <code>{views}</code>). Which clips: <strong>Play</strong> (most viewed, newest or random), <strong>Clips from</strong>, <strong>Number of clips</strong>. Playback: <strong>Start by itself</strong>, <strong>Start over after the last clip</strong>, <strong>Stop while the scene is off screen</strong>, <strong>Stop a clip after (seconds)</strong>, <strong>Volume</strong>, <strong>Muted</strong>.</li>
-  <li><strong>Reacts with</strong>: it starts by itself. To start it from a rule, turn <strong>Start by itself</strong> off and use <em>Play the clips</em>. <em>Play one clip</em> plays the clip whose link is the rule's text.</li>
+  <li><strong>Reacts with</strong>: it starts by itself. To start it from a rule, turn <strong>Start by itself</strong> off and use <em>Play the clips</em>. <em>Play one clip</em> plays the clip whose link is the rule's text, then goes on with the clips where it was.</li>
 </ul>
 <p>Your own clips play as plain video, which needs a permission Mycelian asks for when you sign in to Twitch again. Without it, and for other channels, clips play in Twitch's own player: that one shows Twitch's buttons and uses its own volume.</p>
 
@@ -431,7 +479,7 @@
 <h3>Splits</h3>
 <p>Your speedrun live from <a href="help:livesplit">LiveSplit</a>: every split with how far ahead or behind you are, gold splits and the running clock. 420 × 520.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Title</strong>, <strong>Second line</strong> (<code>{game}</code>, <code>{category}</code>, <code>{attempts}</code>) and <strong>Line under the timer</strong> (also <code>{best_time}</code>, <code>{sum_of_best}</code>, <code>{last_split}</code>). Options: <strong>Splits shown</strong> (a longer list moves along with your run; 0 leaves only the timer), <strong>Keep the last split in view</strong>, <strong>Show ahead and behind</strong>, <strong>Timer shows</strong>, <strong>Hide without LiveSplit</strong>. Style: timer size and the ahead, behind and gold colors.</li>
+  <li><strong>Content</strong>: <strong>Title</strong>, <strong>Second line</strong> (<code>{game}</code>, <code>{category}</code>, <code>{attempts}</code>) and <strong>Line under the timer</strong> (also <code>{best_time}</code>, <code>{sum_of_best}</code>, <code>{last_split}</code>). Options: <strong>Splits shown</strong> (a longer list moves along with your run; 0 leaves only the timer; fewer show when the block is too low for them), <strong>Keep the last split in view</strong>, <strong>Show ahead and behind</strong>, <strong>Timer shows</strong>, <strong>Hide without LiveSplit</strong> (off: the last run stays on screen after you close LiveSplit). Style: timer size and the ahead, behind and gold colors.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show the run</em> (Speedrun). To react to one moment, such as a gold split, use the event <em>Speedrun moment</em> on any block.</li>
 </ul>
 
@@ -452,15 +500,17 @@
   <li><strong>Content</strong>: <strong>Title</strong>, <strong>Footer note</strong>, <strong>Locked text</strong>, <strong>Winner text</strong>, <strong>Refund text</strong>. After the result: <strong>Winner effect</strong>, <strong>Dim other outcomes</strong>, <strong>Hide after the result (seconds)</strong>.</li>
   <li><strong>Style</strong>: what to show (time left, percent, points, predictors, payout ratio, top predictor, totals), outcome colours (Twitch blue and pink first; <strong>More outcome colors</strong> for 3 to 10), text, bars and border.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show the prediction</em> (Prediction update and Prediction ended), which paints it.</li>
+  <li><strong>Many outcomes</strong>: when they don't all fit, the block turns a page every few seconds. The result always starts with the winner. Make the block taller to show more at once.</li>
 </ul>
 
 <h3>Wheel</h3>
 <p>A spinning prize wheel. 220 × 220.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Slices</strong> (label and colour; <strong>+ Slice</strong>, Remove). Result: <strong>Show result</strong>, <strong>Format</strong> (<code>{label}</code>), <strong>Hold (seconds)</strong> (0 keeps it until the next spin). Spin: <strong>Spin duration (ms)</strong>, <strong>Easing</strong>, <strong>Pointer</strong>, <strong>Mix up the spins</strong>. Sound: <strong>Click sound</strong>, <strong>Click volume (0–1)</strong>, <strong>Click sound file</strong>.</li>
+  <li><strong>Content</strong>: <strong>Slices</strong> (label, colour and chance; <strong>+ Slice</strong>, Remove). The chance is a number: 2 is twice as likely as 1, and the slice is twice as wide. Point at it to see its share of the spins. All the same number gives an even wheel. Result: <strong>Show result</strong>, <strong>Format</strong> (<code>{label}</code>), <strong>Hold (seconds)</strong> (0 keeps it until the next spin). Spin: <strong>Spin duration (ms)</strong>, <strong>Easing</strong>, <strong>Pointer</strong>, <strong>Mix up the spins</strong> (never the same slice twice in a row; with different chances it can win again, so the odds stay right). Sound: <strong>Click sound</strong>, <strong>Click volume (0–1)</strong>, <strong>Click sound file</strong>.</li>
   <li><strong>Reacts with</strong>: no starting rule. Actions <em>Spin the wheel</em> and <em>Add a slice</em> (with a <strong>Slice color</strong>); recipes <em>Spin on cheer</em>, <em>Spin on channel points</em>.</li>
 </ul>
-<p><em>Spin the wheel</em> has two optional fields: <strong>Slice names come from</strong> replaces the slices with a list in the event, and <strong>Winning slice comes from</strong> names the winner (blank spins to a random slice). For a giveaway: listen to the giveaway winner, fill from <code>pool_entries</code> and land on <code>winners</code>. Custom code: <code>sporeWheelSpin(id, payload)</code>; if <code>payload.label</code> matches a slice, that slice wins.</p>
+<p><em>Spin the wheel</em> has two optional fields: <strong>Slice names come from</strong> replaces the slices with a list in the event, and <strong>Winning slice comes from</strong> names the winner (blank spins to a random slice). For a giveaway: listen to the giveaway winner, fill from <code>pool_entries</code> and land on <code>winners</code> (a winner who already left the pool gets a slice too). Custom code: <code>sporeWheelSpin(id, payload)</code>; if <code>payload.label</code> matches a slice, that slice wins.</p>
+<p>When the overlay is open more than once (two scenes, a second PC), every copy lands on the same slice and the result counts once.</p>
 
 <h3>Trivia, Marble race, Plinko and Bits race</h3>
 <p>The chat games run from <a href="help:chatbot_games">Chatbot → Games</a>. Each block shows only while its own game runs, with a title, the stage and a bar counting down the time left. A new block starts with the rule that shows its game (<em>Show the trivia game</em>, <em>Show the marble race</em>, <em>Show the Plinko board</em>, <em>Show the bits race</em>, on Mini-game update).</p>
@@ -468,7 +518,7 @@
 <thead><tr><th>Block</th><th>Size</th><th>On screen</th><th>Content</th></tr></thead>
 <tbody>
 <tr><td><strong>Trivia</strong></td><td>720 × 360</td><td>The question and its A–D answers; then the right answer and the first right answers. At the end, the result and the best scores.</td><td><strong>Title</strong>, <strong>Show the top scores at the end</strong></td></tr>
-<tr><td><strong>Marble race</strong></td><td>960 × 420</td><td>A winding track that changes every race, marbles with names (only the top 3 when more than 12 race), the join hint, the top 3 at the end</td><td><strong>Title</strong>, <strong>Join hint</strong>, <strong>Show names</strong></td></tr>
+<tr><td><strong>Marble race</strong></td><td>960 × 420</td><td>A winding track that changes every race, marbles with names (only the top 3 when more than 12 race), the join hint (<code>{command}</code> is the join command), the top 3 at the end</td><td><strong>Title</strong>, <strong>Join hint</strong>, <strong>Show names</strong></td></tr>
 <tr><td><strong>Plinko</strong></td><td>620 × 680</td><td>The peg board and its point slots; every overlay shows the same bounces</td><td><strong>Title</strong>, <strong>Show names</strong>, <strong>Show the top 3</strong></td></tr>
 <tr><td><strong>Bits race</strong></td><td>640 × 300</td><td>One bar per team (or per viewer) with its total. In <strong>Tug of war</strong> mode, one rope between two teams.</td><td><strong>Title</strong>, <strong>Value</strong> (<code>{value}</code>, <code>{members}</code>)</td></tr>
 </tbody>
@@ -478,7 +528,7 @@
 <h3>Stream bingo</h3>
 <p>The shared board of a <a href="help:bingo">stream bingo</a> round. You run the round in the Stream bingo window ({{icon:grid_on}} on the <strong>Chatbot</strong> tab); viewers get their squares with <code>!bingo</code>. 640 × 640.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Title</strong> (empty uses the round's own), <strong>How to play</strong> (<code>{command}</code>, <code>{players}</code>). Options: <strong>Show square numbers</strong>, <strong>Show the winners</strong>, <strong>Hide when no round is on</strong>. Style: <strong>Ticked squares</strong> (stamp, cross or fill) and colors.</li>
+  <li><strong>Content</strong>: <strong>Title</strong> (empty uses the round's own), <strong>How to play</strong> (<code>{command}</code>, <code>{players}</code>). Options: <strong>Show square numbers</strong>, <strong>Show the winners</strong>, <strong>Hide when no round is on</strong> (off: the last board stays, also after a refresh). Long texts get smaller to fit their square. Style: <strong>Ticked squares</strong> (stamp, cross or fill) and colors.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show the bingo board</em> (Bingo update).</li>
 </ul>
 <p>Keep <strong>Show square numbers</strong> on: viewers only know their squares by number.</p>
@@ -488,10 +538,20 @@
 <h3>List</h3>
 <p>A running list of recent events, each row in your own words. 280 × 180.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Max rows</strong>, <strong>New rows go</strong> (To the top / To the bottom), <strong>Remove rows after (seconds)</strong> (0 keeps a row until newer ones push it out). Style: rows, background and <strong>Add animation</strong> / <strong>Remove animation</strong>.</li>
-  <li><strong>Reacts with</strong>: starts with the rule <em>Every alert adds a row</em>. Actions <em>Add a row</em> (<strong>Row text</strong>: <em>This rule's text</em> or <em>The list's row template</em>), <em>Clear the list</em>, <em>Replace all rows</em>. Recipes <em>Recent followers</em>, <em>Recent cheers</em>, <em>Recent chat</em>, <em>Add each sub</em>; picking one offers to switch the starting rule off, so a follow doesn't add two rows.</li>
+  <li><strong>Content</strong>: <strong>Max rows</strong>, <strong>New rows go</strong> (To the top / To the bottom), <strong>Remove rows after (seconds)</strong> (0 keeps a row until newer ones push it out), <strong>Fill when the overlay loads</strong> (how many of the last alerts it starts with; 0 starts empty). Style: rows, background and <strong>Add animation</strong> / <strong>Remove animation</strong>.</li>
+  <li><strong>Reacts with</strong>: starts with the rule <em>Every alert adds a row</em>, such as “CoolRaider followed” or “Jo cheered 100 bits”. Its text is <code>{username} {what_happened}</code>: pick <strong>What happened</strong> in any rule on alerts, or write your own text with a rule per kind of alert. Actions <em>Add a row</em> (<strong>Row text</strong>: <em>This rule's text</em> or <em>The list's row template</em>), <em>Clear the list</em>, <em>Replace all rows</em>. Recipes <em>Recent followers</em>, <em>Recent cheers</em>, <em>Recent chat</em>, <em>Add each sub</em>; picking one offers to switch the starting rule off, so a follow doesn't add two rows.</li>
 </ul>
+<p>With <strong>Fill when the overlay loads</strong> above 0, the rows are still there after a refresh in OBS: the list starts with the last alerts its rules fit, without animation. Test alerts and alerts you deleted are left out, nothing is counted again, and <em>Clear the list</em> keeps older rows away for good. It works for rules on alerts, not for chat messages or other events. New lists have it on; lists you made before start empty until you set it.</p>
 <p>Giveaway winners add one row each when the rule's Value step splits rows on the winners field (<strong>Split into rows</strong>). <em>Replace all rows</em> rebuilds the list from a list in the event (<strong>List field</strong>, <code>pool_entries</code> by default), such as the giveaway pool, so the built-in giveaway's entrant list survives a refresh. Custom code: <code>sporeListAdd(id, payload, literal)</code>, <code>sporeListClear(id)</code>.</p>
+
+<h3>Chat box</h3>
+<p>Your chat on screen, in your own look: messages from Twitch, YouTube and Kick with badges, emotes and name colors. 460 × 520. It gets the same messages as the built-in Chat overlay and needs no rule.</p>
+<ul>
+  <li><strong>Content</strong>: Messages from: <strong>Twitch chat</strong>, <strong>YouTube chat</strong>, <strong>Kick chat</strong>. Messages: <strong>Most messages</strong>, <strong>Newest message</strong> (at the bottom or the top), <strong>Fade out after (seconds)</strong> (0 keeps them until newer ones push them out), <strong>Keep messages after a refresh</strong>, <strong>Emotes as pictures</strong>. Next to the message: <strong>Show badges</strong>, <strong>Platform mark</strong>, <strong>Show profile pictures</strong>, <strong>Show the time</strong>, <strong>Show what a reply answers</strong>, <strong>Show channel notices</strong>. Leave out: <strong>Hide who the Chat overlay hides</strong> (its <strong>Filtered Usernames</strong>), <strong>Also hide</strong>, <strong>Hide commands</strong>.</li>
+  <li><strong>Style</strong>: <strong>Name color</strong> (empty gives everyone their own), <strong>Keep names readable</strong>, <strong>Name and message</strong> (on one line or under each other), <strong>Emote size (%)</strong>, <strong>Message background</strong>, <strong>Notice color</strong>, space, padding and corners, and how a <strong>New message</strong> comes in.</li>
+  <li><strong>Reacts with</strong>: chat by itself. Actions <em>Add a line</em> and <em>Clear the chat</em>. Recipes <em>Follows in the chat</em>, <em>Subs in the chat</em>, <em>Gifted subs in the chat</em>, <em>Cheers in the chat</em>, <em>Raids in the chat</em> write a line between the messages.</li>
+</ul>
+<p>Deleted messages disappear, and so does everything from a viewer you time out or ban. <code>/clear</code> on Twitch empties the box too. YouTube and Kick messages need <strong>Enable YouTube Chat</strong> and <strong>Enable Kick Chat</strong> in the Chat overlay's settings. When OBS loads the overlay again, everything in the box is still there, also lines that rules added. It starts empty once Mycelian and OBS have both been closed. Switch off <strong>Keep messages after a refresh</strong> to start empty every time. The canvas and Preview show sample messages.</p>
 
 <h3>Viewer queue</h3>
 <p>Who is playing with you and who is waiting, from the <a href="help:chatbot_queue">viewer queue</a> (viewers join with <code>!join</code>). 380 × 340.</p>
@@ -503,14 +563,14 @@
 <h3>Q&amp;A card</h3>
 <p>The question on screen from <a href="help:chatbot_qa">Chatbot → Q&amp;A</a> (viewers ask with <code>!ask</code>), who asked, and how many are waiting. 640 × 160.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Asked-by line</strong>, <strong>Waiting line</strong> (<code>{queued}</code>, <code>{pending}</code>), <strong>Text when empty</strong>. Options: <strong>Show how many are waiting</strong>, <strong>Hide when no question is showing</strong>.</li>
+  <li><strong>Content</strong>: <strong>Asked-by line</strong>, <strong>Waiting line</strong> (<code>{queued}</code>, <code>{pending}</code>), <strong>Text when empty</strong> (<code>{command}</code> is the command to ask). Options: <strong>Show how many are waiting</strong>, <strong>Hide when no question is showing</strong>.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show the Q&amp;A question</em>, which shows the current question. The Source Control <em>Q&amp;A: show next question</em> moves on.</li>
 </ul>
 
 <h3>Song requests</h3>
 <p>The Spotify request playing, who asked for it, and what's next, from <a href="help:chatbot_songs">Chatbot → Songs</a> (viewers request with <code>!sr</code>). 520 × 260.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Title</strong>, <strong>Playing line</strong>, <strong>Requested-by line</strong>, <strong>Text when empty</strong>. Options: <strong>Upcoming songs shown</strong> (0–5), <strong>Hide when nothing is requested</strong>.</li>
+  <li><strong>Content</strong>: <strong>Title</strong>, <strong>Playing line</strong>, <strong>Requested-by line</strong>, <strong>Text when empty</strong> (<code>{command}</code> is the request command). Options: <strong>Upcoming songs shown</strong> (0–5), <strong>Hide when nothing is requested</strong>.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show the song requests</em> (Song requests update).</li>
 </ul>
 <p>Songs you play yourself don't show here; only requests do.</p>
@@ -518,7 +578,7 @@
 <h3>Credits roll</h3>
 <p>End-of-stream credits from your statistics (followers, subscribers, gifted subs, cheers, donations, raids, chatters) scrolling up the block. 1280 × 720.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Period</strong>, <strong>Title</strong>, <strong>Last line</strong>. Roll: <strong>Speed (px per second)</strong>, <strong>Roll when the overlay loads</strong>, <strong>Loop</strong>, <strong>Show amounts</strong>.</li>
+  <li><strong>Content</strong>: <strong>Period</strong>, <strong>Title</strong>, <strong>Last line</strong>, <strong>When there are no names</strong>. Leave out: <strong>Leave out these names</strong> and <strong>Leave out hidden viewers</strong>, as in the Leaderboard. Roll: <strong>Speed (px per second)</strong>, <strong>Roll when the overlay loads</strong>, <strong>Loop</strong>, <strong>Show amounts</strong>.</li>
   <li><strong>Reacts with</strong>: no starting rule. Action <em>Roll the credits</em>; Custom code <code>sporeCreditsRoll('id')</code>.</li>
 </ul>
 <p>Put it in your ending scene. With <strong>Roll when the overlay loads</strong> on and OBS's <strong>Refresh browser when scene becomes active</strong> ticked, it rolls every time you switch to that scene.</p>
@@ -526,15 +586,15 @@
 <h3>Emote combo</h3>
 <p>Counts up when different viewers send the same emote or word right after each other. 420 × 160.</p>
 <ul>
-  <li><strong>Content</strong>: <strong>Label</strong>, <strong>Counter</strong> (<code>{viewers}</code>, <code>{text}</code>). When it shows: <strong>Viewers needed</strong>, <strong>Within (seconds)</strong>, <strong>Count words too</strong>, <strong>Never count</strong>. On screen: <strong>Stays for (seconds)</strong>, <strong>Combos at once</strong>, <strong>Show the emote's name</strong>. Style: <strong>Each new viewer</strong> (the effect), <strong>Grows with the combo</strong>.</li>
+  <li><strong>Content</strong>: <strong>Label</strong>, <strong>Counter</strong> (<code>{viewers}</code>, <code>{text}</code>). When it shows: <strong>Viewers needed</strong>, <strong>Within (seconds)</strong>, <strong>Count words too</strong>, <strong>Never count</strong>. More emotes: <strong>Kick emotes</strong>, <strong>7TV emotes</strong>, <strong>BetterTTV emotes</strong>, <strong>FrankerFaceZ emotes</strong> (on: shown as their picture, off: counted as a word). On screen: <strong>Stays for (seconds)</strong>, <strong>Combos at once</strong>, <strong>Show the emote's name</strong>. Style: <strong>Each new viewer</strong> (the effect), <strong>Grows with the combo</strong>.</li>
   <li><strong>Reacts with</strong>: starts with the rule <em>Show chat combos</em>, which counts chat on Twitch, YouTube and Kick. Other action: <em>Clear the combos</em>.</li>
 </ul>
-<p>One viewer counts once per combo, however often they send it.</p>
+<p>One viewer counts once per combo, however often they send it. Emotes from Kick, 7TV, BetterTTV and FrankerFaceZ count when the message is only that emote.</p>
 
 <h3>Chat avatars</h3>
 <p>Everyone who chats gets a round avatar with their profile picture. It walks along the bottom of the block and says what they wrote. 1600 × 320.</p>
 <ul>
-  <li><strong>Content</strong>: Who shows: <strong>Most at once</strong>, <strong>Leaves after (quiet minutes)</strong>, <strong>Never show</strong> (add your bot here). Messages: <strong>Show what they say</strong>, <strong>Bubble stays for (seconds)</strong>, <strong>Longest message (letters)</strong>. Commands: <strong>Viewers can move them</strong> with <code>!jump</code> and <code>!dance</code>. Alerts: <strong>Celebrate support</strong>, <strong>Raiders run in</strong>.</li>
+  <li><strong>Content</strong>: Who shows: <strong>Most at once</strong>, <strong>Leaves after (quiet minutes)</strong>, <strong>Never show</strong> (add your bot here). Messages: <strong>Show what they say</strong>, <strong>All emotes as pictures</strong> (also Kick, 7TV, BetterTTV and FrankerFaceZ), <strong>Bubble stays for (seconds)</strong>, <strong>Longest message (letters)</strong>. Commands: <strong>Viewers can move them</strong> with <code>!jump</code> and <code>!dance</code>. Alerts: <strong>Celebrate support</strong>, <strong>Raiders run in</strong>.</li>
   <li><strong>Style</strong>: <strong>Show viewers as</strong> (<em>Their profile picture</em> or <em>A mushroom</em>), <strong>Size (px)</strong>, <strong>Ring around pictures (px)</strong>, <strong>Avatar color</strong> (the ring, or the mushroom's cap), <strong>Names</strong>, <strong>Walking speed (%)</strong>, and the bubble colors.</li>
   <li><strong>Reacts with</strong>: chat, subs, gifts, bits, tips and raids by itself. Actions <em>Everyone jumps</em>, <em>Everyone dances</em>, <em>A crowd runs in</em> and <em>Send everyone away</em> are for your own rules or a Stream Deck key.</li>
 </ul>
@@ -557,6 +617,7 @@
 <h3>Container</h3>
 <p>A box that groups other blocks and moves them together; children are placed relative to its top-left corner. 240 × 120.</p>
 <ul>
+  <li><strong>Content</strong>: <strong>Arrange</strong>: <em>Free</em>, <em>Side by side</em> or <em>Top to bottom</em>. The last two line the blocks up by themselves, and <strong>Box fits its content</strong> lets the box grow with a longer name. See <a href="help:spore_studio_design">Designing templates</a>.</li>
   <li><strong>Style</strong>: <strong>Background</strong>, <strong>Border radius (px)</strong>, <strong>Border width (px)</strong>, <strong>Border color</strong>.</li>
 </ul>
 <p>Drop blocks onto a container to put them inside. To take one out, drag it past the container's edge, or use <strong>Move to canvas</strong> in Element info. Holding <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac) while dragging only turns off snapping. See <a href="help:spore_studio_containers">Containers</a>.</p>

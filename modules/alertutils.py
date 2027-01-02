@@ -38,6 +38,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple, Union, ClassVar
 
 from . import database_manager
+from .alert_payloads import with_common_names
 from .coerce import float_or as _replay_float, int_or as _replay_int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
@@ -2777,6 +2778,7 @@ class AlertObj:
     is_replay: bool = False
     is_test: bool = False
     is_simulation: bool = False  # from the event simulator: rules apply, connectors don't hear about it
+    platform: str = ""  # where the event came from (twitch, kick, youtube, streamlabs...)
     # True: main alerts overlay only holds queue timing; dedicated browser sources show visuals
     hold_queue_only: bool = False
     # Template overlay (its route, e.g. "boo game") that shows this alert instead of the main
@@ -2799,6 +2801,7 @@ class AlertObj:
     # Months one sub or gift covers (Twitch duration_months; 0/1 = a normal one-month sub)
     duration_months: int = 0
     recipient: str = ""  # Gift recipient username (single gifts)
+    is_prime: bool = False  # a first sub paid with Twitch Prime
 
     # Bit options:
     amt_cheered: int = 0
@@ -3356,6 +3359,8 @@ _REPLAY_EVENT_FIELDS = (
     "is_gigantified_emote",
     "gigantified_emote_id",
     "gigantified_emote_name",
+    "is_prime",
+    "platform",
 )
 
 
@@ -3523,7 +3528,7 @@ def _emit_replay_instant(payload: Dict[str, Any]) -> bool:
         engine = getattr(web_engine, "web_engine_instance", None)
         if engine is None:
             return False
-        return bool(engine.safe_emit(REPLAY_INSTANT_EVENT, payload))
+        return bool(engine.safe_emit(REPLAY_INSTANT_EVENT, with_common_names(payload)))
     except Exception as exc:
         logger.debug("Replay instant mirror failed: %s", exc)
         return False

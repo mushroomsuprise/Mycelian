@@ -309,3 +309,73 @@ test("an unfolded modifier stays open when modifiers move, are copied or removed
     press(0, "Fold");
     assert.deepEqual(open(), ["Gamma (copy)"]);
 });
+
+test("added, copied and renamed modifiers get a name of their own (KITCUP-23)", async () => {
+    const t = await rewardCup(["Alpha", "Beta"], "Alpha");
+    const names = () => JSON.parse(t.el.props.hc_mods).map((m) => m.name);
+    const M = t.s.win.SporeHypeCupMods, golden = String(M.RECIPES.findIndex((r) => r.name === "Golden 100th"));
+    for (let i = 0; i < 2; i++) { setValue(t.s.win, t.prop("hc_mods").querySelector(".ss-hc-mods__foot select"), golden, ["change"]); }
+    assert.deepEqual(names(), ["Alpha", "Beta", "Golden 100th", "Golden 100th 2"]);
+    t.prop("hc_rewards").querySelectorAll(".ss-hc-kind")[3].click();
+    t.s.select(t.el.id);
+    assert.deepEqual(t.chips(), ["Alpha*", "Beta", "Golden 100th", "Golden 100th 2*"], "the one that was clicked");
+    t.rename(1, "alpha");
+    assert.equal(t.mod(1).querySelector(".ss-hc-mod__name").value, "alpha 2", "the box shows the name it got");
+    assert.deepEqual(names().slice(0, 2), ["Alpha", "alpha 2"]);
+    t.rename(0, "ALPHA");
+    assert.equal(names()[0], "ALPHA", "its own name in other letters is fine");
+    for (let i = 0; i < 2; i++) { t.mod(0).querySelector('[aria-label="Duplicate"]').click(); }
+    assert.equal(new Set(names().map((n) => n.toLowerCase())).size, 6);
+});
+
+test("cup sounds: pick one from the assets, a link, or the built-in one, and hear it (KITCUP-GAP-1)", async () => {
+    const t = await cup();
+    const w = t.s.win, Fake = w.__audio, INNER = t.HC.INNER, built = [];
+    INNER.clink = (v) => built.push(["clink", v]);
+    INNER.crash = (v) => built.push(["crash", v]);
+    t.s.E.state.assetSnapshot = { files: [
+        { name: "a b.mp3", rel_path: "a b.mp3", url: "/assets/zz_hc/a%20b.mp3", kind: "audio" },
+        { name: "pic.png", rel_path: "pic.png", url: "/assets/zz_hc/pic.png", kind: "image" },
+    ] };
+    t.el.props.hc_drop_sound = t.el.props.hc_break_sound = true;
+    t.s.select(t.el.id);
+    const row = (key) => t.prop(key), pick = (key) => row(key).querySelector("select"), play = (key) => row(key).querySelector(".ss-hc-sound button");
+    assert.deepEqual(plain(pick("hc_drop_file").querySelectorAll("option").map((o) => o.textContent)), ["(built-in clink)", "a b.mp3", "Another file or link…"]);
+    play("hc_drop_file").click();
+    play("hc_break_file").click();
+    assert.deepEqual(built, [["clink", t.el.props.hc_drop_volume], ["crash", t.el.props.hc_break_volume]]);
+    setValue(w, pick("hc_drop_file"), "/assets/zz_hc/a%20b.mp3", ["change"]);
+    assert.equal(t.el.props.hc_drop_file, "/assets/zz_hc/a%20b.mp3");
+    t.el.props.hc_drop_volume = 50;
+    play("hc_drop_file").click();
+    const first = Fake.instances.at(-1);
+    assert.deepEqual([first.src, first.volume, first.played], ["/assets/zz_hc/a%20b.mp3", 0.5, 1]);
+    play("hc_drop_file").click();
+    assert.equal(first.paused, true, "not two at once");
+    t.el.props.hc_break_file = "https://example.com/none.mp3";
+    t.s.select(t.el.id);
+    const own = row("hc_break_file").querySelector("input[type=text]");
+    assert.equal(own.value, "https://example.com/none.mp3");
+    assert.equal(own.hidden, false);
+    Fake.playResult = () => Promise.reject(new Error("404"));
+    play("hc_break_file").click();
+    await new Promise((r) => setTimeout(r, 0));
+    Fake.playResult = null;
+    assert.match(row("hc_break_file").querySelector(".ss-hc-note").textContent, /can't be played/);
+    setValue(w, own, "", ["change"]);
+    assert.equal(t.el.props.hc_break_file, "");
+});
+
+test("the modifier effect Play a sound has the same picker (KITCUP-GAP-1)", async () => {
+    const t = await cup();
+    const M = t.s.win.SporeHypeCupMods;
+    t.el.props.hc_mods = M.serialize([{ name: "Ding", when: [], then: [Object.assign(M.blank("do", "sound"), { at: "land", v: 30 })] }]);
+    t.s.E.state.assetSnapshot = { files: [{ name: "d.mp3", url: "/assets/zz_hc/d.mp3", kind: "audio" }] };
+    t.s.select(t.el.id);
+    t.prop("hc_mods").querySelector('[aria-label="Unfold"]').click();
+    const line = t.prop("hc_mods").querySelector(".ss-hc-sound");
+    setValue(t.s.win, line.querySelector("select"), "/assets/zz_hc/d.mp3", ["change"]);
+    assert.equal(JSON.parse(t.el.props.hc_mods)[0].then[0].file, "/assets/zz_hc/d.mp3");
+    line.querySelector("button").click();
+    assert.equal(t.s.win.__audio.instances.at(-1).volume, 0.3);
+});

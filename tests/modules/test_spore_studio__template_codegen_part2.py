@@ -6,6 +6,7 @@ the public JSON config, dynamic controls, the template logger and compile_model.
 from __future__ import annotations
 
 import html as htmllib
+import json
 import re
 import sys
 from pathlib import Path
@@ -29,6 +30,7 @@ def fonts(tmp_path, monkeypatch):
     (fdir / "Renogare.ttf").write_bytes(b"x")
     monkeypatch.setattr(fonts_registry, "get_assets_path", lambda rel="": str(tmp_path / "assets"))
     monkeypatch.setattr(fonts_registry, "_fonts_listing_cache", None)
+    return fdir
 
 
 def _render(model):
@@ -118,12 +120,16 @@ def test_sanitize_streamdeck_options():
         "!!": {"event": "x"},
         "bad_spec": "x",
         "no_event": {"event": " "},
+        "No Event": {},
         "dd_list": {"event": "e", "default_data": [1]},
         "dd_none": {"event": "e", "default_data": None, "name": "N", "description": "D"},
-    }})
+    }}, "my bar")
     assert out["description"] == ""
     assert out["actions"] == {
         "Go_Now": {"name": "Go_Now", "description": "", "event": "ev", "default_data": {"a": 1}},
+        # No event name: the one the help page promises.
+        "no_event": {"name": "no_event", "description": "", "event": "my bar_no_event", "default_data": {}},
+        "No_Event": {"name": "No_Event", "description": "", "event": "my bar_No_Event", "default_data": {}},
         "dd_list": {"name": "dd_list", "description": "", "event": "e", "default_data": {}},
         "dd_none": {"name": "N", "description": "D", "event": "e", "default_data": {}},
     }
@@ -185,6 +191,7 @@ def test_derived_config_text_modes_and_categories():
     assert ids["tText"]["value"] == "Hi"
     assert ids["c_format"]["value"] == "{value}!" and ids["cd_format"]["value"] == "{value}"
     assert ids["d_format"]["value"] == "{value}"
+    assert "{value}" in ids["d_format"]["description"] and "{{" not in ids["d_format"]["description"]
     assert "hiddenText" not in ids and "hc_format" not in ids and "hd_format" not in ids
 
 
@@ -263,7 +270,7 @@ def test_derived_config_progress_bar_max_kind_uses_the_editor_words():
 
 
 def test_source_settings_easing_fields_say_what_each_value_means():
-    # VI5: Source Settings selects list the raw values, so label + description use plain words.
+    # VI5: the saved values stay CSS words; label, description and choices use plain words.
     cfg = tc._derived_json_config(_model([
         {"id": "goal", "type": "progress_bar", "progress_source": {"max": 50}},
         {"id": "w", "type": "wheel", "props": {"easing": "ease-in-out"}},
@@ -273,8 +280,8 @@ def test_source_settings_easing_fields_say_what_each_value_means():
     spin = ids["w_easing"]
     for field in (fill, spin):
         assert field["options"] == ["ease", "ease-in", "ease-out", "ease-in-out", "linear"]
-        assert "ease-in-out = Slow start and finish" in field["description"]
-        assert "linear = Steady" in field["description"] and "CSS" not in field["description"]
+        assert field["option_labels"]["ease-in-out"] == "Slow start and finish"
+        assert field["option_labels"]["linear"] == "Steady" and "CSS" not in field["description"]
     assert fill["label"] == "goal: how the fill moves" and fill["value"] == "ease-out"
     assert spin["label"] == "w: how the spin slows down" and spin["value"] == "ease-in-out"
 
@@ -298,7 +305,7 @@ def test_derived_config_style_fields(fonts):
     assert "s_background_color" not in ids
     assert ids["s_font_family"] == {"type": "select", "id": "s_font_family", "label": "s font family",
                                     "value": "Renogare.ttf", "description": "Font Family for 's'.",
-                                    "options_from": "fonts", "options": []}
+                                    "options_from": "fonts", "own_fonts": True, "options": []}
     assert ids["s_font_weight"]["value"] == "bold" and ids["s_text_align"]["value"] == "center"
     assert ids["s_font_weight"]["options"] == ["normal", "bold"]
     assert ids["s_text_align"]["type"] == "select" and ids["s_text_align"]["options"] == ["left", "center", "right"]
@@ -327,6 +334,33 @@ def test_fractional_style_values_survive_render():
     assert "letter-spacing: 1.5px" in rule and "font-size: 20.5px" in rule
 
 
+@pytest.mark.parametrize("etype, key, default", [
+    ("poll", "font_size", 22), ("viewer_queue", "max_rows", None), ("song_queue", "max_rows", None),
+    ("instant_replay", "volume", None), ("hype_cup", "cup_width", None),
+])
+def test_an_empty_number_is_stored_as_the_blocks_default(etype, key, default):
+    # PROPS-2: it was stored as 0, which hid the text or the rows on stream.
+    fields = {row[0]: row[1] for row in tc._WIDGET_CONFIG_FIELDS[etype]}
+    key = key if key in fields else next(k for k, kind in fields.items() if kind == "number")
+    for blank in ({}, {key: None}, {key: ""}, {key: "x"}):
+        el = {"id": "b", "type": etype, "props": dict(blank)}
+        out = []
+        tc._append_widget_config_fields(out, el, "b")
+        stored = next(f["value"] for f in out if f.get("id") == f"b_{key}")
+        assert f"b_{key}|default({json.dumps(stored)})" in tc._render_element(el)
+        assert default is None or stored == default
+    zero = []
+    tc._append_widget_config_fields(zero, {"id": "b", "type": etype, "props": {key: 0}}, "b")
+    assert next(f["value"] for f in zero if f.get("id") == f"b_{key}") == 0, "a typed 0 stays 0"
+
+
+def test_a_setting_newer_than_the_block_keeps_its_default_in_source_settings():
+    out = []
+    tc._append_widget_config_fields(out, {"id": "P", "type": "poll", "props": {"show_timer": False}}, "P")
+    by = {f["id"]: f["value"] for f in out}
+    assert by["P_animate_bars"] is True and by["P_show_timer"] is False and by["P_winner_effect"] == "glow"
+
+
 def test_append_widget_config_fields():
     out = []
     tc._append_widget_config_fields(out, {"type": "text"}, "x")
@@ -336,7 +370,7 @@ def test_append_widget_config_fields():
           "source_settings_expose": {"foot_text": False}}
     tc._append_widget_config_fields(out, el, "P")
     by = {f["id"]: f for f in out}
-    assert by["P_show_rank"]["value"] is True and by["P_bar_height"]["value"] == 0
+    assert by["P_show_rank"]["value"] is True and by["P_bar_height"]["value"] == 12
     assert by["P_max_items"]["value"] == 3.0 and by["P_title"]["value"] == ""
     assert by["P_style"]["options"] == ["bars", "inside", "cards"] and by["P_style"]["value"] == "cards"
     assert by["P_autohide_seconds"]["value"] == 0
@@ -370,6 +404,19 @@ def test_normalize_model_font_families(fonts):
     tc._normalize_model_font_families(model)
     assert model["elements"][3]["props"]["font_family"] == "Renogare.ttf"
     assert model["elements"][4]["props"]["font_family"] == "Arial"
+
+
+def test_a_typed_file_name_finds_the_overlays_own_font(fonts):
+    own = fonts.parents[1] / "My bar"
+    own.mkdir()
+    (own / "Hand.ttf").write_bytes(b"x")
+    (own / "Renogare.ttf").write_bytes(b"x")
+    props = {"font_family": "Hand.ttf", "result_font_family": "Renogare.ttf"}
+    gone = {"font_family": "Gone.ttf"}
+    tc._normalize_model_font_families({"template_name": "My bar", "elements": [{"props": props}, {"props": gone}]})
+    # A font that comes with Mycelian keeps its name, as before.
+    assert props == {"font_family": "/assets/My%20bar/Hand.ttf", "result_font_family": "Renogare.ttf"}
+    assert gone == {"font_family": "Gone.ttf"}
 
 
 # ---------------------------------------------------------------- template logger

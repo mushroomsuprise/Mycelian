@@ -84,7 +84,7 @@
                         throw err;
                     }
                     if (!embeddedInApp()) {
-                        say({ type: "success", title: "Template exported", message: "Saved " + data.file + " in " + data.folder + "." });
+                        say({ type: "success", title: "Template exported", message: "Saved " + data.file + " in " + data.folder + "." + (data.note ? " " + data.note : "") });
                     }
                     return { ok: true, file: data.file, folder: data.folder };
                 });

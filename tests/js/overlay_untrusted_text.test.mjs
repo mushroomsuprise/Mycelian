@@ -11,7 +11,7 @@ import { openPage } from "./helpers/overlay_runner.mjs";
 
 function open(name, changes = {}) {
     const { elements } = JSON.parse(readSource(`templates/template_configs/${name}.json`));
-    return openPage(readSource(`templates/${name}.html`), { ...Object.fromEntries(elements.map((e) => [e.id, e.value])), ...changes });
+    return openPage(readSource(`templates/${name}.html`), { ...Object.fromEntries(elements.map((e) => [e.id, e.value])), KeepMessages: false, ...changes });
 }
 
 const ATTACK = "<img src=x onerror=PWNED(1) class=emote-img>";

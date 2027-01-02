@@ -549,6 +549,19 @@ def test_select_row_adds_unknown_value(env):
     run_ui(render(holder, {"type": "select", "id": "Mode", "options": ["a", "b"], "value": "custom"}, {}), check)
 
 
+def test_select_row_shows_choices_in_words_and_saves_the_value(env):
+    holder = {}
+
+    async def check(user):
+        sel = next(e for e in holder["h"].row.descendants() if isinstance(e, ui.select))
+        assert sel.options == {"old": "old", "count_up": "Count up", "to_time": "Count down to a clock time", "x": "x"}
+        sel.value = "to_time"
+        assert holder["fd"]["Mode"] == "to_time"
+
+    run_ui(render(holder, {"type": "select", "id": "Mode", "options": ["count_up", "to_time", "x"], "value": "old",
+                           "option_labels": {"count_up": "Count up", "to_time": "Count down to a clock time"}}, {}), check)
+
+
 @pytest.mark.parametrize(
     "fonts,value,expected",
     [
@@ -568,6 +581,30 @@ def test_select_row_fonts(env, monkeypatch, fonts, value, expected):
 
     element = {"type": "select", "id": "Font", "options_from": "fonts", "options": ["ignored"], "value": value}
     run_ui(render(holder, element, {}), check)
+
+
+@pytest.mark.parametrize("value", ["Arial", "/assets/bar/Hand.ttf", "/assets/bar/Gone%20one.ttf", "a.ttf", ""])
+def test_select_row_lists_the_overlays_own_fonts_first(env, monkeypatch, value):
+    monkeypatch.setattr(cs, "_list_default_font_basenames", lambda: ["a.ttf"])
+    monkeypatch.setattr(cs, "list_template_fonts", lambda name: [{"url": "/assets/bar/Hand.ttf", "name": "Hand"}] if name == "bar" else [])
+    holder = {}
+
+    async def check(user):
+        sel = next(e for e in holder["h"].row.descendants() if isinstance(e, ui.select))
+        want = {"/assets/bar/Hand.ttf": "Hand (this overlay's own)", "a.ttf": "a.ttf"}
+        if value == "Arial":
+            want["Arial"] = "Arial"
+        if "Gone" in value:
+            want[value] = "Gone one.ttf"
+        assert sel.options == want and list(sel.options)[0] == "/assets/bar/Hand.ttf"
+        assert sel.value == (value or None)
+
+    element = {"type": "select", "id": "Font", "options_from": "fonts", "own_fonts": True, "options": [], "value": value}
+
+    def build():
+        holder["h"] = cs.render_form_element(element, {}, "bar")
+
+    run_ui(build, check)
 
 
 @pytest.mark.parametrize("element", [

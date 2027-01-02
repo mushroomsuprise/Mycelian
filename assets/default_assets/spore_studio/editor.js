@@ -23,6 +23,14 @@
 
     var $ = function (sel, root) { return (root || document).querySelector(sel); };
     var UI = window.SporeUI;
+    /* Several blocks selected at once (multi_select.js); state.selectedId is the main one. */
+    var MULTI = window.SporeMultiSelect;
+    var CLIP = window.SporeBlockClipboard;
+    var PHONE = window.SporePhoneAreas;
+    var ARRANGE = window.SporeArrange;
+    var SBS = window.SporeBlockStyle;       // block_style.js: shared with the overlays
+    var STYLE = window.SporeStyleFields;    // style_fields.js: the fields for it
+    var ROTATE = window.SporeRotateTool;    // rotate_tool.js: the turn handle and its geometry
     var $$ = function (sel, root) {
         return Array.prototype.slice.call((root || document).querySelectorAll(sel));
     };
@@ -132,6 +140,8 @@
             format: "HH:mm:ss",
             timezone: "local",
             timezone_offset_minutes: 0,
+            timezone_name: "",
+            language: "",
             font_size: 32,
             color: "#ffffff",
             font_family: "Arial",
@@ -153,6 +163,7 @@
         },
         list: {
             max_items: 8,
+            fill_last: 0,
             newest: "top",
             row_template: "{username}",
             row_gap: 4,
@@ -196,6 +207,7 @@
             show_title: true,
             show_artist: true,
             show_progress: true,
+            hide_idle: false,
             title_color: "#ffffff",
             artist_color: "#94a3b8",
             bar_color: "#1db954",
@@ -254,7 +266,7 @@
             border_radius: 8
         },
         trivia: { mg_title: "", show_board: true, accent_color: "#a855f7", font_size: 24, color: "#ffffff", font_family: "Arial" },
-        marble_race: { mg_title: "", show_names: true, join_text: "Type !join to enter", track_color: "rgba(255,255,255,0.14)",
+        marble_race: { mg_title: "", show_names: true, join_text: "Type {command} to enter", track_color: "rgba(255,255,255,0.14)",
             accent_color: "#a855f7", font_size: 20, color: "#ffffff", font_family: "Arial" },
         bar_race: { mg_title: "", value_format: "{value}", accent_color: "#a855f7", font_size: 22, color: "#ffffff", font_family: "Arial" },
         plinko: { mg_title: "", show_names: true, show_board: true, peg_color: "rgba(255,255,255,0.55)",
@@ -290,7 +302,7 @@
             sq_by_format: "requested by {username}",
             sq_rows: 3,
             hide_empty: false,
-            empty_text: "Request a song with !sr in chat",
+            empty_text: "Request a song with {command} in chat",
             accent_color: "#1db954",
             font_size: 22,
             color: "#ffffff",
@@ -301,7 +313,7 @@
             qa_count_format: "{queued} more waiting",
             show_count: true,
             hide_empty: true,
-            empty_text: "Ask with !ask in chat",
+            empty_text: "Ask with {command} in chat",
             accent_color: "#22c55e",
             font_size: 28,
             color: "#ffffff",
@@ -351,6 +363,8 @@
             row_format: "{rank}. {username}",
             value_format: "{value}",
             empty_text: "No one yet",
+            skip_names: "",
+            skip_hidden: false,
             refresh_s: 30,
             first_color: "#facc15",
             font_size: 20,
@@ -361,6 +375,9 @@
             period: "session",
             credits_title: "Thanks for watching!",
             end_text: "See you next stream!",
+            no_names_text: "Thanks to everyone who watched!",
+            skip_names: "",
+            skip_hidden: false,
             scroll_speed: 60,
             loop: false,
             show_amounts: true,
@@ -393,6 +410,10 @@
             burst_count: 30,
             emote_duration_s: 5,
             max_on_screen: 120,
+            rain_kick: false,
+            rain_7tv: false,
+            rain_bttv: false,
+            rain_ffz: false,
             burst_emotes: "25"
         },
         confetti: {
@@ -545,13 +566,23 @@
     var PERIOD_OPTIONS = [{ value: "session", label: "This session" }, { value: "today", label: "Today" },
         { value: "week", label: "This week" }, { value: "month", label: "This month" }, { value: "all", label: "All time" }];
 
+    /* Who a Leaderboard or the Credits leave out. */
+    function skipNamesEntry() {
+        return { key: "skip_names", label: "Leave out these names", type: "text",
+            tooltip: "Usernames with commas between them, such as your own account and your bots. The next viewers take their places." };
+    }
+    function skipHiddenEntry() {
+        return { key: "skip_hidden", label: "Leave out hidden viewers", type: "checkbox",
+            tooltip: "Leaves out everyone in Hidden viewers on Mycelian's Statistics page (Hide viewers…)" };
+    }
+
     var TEXT_STYLE_SCHEMA = [
-        { key: "font_size", label: "Size", type: "number",
+        { key: "font_size", label: "Size", type: "number", min: 1, max: 2000,
           tooltip: "Font size in pixels" },
         { key: "color", label: "Color", type: "color",
           tooltip: "Text color" },
         { key: "font_family", label: "Font", type: "font",
-          tooltip: "Font for the text. Fonts you add to Mycelian's fonts folder show up here too." },
+          tooltip: "Font for the text. Fonts you upload in Media are at the top of the list." },
         { key: "font_weight", label: "Bold", type: "bold",
           tooltip: "Bold text" },
         { key: "font_style", label: "Italic", type: "italic",
@@ -585,21 +616,21 @@
               tooltip: "Background behind words wrapped in [[double brackets]]. Leave empty for none." }
         ]),
         image: [
-            { key: "src", label: "Source URL", type: "text",
-              tooltip: "Image file or URL. Pick from this template's assets, or paste a custom URL." },
-            { key: "border_radius", label: "Border radius (px)", type: "number",
+            { key: "src", label: "Picture", type: "text",
+              tooltip: "The picture to show. Choose one of this template's pictures, upload one, or use a link." },
+            { key: "border_radius", label: "Border radius (px)", type: "number", min: 0,
               tooltip: "Rounds the image corners. Use half the size for a circle." },
             { key: "opacity", label: "Opacity (0–1)", type: "number", step: 0.05, min: 0, max: 1,
               tooltip: "0 is invisible, 0.5 is half see-through, 1 is fully solid" }
         ],
         video: [
-            { key: "src", label: "Visual source URL", type: "text",
-              tooltip: "Video or image file played as the visual" },
+            { key: "src", label: "Video or picture", type: "text",
+              tooltip: "The video, GIF or picture to show. Choose one of this template's files, upload one, or use a link." },
             { key: "visual_kind", label: "Visual kind", type: "select",
               tooltip: "Video plays a video file. Image or GIF shows a picture.",
-              options: [{ value: "video", label: "Video" }, { value: "image", label: "Image or GIF" }] },
-            { key: "audio_src", label: "Optional audio URL", type: "text",
-              tooltip: "Separate audio track. Leave empty to use the visual's own audio." },
+              options: [{ value: "video", label: "Video" }, { value: "image", label: "Image or GIF" }], redraw: true },
+            { key: "audio_src", label: "Extra sound (optional)", type: "text",
+              tooltip: "A separate sound that Play starts with the video. Leave empty to use the video's own sound." },
             { key: "audio_volume", label: "Audio volume (0–1)", type: "number",
               tooltip: "Volume of the optional audio track",
               step: 0.05, min: 0, max: 1 },
@@ -613,14 +644,28 @@
               tooltip: "Start playing as soon as the block is shown" },
             { key: "loop", label: "Loop", type: "checkbox",
               tooltip: "Restart the visual when it reaches the end" },
-            { key: "muted", label: "Muted", type: "checkbox",
+            { key: "muted", label: "Muted", type: "checkbox", redraw: true,
               tooltip: "Silence the visual's own audio" },
-            { key: "border_radius", label: "Border radius (px)", type: "number",
+            // Only in the model once they are used (media_sound.py).
+            { key: "video_volume", label: "Video volume (0–1)", type: "number", placeholder: "1",
+              tooltip: "Volume of the video's own sound: 0 is silent, 1 is full volume",
+              step: 0.05, min: 0, max: 1, when: { visual_kind: ["video"], muted: [false] } },
+            { key: "video_fade_in_ms", label: "Video sound fade-in (ms)", type: "number", placeholder: "0",
+              tooltip: "Milliseconds to fade the video's own sound in when it starts",
+              min: 0, max: 120000, when: { visual_kind: ["video"], muted: [false] } },
+            { key: "video_fade_out_ms", label: "Video sound fade-out (ms)", type: "number", placeholder: "0",
+              tooltip: "Milliseconds to fade the video's own sound out before the block hides",
+              min: 0, max: 120000, when: { visual_kind: ["video"], muted: [false] } },
+            { key: "border_radius", label: "Border radius (px)", type: "number", min: 0,
               tooltip: "Rounds the visual corners" }
         ],
         audio: [
-            { key: "src", label: "Source URL", type: "text",
-              tooltip: "Audio file URL" },
+            { key: "src", label: "Sound file", type: "text",
+              tooltip: "The sound to play. Choose one of this template's sounds, upload one, or use a link." },
+            { key: "autoplay", label: "Play when the overlay loads", type: "checkbox", unset: false,
+              tooltip: "For music on a starting or break screen: plays by itself, without a rule. In a hidden block it starts when the block is shown." },
+            { key: "loop", label: "Loop", type: "checkbox", unset: false,
+              tooltip: "Starts again when it ends, until its block is hidden or a rule stops it" },
             { key: "volume", label: "Volume (0–1)", type: "number",
               tooltip: "0 is silent, 1 is full volume",
               step: 0.05, min: 0, max: 1 },
@@ -634,21 +679,28 @@
         container: [
             { key: "background_color", label: "Background", type: "color",
               tooltip: "Fill behind nested elements" },
-            { key: "border_radius", label: "Border radius (px)", type: "number",
+            { key: "border_radius", label: "Border radius (px)", type: "number", min: 0,
               tooltip: "Rounds the container corners" },
-            { key: "border_width", label: "Border width (px)", type: "number",
+            { key: "border_width", label: "Border width (px)", type: "number", min: 0,
               tooltip: "Thickness of the container border. 0 hides it." },
             { key: "border_color", label: "Border color", type: "color",
               tooltip: "Color of the container border" }
         ],
         progress_bar: [
+            // "unset": what a bar without this setting (made before it existed) does.
+            { key: "bar_shape", label: "Shape", type: "select", redraw: true, unset: "right",
+              tooltip: "Which way the bar fills, or a ring. Picking another kind of shape turns the block's box with it.",
+              options: (window.SporeBarShapes && window.SporeBarShapes.OPTIONS) || [] },
+            { key: "thickness", label: "Ring thickness (px)", type: "number", min: 1, max: 4096, when: { bar_shape: ["ring"] },
+              tooltip: "How wide the line of the ring is" },
             { key: "track_color", label: "Track color", type: "color",
               tooltip: "Color of the empty part of the bar" },
             { key: "fill_color", label: "Fill color", type: "color",
               tooltip: "Color of the filled part of the bar" },
-            { key: "border_radius", label: "Border radius (px)", type: "number",
+            { key: "border_radius", label: "Border radius (px)", type: "number", min: 0,
+              when: { bar_shape: [undefined, "", "right", "left", "up", "down"] },
               tooltip: "Rounds the bar ends" },
-            { key: "border_width", label: "Border width (px)", type: "number",
+            { key: "border_width", label: "Border width (px)", type: "number", min: 0,
               tooltip: "Thickness of the outline. 0 hides it." },
             { key: "border_color", label: "Border color", type: "color",
               tooltip: "Color of the outline" },
@@ -667,17 +719,17 @@
                   { value: "shimmer", label: "Shimmer" }, { value: "scroll", label: "Moving stripes" }] }
         ],
         shape: [
-            { key: "shape_kind", label: "Shape", type: "select",
+            { key: "shape_kind", label: "Shape", type: "select", redraw: true,
               tooltip: "Rectangle or ellipse",
               options: [{ value: "rectangle", label: "Rectangle" }, { value: "ellipse", label: "Ellipse" }] },
             { key: "background_color", label: "Fill", type: "color",
               tooltip: "Interior color" },
-            { key: "border_width", label: "Border width (px)", type: "number",
+            { key: "border_width", label: "Border width (px)", type: "number", min: 0,
               tooltip: "Thickness of the outline. 0 hides it." },
             { key: "border_color", label: "Border color", type: "color",
               tooltip: "Color of the outline" },
-            { key: "border_radius", label: "Corner radius (px)", type: "number",
-              tooltip: "Rounds rectangle corners. Ignored for ellipses." },
+            { key: "border_radius", label: "Corner radius (px)", type: "number", min: 0, when: { shape_kind: ["rectangle"] },
+              tooltip: "Rounds the corners" },
             { key: "opacity", label: "Opacity (0–1)", type: "number", step: 0.05, min: 0, max: 1,
               tooltip: "0 is invisible, 0.5 is half see-through, 1 is fully solid" }
         ],
@@ -693,14 +745,14 @@
               tooltip: "0 is invisible, 0.5 is half see-through, 1 is fully solid" }
         ],
         gradient: [
-            { key: "gradient_kind", label: "Kind", type: "select",
+            { key: "gradient_kind", label: "Kind", type: "select", redraw: true,
               tooltip: "Straight runs along an angle. Circular spreads out from the center.",
               options: [{ value: "linear", label: "Straight" }, { value: "radial", label: "Circular" }] },
-            { key: "angle", label: "Angle (deg)", type: "number", min: 0, max: 360,
-              tooltip: "Direction of a linear gradient, in degrees" },
-            { key: "border_radius", label: "Corner radius (px)", type: "number",
+            { key: "angle", label: "Angle (deg)", type: "number", min: 0, max: 360, when: { gradient_kind: ["linear"] },
+              tooltip: "Direction of the gradient, in degrees" },
+            { key: "border_radius", label: "Corner radius (px)", type: "number", min: 0,
               tooltip: "Rounds the gradient box" },
-            { key: "border_width", label: "Border width (px)", type: "number",
+            { key: "border_width", label: "Border width (px)", type: "number", min: 0,
               tooltip: "Thickness of the outline. 0 hides it." },
             { key: "border_color", label: "Border color", type: "color",
               tooltip: "Color of the outline" },
@@ -719,38 +771,28 @@
               tooltip: "Space between the repeated copies of the text" }
         ].concat(TEXT_STYLE_SCHEMA),
         counter: [
-            { key: "scroll", label: "Scroll", type: "checkbox",
+            { key: "scroll", label: "Scroll", type: "checkbox", redraw: true,
               tooltip: "Scroll the counter across the block" },
-            { key: "speed", label: "Scroll speed (s)", type: "number", min: 1, max: 120,
+            { key: "speed", label: "Scroll speed (s)", type: "number", min: 1, max: 120, when: { scroll: [true] },
               tooltip: "Seconds for one full scroll" },
-            { key: "direction", label: "Scroll direction", type: "select",
+            { key: "direction", label: "Scroll direction", type: "select", when: { scroll: [true] },
               tooltip: "Which way the counter scrolls",
               options: DIRECTION_OPTIONS },
-            { key: "gap", label: "Scroll gap (px)", type: "number", min: 0, max: 500,
+            { key: "gap", label: "Scroll gap (px)", type: "number", min: 0, max: 500, when: { scroll: [true] },
               tooltip: "Space between the repeated copies" }
         ].concat(TEXT_STYLE_SCHEMA),
         data_display: [
-            { key: "scroll", label: "Scroll", type: "checkbox",
+            { key: "scroll", label: "Scroll", type: "checkbox", redraw: true,
               tooltip: "Scroll the value across the block" },
-            { key: "speed", label: "Scroll speed (s)", type: "number", min: 1, max: 120,
+            { key: "speed", label: "Scroll speed (s)", type: "number", min: 1, max: 120, when: { scroll: [true] },
               tooltip: "Seconds for one full scroll" },
-            { key: "direction", label: "Scroll direction", type: "select",
+            { key: "direction", label: "Scroll direction", type: "select", when: { scroll: [true] },
               tooltip: "Which way the value scrolls",
               options: DIRECTION_OPTIONS },
-            { key: "gap", label: "Scroll gap (px)", type: "number", min: 0, max: 500,
+            { key: "gap", label: "Scroll gap (px)", type: "number", min: 0, max: 500, when: { scroll: [true] },
               tooltip: "Space between the repeated copies" }
         ].concat(TEXT_STYLE_SCHEMA),
-        clock: [
-            { key: "format", label: "Format", type: "text",
-              tooltip: "HH, mm, ss tokens (e.g. HH:mm:ss)" },
-            { key: "timezone", label: "Timezone", type: "select",
-              tooltip: "This computer: the time on the PC running OBS, so every viewer sees the same time. " +
-                       "UTC: universal time. UTC + offset: UTC plus the minutes below.",
-              options: [{ value: "local", label: "This computer" }, { value: "utc", label: "UTC" },
-                  { value: "offset", label: "UTC + offset" }] },
-            { key: "timezone_offset_minutes", label: "Offset (min)", type: "number",
-              tooltip: "Minutes added to UTC, e.g. 60 for UTC+1 or -300 for UTC-5" }
-        ].concat(TEXT_STYLE_SCHEMA.filter(function (e) {
+        clock: window.SporeTimeTools.CLOCK_SCHEMA.concat(TEXT_STYLE_SCHEMA.filter(function (e) {
             return e.key !== "background_color";
         })),
         timer: TEXT_STYLE_SCHEMA.filter(function (e) {
@@ -786,12 +828,12 @@
               options: [{ value: "top", label: "Top" }, { value: "right", label: "Right" },
                   { value: "bottom", label: "Bottom" }, { value: "left", label: "Left" }] },
             { key: "variance", label: "Mix up the spins", type: "checkbox",
-              tooltip: "A random spin never lands on the same slice twice in a row, and the wheel turns a different amount each time" },
-            { key: "click_sound", label: "Click sound", type: "checkbox",
+              tooltip: "A random spin never lands on the same slice twice in a row, and the wheel turns a different amount each time. With different chances the same slice can win again." },
+            { key: "click_sound", label: "Click sound", type: "checkbox", redraw: true,
               tooltip: "Play a click each time the pointer crosses a slice. Uses the roulette click sound." },
-            { key: "click_volume", label: "Click volume (0–1)", type: "number", step: 0.05, min: 0, max: 1,
+            { key: "click_volume", label: "Click volume (0–1)", type: "number", step: 0.05, min: 0, max: 1, when: { click_sound: [true] },
               tooltip: "Volume of the slice click. 0 is silent, 1 is full volume." },
-            { key: "click_file", label: "Click sound file", type: "text",
+            { key: "click_file", label: "Click sound file", type: "text", when: { click_sound: [true] },
               tooltip: "Name of a sound file in Mycelian's roulette assets folder (assets/roulette). Leave click.mp3 for the usual click." },
             { key: "background_color", label: "Background", type: "color",
               tooltip: "Fill behind the wheel" }
@@ -820,14 +862,14 @@
               tooltip: "Most goals listed at once. The rest show as \"+N more goals\"." },
             { key: "show_last_played", label: "Show last played", type: "checkbox", tooltip: "\"Played 2 days ago\"" },
             { key: "show_dots", label: "Show page dots", type: "checkbox", tooltip: "Dots under the card while it rotates" },
-            { key: "auto_size", label: "Auto size", type: "checkbox",
+            { key: "auto_size", label: "Auto size", type: "checkbox", redraw: true,
               tooltip: "Grow everything to fill the block. Fewer rows shown (goals, trophies) means bigger text. Off: uses Size." },
             { key: "title_color", label: "Title color", type: "color", tooltip: "Color of the game's name" },
             { key: "muted_color", label: "Detail color", type: "color", tooltip: "Color of the chips, counts and labels" },
             { key: "bar_color", label: "Completion color", type: "color", tooltip: "Color of the game's completion bar" },
             { key: "goal_bar_color", label: "Goal color", type: "color", tooltip: "Color of open goal bars" },
             { key: "done_color", label: "Done color", type: "color", tooltip: "Color of finished goals and the Platinum chip" },
-            { key: "font_size", label: "Size", type: "number",
+            { key: "font_size", label: "Size", type: "number", min: 1, max: 2000, when: { auto_size: [false] },
               tooltip: "Title font size in pixels when Auto size is off. Everything else scales with it." },
             { key: "font_family", label: "Font", type: "font", tooltip: "Font for the whole panel" },
             { key: "color", label: "Text color", type: "color", tooltip: "Base text color" },
@@ -846,15 +888,15 @@
               tooltip: "Show the artist name" },
             { key: "show_progress", label: "Show progress", type: "checkbox",
               tooltip: "Show a bar for the current playback position" },
-            { key: "color", label: "Text color", type: "color",
-              tooltip: "Base text color. Title and artist colors override it." },
+            { key: "hide_idle", label: "Hide when nothing plays", type: "checkbox",
+              tooltip: "The block leaves 3 seconds after the music stops or pauses and comes back with the next song, with its Motion tab animations. It always shows here on the canvas." },
             { key: "title_color", label: "Title color", type: "color",
               tooltip: "Color of the track name" },
             { key: "artist_color", label: "Artist color", type: "color",
               tooltip: "Color of the artist name" },
             { key: "bar_color", label: "Progress color", type: "color",
               tooltip: "Color of the playback bar" },
-            { key: "font_size", label: "Title size", type: "number",
+            { key: "font_size", label: "Title size", type: "number", min: 1, max: 2000,
               tooltip: "Title font size in pixels. The artist line is 80% of this." },
             { key: "font_family", label: "Font", type: "font",
               tooltip: "Font for the title and artist" },
@@ -897,7 +939,7 @@
               tooltip: "Color of a text icon (emoji keep their own colors)" },
             { key: "label_color", label: "Label color", type: "color",
               tooltip: "Color of the caption" },
-            { key: "font_size", label: "Value size", type: "number",
+            { key: "font_size", label: "Value size", type: "number", min: 1, max: 2000,
               tooltip: "Value font size in pixels. The label is half this size." },
             { key: "font_family", label: "Font", type: "font",
               tooltip: "Font for the label and value" },
@@ -905,11 +947,11 @@
             { key: "font_style", label: "Italic", type: "italic", tooltip: "Italic text" },
             { key: "background_color", label: "Background", type: "color",
               tooltip: "Fill behind the card" },
-            { key: "border_width", label: "Border width (px)", type: "number",
+            { key: "border_width", label: "Border width (px)", type: "number", min: 0,
               tooltip: "Thickness of the outline. 0 hides it." },
             { key: "border_color", label: "Border color", type: "color",
               tooltip: "Color of the outline" },
-            { key: "border_radius", label: "Corner radius (px)", type: "number",
+            { key: "border_radius", label: "Corner radius (px)", type: "number", min: 0,
               tooltip: "Rounds the card corners" }
         ],
         trivia: [
@@ -919,7 +961,7 @@
         ].concat(TEXT_STYLE_SCHEMA),
         marble_race: [
             { key: "mg_title", label: "Title", type: "text", tooltip: "Empty: Marble race" },
-            { key: "join_text", label: "Join hint", type: "text", tooltip: "Shown while viewers can join" },
+            { key: "join_text", label: "Join hint", type: "text", tooltip: "Shown while viewers can join. {command} is the join command." },
             { key: "show_names", label: "Show names", type: "checkbox", tooltip: "Names next to the marbles (top 3 when more than 12 race)" },
             { key: "track_color", label: "Track color", type: "color", tooltip: "The track the marbles roll along" },
             { key: "accent_color", label: "Accent color", type: "color", tooltip: "The timer bar" }
@@ -1071,7 +1113,7 @@
             { key: "sq_rows", label: "Upcoming songs shown", type: "number", min: 0, max: 5, tooltip: "0 shows only the song playing" },
             { key: "hide_empty", label: "Hide when nothing is requested", type: "checkbox",
               tooltip: "Off: the card stays and shows the text below" },
-            { key: "empty_text", label: "Text when empty", type: "text", tooltip: "Shown when no request is playing or waiting" },
+            { key: "empty_text", label: "Text when empty", type: "text", tooltip: "Shown when no request is playing or waiting. {command} is the request command." },
             { key: "accent_color", label: "Accent color", type: "color", tooltip: "Side stripe and heading" }
         ].concat(TEXT_STYLE_SCHEMA),
         qa_card: [
@@ -1080,7 +1122,7 @@
             { key: "qa_count_format", label: "Waiting line", type: "text", tooltip: "{queued} questions waiting, {pending} waiting for a mod" },
             { key: "hide_empty", label: "Hide when no question is showing", type: "checkbox",
               tooltip: "Off: the card stays and shows the text below" },
-            { key: "empty_text", label: "Text when empty", type: "text", tooltip: "Shown when no question is on screen and the card stays visible" },
+            { key: "empty_text", label: "Text when empty", type: "text", tooltip: "Shown when no question is on screen and the card stays visible. {command} is the command to ask." },
             { key: "accent_color", label: "Accent color", type: "color", tooltip: "Side stripe" }
         ].concat(TEXT_STYLE_SCHEMA),
         instant_replay: [
@@ -1137,8 +1179,9 @@
             { key: "row_format", label: "Name text", type: "text", tooltip: "{rank}, {username}, {value}" },
             { key: "value_format", label: "Value text", type: "text", tooltip: "Right-hand column: {value}, {rank}, {username}" },
             { key: "empty_text", label: "When empty", type: "text", tooltip: "Shown until someone qualifies" },
+            skipNamesEntry(), skipHiddenEntry(),
             { key: "refresh_s", label: "Refresh every (seconds)", type: "number", min: 0, max: 3600,
-              tooltip: "Also refreshes whenever one of its rules runs (alerts by default). 0 turns the timer off." },
+              tooltip: "Also refreshes whenever one of its rules runs (alerts by default). At least 5; 0 turns the timer off." },
             { key: "first_color", label: "First place color", type: "color", tooltip: "Highlight for the top viewer" }
         ].concat(TEXT_STYLE_SCHEMA),
         credits: [
@@ -1146,6 +1189,8 @@
               tooltip: "Whose names to show. This session: since Mycelian started. This week starts on Monday." },
             { key: "credits_title", label: "Title", type: "text", tooltip: "First line of the roll" },
             { key: "end_text", label: "Last line", type: "text", tooltip: "Shown after everyone" },
+            { key: "no_names_text", label: "When there are no names", type: "text", tooltip: "Shown between the title and the last line when nobody is in the credits yet. Empty shows nothing." },
+            skipNamesEntry(), skipHiddenEntry(),
             { key: "scroll_speed", label: "Speed (px per second)", type: "number", min: 5, max: 600,
               tooltip: "How fast the names roll up. Higher is faster." },
             { key: "auto_start", label: "Roll when the overlay loads", type: "checkbox",
@@ -1190,6 +1235,10 @@
               tooltip: "The oldest emotes go first when this many are showing" },
             { key: "emote_duration_s", label: "Lifetime (seconds)", type: "number", min: 0.5, max: 60, step: 0.5,
               tooltip: "How long each emote stays before fading out" },
+            { key: "rain_kick", label: "Kick", type: "checkbox", tooltip: "Kick's own emotes rain too. Kick chat has to be on in your Chat overlay's settings." },
+            { key: "rain_7tv", label: "7TV", type: "checkbox", tooltip: "7TV emotes rain too, from Twitch, Kick and YouTube chat" },
+            { key: "rain_bttv", label: "BetterTTV", type: "checkbox", tooltip: "BetterTTV emotes in Twitch chat rain too" },
+            { key: "rain_ffz", label: "FrankerFaceZ", type: "checkbox", tooltip: "FrankerFaceZ emotes in Twitch chat rain too" },
             { key: "burst_count", label: "Burst size", type: "number", min: 1, max: 300,
               tooltip: "How many emotes a Burst rule drops" },
             { key: "burst_emotes", label: "Burst emotes", type: "textarea",
@@ -1262,7 +1311,7 @@
               tooltip: "Color behind each bar" },
             { key: "winner_color", label: "Winner color", type: "color",
               tooltip: "Color of the winning outcome" },
-            { key: "font_size", label: "Size", type: "number",
+            { key: "font_size", label: "Size", type: "number", min: 1, max: 2000,
               tooltip: "Font size in pixels" },
             { key: "color", label: "Color", type: "color",
               tooltip: "Text color" },
@@ -1270,7 +1319,7 @@
               tooltip: "Font for the whole prediction" },
             { key: "font_weight", label: "Bold", type: "bold",
               tooltip: "Bold text" },
-            { key: "row_gap", label: "Row spacing (px)", type: "number",
+            { key: "row_gap", label: "Row spacing (px)", type: "number", min: 0,
               tooltip: "Gap between outcomes" },
             { key: "background_color", label: "Background", type: "color",
               tooltip: "Fill behind the prediction" },
@@ -1316,15 +1365,15 @@
               options: [{ value: "bars", label: "Bars" }, { value: "text", label: "Text only" }] },
             { key: "max_items", label: "Items to show", type: "number", min: 0, max: 100,
               tooltip: "How many options to show. The widget never shows more than fully fit in its height. 0 uses that maximum. A smaller number shows fewer." },
-            { key: "rotator_enabled", label: "Rotator", type: "checkbox",
+            { key: "rotator_enabled", label: "Rotator", type: "checkbox", redraw: true,
               tooltip: "Page through options that do not fit. Order stays highest votes first." },
-            { key: "rotator_seconds", label: "Rotator seconds", type: "number", min: 1, max: 3600,
+            { key: "rotator_seconds", label: "Rotator seconds", type: "number", min: 1, max: 3600, when: { rotator_enabled: [true] },
               tooltip: "How long each page stays up when the rotator is on" },
-            { key: "rotator_animation", label: "Rotator animation", type: "select",
+            { key: "rotator_animation", label: "Rotator animation", type: "select", when: { rotator_enabled: [true] },
               tooltip: "How the next page of options enters. Default is Slide sideways.",
               options: [{ value: "slide horizontal", label: "Slide sideways" }, { value: "slide vertical", label: "Slide up and down" },
                   { value: "fade", label: "Fade" }, { value: "none", label: "None" }] },
-            { key: "rotator_animation_ms", label: "Rotator animation (ms)", type: "number", min: 0, max: 5000,
+            { key: "rotator_animation_ms", label: "Rotator animation (ms)", type: "number", min: 0, max: 5000, when: { rotator_enabled: [true] },
               tooltip: "How long the rotator animation plays" },
             { key: "show_timer", label: "Show timer", type: "checkbox",
               tooltip: "Show the time left. Hidden while the poll is permanent." },
@@ -1339,7 +1388,7 @@
               options: [{ value: "highlight", label: "Highlight winners" }, { value: "winner_only", label: "Winners only" }] },
             { key: "autohide_seconds", label: "Autohide after winner (seconds)", type: "number", min: 0, max: 86400,
               tooltip: "When this is above 0, the widget stays hidden unless a poll is running. After a winner, it stays up for this many seconds, then hides. 0 leaves the result up." },
-            { key: "font_size", label: "Size", type: "number",
+            { key: "font_size", label: "Size", type: "number", min: 1, max: 2000,
               tooltip: "Font size in pixels" },
             { key: "color", label: "Color", type: "color",
               tooltip: "Text color" },
@@ -1347,7 +1396,7 @@
               tooltip: "Font for the whole poll" },
             { key: "font_weight", label: "Bold", type: "bold",
               tooltip: "Bold text" },
-            { key: "row_gap", label: "Row spacing (px)", type: "number",
+            { key: "row_gap", label: "Row spacing (px)", type: "number", min: 0,
               tooltip: "Gap between options" },
             { key: "background_color", label: "Background", type: "color",
               tooltip: "Fill behind the poll" },
@@ -1399,15 +1448,15 @@
             ["Background & highlight", ["background_color", "accent_color", "accent_background"]]] },
         image: { content: ["src"] },
         video: { content: ["src", "visual_kind", "audio_src"], settings: [["Playback", ["autoplay", "loop", "muted"]],
-            ["Sound", ["audio_volume", "audio_fade_in_ms", "audio_fade_out_ms"]]], groups: [["Corners", ["border_radius"]]] },
-        audio: { content: ["src"], settings: [["Sound", ["volume", "fade_in_ms", "fade_out_ms"]]] },
-        progress_bar: { groups: [["Colors", ["fill_color", "track_color"]],
+            ["Sound", ["video_volume", "video_fade_in_ms", "video_fade_out_ms", "audio_volume", "audio_fade_in_ms", "audio_fade_out_ms"]]], groups: [["Corners", ["border_radius"]]] },
+        audio: { content: ["src"], settings: [["Playback", ["autoplay", "loop"]], ["Sound", ["volume", "fade_in_ms", "fade_out_ms"]]] },
+        progress_bar: { groups: [["Shape", ["bar_shape", "thickness"]], ["Colors", ["fill_color", "track_color"]],
             ["Border & corners", ["border_radius", "border_width", "border_color"]],
             ["Fill animation", ["fill_animation_duration_ms", "fill_animation_easing", "near_goal_threshold", "near_goal_effect"]]] },
         marquee: { content: ["text"], groups: pgText([], [["Scrolling", ["speed", "direction", "gap"]]]) },
         counter: { groups: pgText([], null, [["Scrolling", ["scroll", "speed", "direction", "gap"]]]) },
         data_display: { groups: pgText([], null, [["Scrolling", ["scroll", "speed", "direction", "gap"]]]) },
-        clock: { content: ["format", "timezone", "timezone_offset_minutes"], groups: pgText(null) },
+        clock: { content: ["format", "language", "timezone", "timezone_name", "timezone_offset_minutes"], groups: pgText(null) },
         timer: { groups: pgText(null) },
         list: { groups: pgText(null, null, [
             ["Rows & background", ["background_color", "row_background", "row_gap", "row_padding", "row_radius"]],
@@ -1420,7 +1469,7 @@
             ["Text & size", ["auto_size", "font_family", "font_size", "color"]],
             ["Colors", ["title_color", "muted_color", "bar_color", "goal_bar_color", "done_color"]],
             ["Card", ["background_color", "border_radius"]]] },
-        now_playing: { groups: [["Layout", ["layout", "show_art", "show_title", "show_artist", "show_progress"]],
+        now_playing: { groups: [["Layout", ["layout", "show_art", "show_title", "show_artist", "show_progress", "hide_idle"]],
             ["Text", ["font_family", "font_size", "font_weight", "font_style", "letter_spacing", "text_align"]],
             ["Colors", ["color", "title_color", "artist_color", "bar_color", "background_color"]]] },
         qr: { content: ["text"] },
@@ -1479,14 +1528,15 @@
         subathon_timer: { content: ["subathon_label", "initial_s", "cap_s", "time_format", "ended_text"],
             settings: [["Options", ["show_added", "subathon_autostart"]]], groups: pgText([]) },
         leaderboard: { content: ["lb_title", "metric", "period", "max_rows", "row_format", "value_format", "empty_text"],
-            settings: [["Updates", ["refresh_s"]]], groups: pgText(["first_color"]) },
-        credits: { content: ["period", "credits_title", "end_text"],
-            settings: [["Roll", ["scroll_speed", "auto_start", "loop", "show_amounts"]]], groups: pgText([], [
+            settings: [["Leave out", ["skip_names", "skip_hidden"]], ["Updates", ["refresh_s"]]], groups: pgText(["first_color"]) },
+        credits: { content: ["period", "credits_title", "end_text", "no_names_text"],
+            settings: [["Leave out", ["skip_names", "skip_hidden"]], ["Roll", ["scroll_speed", "auto_start", "loop", "show_amounts"]]], groups: pgText([], [
             ["Heading", ["heading_size", "heading_color"]]]) },
         train_meter: { content: ["train_title", "level_format", "count_format", "done_format"],
             settings: [["Options", ["hide_when_idle", "window_s", "per_level"]]],
             groups: pgText(["bar_color", "track_color", "timer_color"]) },
-        emote_rain: { settings: [["Limits", ["per_message", "max_on_screen"]], ["Burst", ["burst_count", "burst_emotes"]]],
+        emote_rain: { settings: [["Limits", ["per_message", "max_on_screen"]],
+            ["Besides Twitch emotes", ["rain_kick", "rain_7tv", "rain_bttv", "rain_ffz"]], ["Burst", ["burst_count", "burst_emotes"]]],
             groups: [["Movement", ["motion", "emote_size", "emote_duration_s"]]] },
         confetti: { settings: [["Burst", ["origin", "particle_count", "duration_s", "spread"]]],
             groups: [["Pieces", ["particle_size", "gravity", "colors"]]] },
@@ -1509,12 +1559,24 @@
             ["Bars & spacing", ["bar_height", "bar_radius", "row_gap", "padding", "animate_bars"]],
             ["Border & shadow", ["border_radius", "border_width", "border_color", "panel_shadow"]]] }
     };
+    /* These center their lines on their own, and a "top" kept in an older template never changed
+       that. So Top is a value of its own here, and the older "top" shows as the default. */
+    ["subathon_timer", "ad_countdown", "train_meter", "qa_card"].forEach(function (type) {
+        ELEMENT_PROP_SCHEMA[type] = ELEMENT_PROP_SCHEMA[type].map(function (e) {
+            return e.key !== "vertical_align" ? e : Object.assign({}, e, {
+                same_as_default: "top",
+                options: [{ value: "center", label: "Middle" }, { value: "start", label: "Top" }, { value: "bottom", label: "Bottom" }]
+            });
+        });
+    });
+
     /* Blocks with a file of their own (kit/<type>.js) bring their settings, size and groups along. */
     var KIT_TYPES = (window.SporeKit && window.SporeKit.types()) || [];
     KIT_TYPES.forEach(function (type) {
         var spec = window.SporeKit.get(type), ed = spec.editor;
         DEFAULT_PROPS[type] = Object.assign({}, ed.style, window.SporeKit.defaults(type));
         DEFAULT_SIZE[type] = ed.size;
+        if (ed.start) { STYLE.startWith(type, ed.start); }
         ELEMENT_PROP_SCHEMA[type] = spec.fields.concat(TEXT_STYLE_SCHEMA.filter(function (e) {
             return ["text_align", "vertical_align", "line_height_px"].indexOf(e.key) < 0;
         }));
@@ -1544,7 +1606,16 @@
             });
         });
     }
+    STYLE.extend({ schema: ELEMENT_PROP_SCHEMA, groups: PROP_GROUPS, textStyle: TEXT_STYLE_SCHEMA });
     applyPropGroups();
+
+    /* Takes out settings that change nothing on a block ({ type: [keys] }, from the exporter). */
+    function dropInertProps(inert) {
+        Object.keys(inert || {}).forEach(function (type) {
+            if (!ELEMENT_PROP_SCHEMA[type] || !Array.isArray(inert[type])) { return; }
+            ELEMENT_PROP_SCHEMA[type] = ELEMENT_PROP_SCHEMA[type].filter(function (e) { return inert[type].indexOf(e.key) < 0; });
+        });
+    }
 
     /* True for a schema entry shown in the Content section (what it shows, or a `settings` group). */
     function isContentEntry(e) { return e.group === CONTENT_GROUP || !!e.in_content; }
@@ -1590,7 +1661,7 @@
     /* List props edited in the "List feed" section rather than under Appearance. */
     var LIST_FEED_KEYS = [
         "source", "source_event", "alert_type", "text_field", "value_field",
-        "row_template", "max_items", "newest", "row_lifetime_s"
+        "row_template", "max_items", "newest", "row_lifetime_s", "fill_last"
     ];
     var BLOCK_LABELS = {
         audio: "Audio",
@@ -1617,6 +1688,8 @@
         bingo_card: "Stream bingo",
         splits: "Splits",
         chat_avatars: "Chat avatars",
+        slideshow: "Slideshow",
+        chat_box: "Chat box",
         viewer_queue: "Viewer queue",
         ad_countdown: "Ad countdown",
         cam_frame: "Cam frame",
@@ -1649,9 +1722,9 @@
         { group: "Text & numbers", types: ["text", "counter", "data_display", "stat_card", "marquee", "clock", "timer", "subathon_timer", "stream_schedule"] },
         { group: "Alerts & effects", types: ["confetti", "emote_rain", "shoutout_card", "instant_replay", "ad_countdown", "hype_cup"] },
         { group: "Goals & meters", types: ["progress_bar", "train_meter", "leaderboard", "live_chart"] },
-        { group: "Media", types: ["image", "video", "audio", "embed", "qr", "now_playing", "clip_player", "game_panel", "splits"] },
+        { group: "Media", types: ["image", "slideshow", "video", "audio", "embed", "qr", "now_playing", "clip_player", "game_panel", "splits"] },
         { group: "Chat games", types: ["poll", "prediction", "wheel", "trivia", "marble_race", "plinko", "bar_race", "bingo_card"] },
-        { group: "Chat & community", types: ["list", "emote_combo", "chat_avatars", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
+        { group: "Chat & community", types: ["list", "chat_box", "emote_combo", "chat_avatars", "viewer_queue", "qa_card", "song_queue", "credits", "archipelago_feed"] },
         { group: "Layout", types: ["container", "shape", "divider", "gradient", "cam_frame"] }
     ];
     var stagePreviewIntervals = [];
@@ -1695,6 +1768,7 @@
           tooltip: "How the entrance and exit speed up and slow down: Smooth, Slow start, Slow finish, Slow start and finish, or Steady (the same speed all the way)",
           options: EASING_OPTIONS }
     ];
+    ANIMATION_SCHEMA = STYLE.animationFields(ANIMATION_SCHEMA);
 
     /* "Then play": emphasis effects after the entrance (mirrors timing.EMPHASIS_TYPES). */
     var EMPHASIS_TYPES = ["bounce", "pulse", "shake", "wobble", "tada", "flip", "spring", "glow"];
@@ -1709,7 +1783,8 @@
         ((anims && anims.anim_chain) || []).forEach(function (row) {
             if (!row || EMPHASIS_TYPES.indexOf(String(row.effect)) < 0 || out.length >= MAX_CHAIN_STEPS) { return; }
             var ms = parseInt(String(row.ms), 10);
-            out.push({ effect: String(row.effect), ms: Math.max(50, Math.min(60000, isNaN(ms) ? 600 : ms)) });
+            out.push(Object.assign({ effect: String(row.effect), ms: Math.max(50, Math.min(60000, isNaN(ms) ? 600 : ms)) },
+                row.side || row.distance ? { side: row.side, distance: row.distance } : {}));
         });
         return out;
     }
@@ -1738,6 +1813,8 @@
         previewSizeHint: "",
         previewSizeNote: "",
         previewZoomFit: false,
+        // Nobody picked a zoom yet: a page that is bigger than the window opens at Fit.
+        previewZoomAuto: true,
         previewResSeq: 0,
         previewSessionGen: 0,
         _suppressPreviewSizeInput: false,
@@ -1878,6 +1955,7 @@
         if (res && res.status) { bits.push("HTTP " + res.status); }
         var err = res && res.data && res.data.error;
         if (err) { bits.push(String(err)); }
+        if (res && res.data && typeof res.data.details === "string" && res.data.details) { bits.push(res.data.details); }
         return bits.join(" | ");
     }
 
@@ -1966,14 +2044,47 @@
             el.classList.toggle("is-saved", !isDirty && !!state.model);
         }
         postDirtyToHost();
+        if (unsavedWork) { if (state.dirty) { unsavedWork.changed(); } else { unsavedWork.clean(); } }
+    }
+
+    /* Keeps a copy of unsaved work for after a crash (unsaved_work.js). */
+    var unsavedWork = window.SporeUnsavedWork ? window.SporeUnsavedWork.track("template", {
+        name: function () { return state.model ? state.model.template_name : ""; },
+        model: function () { return state.model; },
+        revision: function () { return state.loadedRevision || ""; },
+        busy: function () { return !!state.dirty; },
+        put: function (model) { putLayout(model); notify({ type: "success", title: "Your unsaved changes are back", message: "Click Save to keep them." }); }
+    }) : null;
+
+    /* Another layout for the open template (unsaved work, an earlier version) as one edit: Undo goes back. */
+    function putLayout(model) {
+        if (!state.model) { return; }
+        commitFocusedField();
+        flushHistory();
+        if (feedDialog) { closeFeedDialog(); }
+        var now = state.model;
+        model = normalizeModel(JSON.parse(JSON.stringify(model)));
+        model.template_name = now.template_name;
+        if (now.editor_session) { model.editor_session = now.editor_session; } else { delete model.editor_session; }
+        state.model = model;
+        state.selectedId = null;
+        renderAll();
+        renderPreviewMockToolbar();
+        pushHistory();
+        modelTouch();
+        syncDirtyWithSaved();
+        refreshAssetsForCurrent();
+        refreshPreview();
+        tellBrokenLinks();
     }
 
     /* The model as saved on disk, minus server-derived bits (preview mocks), so Undo/Redo
        back to the saved state can clear "Unsaved changes". */
     function modelSignature(model) {
         if (!model) { return ""; }
+        var plain = Stacks.withoutMeasured(model);
         return JSON.stringify(model, function (key, value) {
-            return (key === "preview_mocks" && this === model) ? undefined : value;
+            return (key === "preview_mocks" && this === model) ? undefined : plain(this, key, value);
         });
     }
 
@@ -1987,6 +2098,17 @@
         setDirty(!clean);
     }
 
+    /* Text being typed in a setting: it reaches the model when the field loses focus. */
+    var typedField = { node: null, was: "" };
+    document.addEventListener("focusin", function (ev) {
+        typedField = { node: ev.target, was: ev.target && ev.target.value };
+    }, true);
+    function typingUnsaved() {
+        var active = document.activeElement;
+        return !!(state.model && active && active === typedField.node && typingTarget(active) &&
+            active.closest(".ss-panel-inspector.ss-template-only, #ss-settings-main") && active.value !== typedField.was);
+    }
+
     /* Tell the Mycelian app window (our parent frame) whether anything is unsaved, so
        quitting the app or reloading the editor can warn first. Container edits count.
        The open template's name rides along so the app's "Open externally" can reopen it. */
@@ -1995,7 +2117,7 @@
     function postDirtyToHost() {
         if (!window.parent || window.parent === window) { return; }
         var containers = window.MycelianContainerEditor;
-        var dirty = !!state.dirty || !!(containers && containers.isDirty && containers.isDirty());
+        var dirty = !!state.dirty || typingUnsaved() || !!(containers && containers.isDirty && containers.isDirty());
         var template = (state.model && state.model.template_name) || "";
         if (dirty === lastPostedDirty && template === lastPostedTemplate) { return; }
         lastPostedDirty = dirty;
@@ -2026,10 +2148,14 @@
     var UI_PREFS_URL = "/api/spore-studio/ui-prefs";
     var LAST_TEMPLATE_KEY = "mycelian-spore-last-template";
     var LINK_NOTICES_KEY = "mycelian-spore-link-notices";
+    var PREVIEW_ZOOM_KEY = "mycelian-spore-preview-zoom";
+    var RECENT_COLORS_KEY = "mycelian.colorPicker.recent";  // written by mycelian_color_picker.js
     var UI_PREF_KEYS = ["spore-studio-inspector-width", "mycelian-spore-blocks-collapsed",
-        "mycelian-spore-canvas-zoom", "mycelian-spore-canvas-outlines", "mycelian-spore-canvas-snap", LAST_TEMPLATE_KEY,
+        "mycelian-spore-canvas-zoom", "mycelian-spore-canvas-outlines", "mycelian-spore-canvas-snap", "mycelian-spore-phone-areas", LAST_TEMPLATE_KEY,
         "mycelian-container-placeholders", "mycelian-spore-shell-panel", "mycelian-spore-shell-collapsed",
-        "mycelian-spore-cmdk-recent", "mycelian-spore-guide", "mycelian-spore-guides-done", LINK_NOTICES_KEY];
+        "mycelian-spore-cmdk-recent", "mycelian-spore-guide", "mycelian-spore-guides-done", LINK_NOTICES_KEY, RECENT_COLORS_KEY,
+        "mycelian-spore-test-alert", "mycelian-spore-home-sort",
+        "mycelian-spore-backdrop", PREVIEW_ZOOM_KEY];
     var uiPrefMemory = {};
     var uiPrefPending = null;
     var uiPrefTimer = null;
@@ -2057,6 +2183,12 @@
         if (uiPrefGet(key) === value) { return; }
         uiPrefStore(key, value);
         uiPrefQueue(key, value);
+    }
+
+    /* The picker's Recent row, kept between launches and shown in every template. */
+    function rememberRecentColors() {
+        var list = uiPrefGet(RECENT_COLORS_KEY);
+        if (list) { uiPrefQueue(RECENT_COLORS_KEY, list); }
     }
 
     function uiPrefQueue(key, value) {
@@ -2339,6 +2471,7 @@
     /* Shared with container_editor.js so both modes use the same tooltip. */
     window.SporeStudioTips = {
         bind: function (anchor, text) { bindTip(anchor, text); },
+        hide: function () { hideTipNow(); },
         upgrade: function (root) { upgradeNativeTitles(root); }
     };
 
@@ -2510,10 +2643,27 @@
      * Entries are ``{ json, sel }``: the model snapshot and the element
      * that was selected, so Undo/Redo can bring the selection back (or
      * clear it when that element no longer exists).
+     *
+     * One undo per action
+     * -------------------
+     * ``pushHistory`` records an action that is complete (a delete, a drop, a pick).
+     * ``pushHistoryDebounced`` is for edits that come in bursts (arrow keys, a color drag,
+     * typing): the burst becomes one step once it pauses. A new action must not end up in
+     * that step, so ``flushHistory`` closes it first: every click does that (setupKeyboard),
+     * and so do the canvas shortcuts and a press that starts a drag or resize. Code that
+     * changes the model outside a click or key calls it itself, before it changes anything.
      */
+    function historyJson() {
+        // Preview mocks come from the server a moment after an edit: not part of a step.
+        return JSON.stringify(Object.assign({}, state.model, { preview_mocks: undefined }));
+    }
+
     function pushHistory(deletedId) {
         if (!state.model) { return; }
-        var snapshot = JSON.stringify(state.model);
+        // This step holds the model as it is now, a waiting burst included.
+        clearHistoryDebounce();
+        syncOutsideMarks();
+        var snapshot = historyJson();
         var top = state.history.length > 0
             ? state.history[state.history.length - 1]
             : null;
@@ -2521,12 +2671,18 @@
             // Multiple debounced calls landed on the same state — keep
             // the stack lean without clearing redo (no model change).
             top.sel = state.selectedId || null;
+            top.sels = MULTI.forHistory();
             updateHistoryButtons();
             return;
         }
-        var entry = { json: snapshot, sel: state.selectedId || null };
-        // A delete: Undo brings the block back selected (see undo()).
-        if (deletedId) { entry.deleted = deletedId; }
+        var entry = { json: snapshot, sel: state.selectedId || null, sels: MULTI.forHistory(), mocks: state.model.preview_mocks };
+        // A delete: Undo brings the block back selected (see undo()), hidden / locked as it was.
+        if (deletedId) {
+            entry.deletedAll = [].concat(deletedId);
+            entry.deleted = entry.deletedAll[0];
+            entry.goneFlags = removedLayerFlags;
+        }
+        removedLayerFlags = null;
         state.history.push(entry);
         if (state.history.length > 50) { state.history.shift(); }
         state.future = [];
@@ -2535,14 +2691,13 @@
 
     /*
      * Editor-only hide / lock (Layers) as an undo step: the entry keeps the same model
-     * snapshot plus ``layer`` {kind, id, on}; Undo sets the flag back, Redo sets it again.
+     * snapshot plus ``layer`` {kind, ids, on}; Undo sets the flag back, Redo sets it again.
      */
-    function pushLayerFlagHistory(kind, id, on) {
+    function pushLayerFlagHistory(kind, ids, on) {
         if (!state.model) { return; }
-        // An edit still waiting for its debounced snapshot gets its own step first.
-        if (historyTimer !== null) { clearHistoryDebounce(); pushHistory(); }
-        state.history.push({ json: JSON.stringify(state.model), sel: state.selectedId || null,
-            layer: { kind: kind, id: id, on: !!on } });
+        flushHistory();
+        state.history.push({ json: historyJson(), sel: state.selectedId || null, sels: MULTI.forHistory(), mocks: state.model.preview_mocks,
+            layer: { kind: kind, ids: ids, on: !!on } });
         if (state.history.length > 50) { state.history.shift(); }
         state.future = [];
         updateHistoryButtons();
@@ -2550,13 +2705,34 @@
 
     function applyLayerFlagStep(step, undoing) {
         if (!step) { return; }
-        setLayerFlag(step.kind, step.id, undoing ? !step.on : step.on, true);
+        setLayerFlag(step.kind, step.ids, undoing ? !step.on : step.on, true);
     }
 
     var historyTimer = null;
     function clearHistoryDebounce() {
         clearTimeout(historyTimer);
         historyTimer = null;
+    }
+
+    /* A burst of edits still waiting for its step gets it now. */
+    function flushHistory() {
+        if (historyTimer !== null) { pushHistory(); }
+    }
+
+    /* Before an action that leaves other blocks selected (Duplicate, Put in a container): Undo then
+       selects again what is selected now. */
+    function rememberSelection() {
+        flushHistory();
+        var top = state.history[state.history.length - 1];
+        if (!top) { return; }
+        top.sel = state.selectedId || null;
+        top.sels = MULTI.forHistory();
+    }
+
+    function pushHistoryDebounced() {
+        clearTimeout(historyTimer);
+        historyTimer = setTimeout(flushHistory, 250);
+        updateHistoryButtons();
     }
 
     function canUndo() {
@@ -2587,6 +2763,7 @@
        an id that no longer exists is cleared rather than left dangling. */
     function restoreHistoryEntry(entry, undone) {
         state.model = JSON.parse(entry.json);
+        if (entry.mocks !== undefined) { state.model.preview_mocks = entry.mocks; }
         var pick = null;
         if (undone && undone.sel) {
             if (selectedElementMatchingId(undone.sel)) {
@@ -2601,8 +2778,9 @@
                 } catch (err) { pick = null; }
             }
         }
-        if (!pick && entry.sel && selectedElementMatchingId(entry.sel)) { pick = entry.sel; }
-        state.selectedId = pick;
+        var all = pick && undone.sel === pick ? undone.sels : null;
+        if (!pick && entry.sel && selectedElementMatchingId(entry.sel)) { pick = entry.sel; all = entry.sels; }
+        MULTI.put(all || (pick ? [pick] : []), pick);
         renderAll();
         syncDirtyWithSaved();
         updateHistoryButtons();
@@ -2613,25 +2791,22 @@
 
     function undo() {
         if (!state.model) { return; }
-        // Edits still waiting for the debounced snapshot sit on top of the last entry;
-        // otherwise the last entry is the current state. (Comparing JSON missed this when
-        // timers or the server adjusted the model after the snapshot.)
-        var pending = historyTimer !== null;
-        clearHistoryDebounce();
-        var current = { json: JSON.stringify(state.model), sel: state.selectedId || null };
-        var top = state.history[state.history.length - 1];
-        if (pending && top && current.json !== top.json) {
-            state.future.push(current);
-            restoreHistoryEntry(top, current);
-            return;
-        }
+        flushHistory();
+        var current = { json: historyJson(), sel: state.selectedId || null, mocks: state.model.preview_mocks };
         if (state.history.length <= 1) { updateHistoryButtons(); return; }
         // Redo brings back the selection that went with this state when it was made.
         var popped = state.history.pop();
-        if (popped && popped.sel) { current.sel = popped.sel; }
+        if (popped && popped.sel) { current.sel = popped.sel; current.sels = popped.sels; }
         if (popped && popped.layer) { current.layer = popped.layer; }
         // Undoing a delete selects the block it brings back (Redo then finds it gone again).
-        if (popped && popped.deleted) { current.sel = popped.deleted; current.deleted = popped.deleted; }
+        if (popped && popped.deleted) {
+            current.sel = popped.deleted;
+            current.sels = popped.deletedAll;
+            current.deleted = popped.deleted;
+            current.deletedAll = popped.deletedAll;
+            current.goneFlags = popped.goneFlags;
+            setLayerFlags(popped.goneFlags, true);
+        }
         state.future.push(current);
         // A hide / lock step only flips its flag back: the model (and "Unsaved changes") stay.
         if (popped && popped.layer) { applyLayerFlagStep(popped.layer, true); updateHistoryButtons(); return; }
@@ -2644,12 +2819,14 @@
 
     function redo() {
         if (!state.model) { return; }
-        clearHistoryDebounce();
+        // An edit made since the last Undo: there is nothing to redo any more.
+        flushHistory();
         if (state.future.length === 0) { updateHistoryButtons(); return; }
         var entry = state.future.pop();
         state.history.push(entry);
         if (entry.layer) { applyLayerFlagStep(entry.layer, false); updateHistoryButtons(); return; }
         if (entry.rename) { renameLayerFlags(entry.rename.from, entry.rename.to); }
+        if (entry.deleted) { setLayerFlags(entry.goneFlags, false); }
         restoreHistoryEntry(entry);
     }
 
@@ -2913,10 +3090,17 @@
         model.elements = out;
     }
 
+    /* ``id``: one block, or a list of them. */
     function removeElementAndDescendants(id) {
         if (!state.model || !id) { return; }
-        var sub = collectSubtreeIds(id);
-        sub[id] = true;
+        var sub = {};
+        [].concat(id).forEach(function (one) {
+            Object.assign(sub, collectSubtreeIds(one));
+            sub[one] = true;
+        });
+        // Their hide / lock marks go too, so a new block that gets the same name starts clean.
+        removedLayerFlags = layerFlagsOf(Object.keys(sub));
+        setLayerFlags(removedLayerFlags, false);
         var gone = state.model.elements.filter(function (e) { return sub[e.id]; });
         state.model.elements = state.model.elements.filter(function (e) {
             return !sub[e.id];
@@ -3067,15 +3251,19 @@
      *    the pointer has left it and come back.
      * Returns pick(clientX, clientY) -> container id, or null for the canvas. Call it on every
      * move so it sees the pointer leave. Dragging from the Add panel doesn't use this.
+     * mates: the ids of all blocks that move along (several selected); none of them takes the drop.
      */
-    function canvasDropPicker(stage, node, modelEl, pressX, pressY) {
+    function canvasDropPicker(stage, node, modelEl, pressX, pressY, mates) {
         function rectOf(id) {
             var n = domNodeForCanvasElement(stage, id);
             var r = n ? n.getBoundingClientRect() : null;
             return r && r.width > 0 && r.height > 0 ? r : null;
         }
-        var own = collectSubtreeIds(modelEl.id);
-        own[modelEl.id] = true;
+        var own = {};
+        (mates || [modelEl.id]).forEach(function (id) {
+            Object.assign(own, collectSubtreeIds(id));
+            own[id] = true;
+        });
         var stay = null;
         var stayInside = {};
         var startBox = null;
@@ -3121,7 +3309,7 @@
             });
             if (stay && !stillInParent(x, y)) { stay = null; }
             function accept(cid) {
-                return !waitOut[cid] && (!stay || cid === stay || !!stayInside[cid]);
+                return !waitOut[cid] && !own[cid] && (!stay || cid === stay || !!stayInside[cid]);
             }
             if (stay) { return smallestContainerAt(stage, x, y, modelEl.id, accept) || stay; }
             return pickDropContainerId(stage, x, y, modelEl.id, accept);
@@ -3132,6 +3320,7 @@
 
     function clearCanvasDropHighlight() {
         ssDropHighlightPid = null;
+        Stacks.clearInsert();
         var stage = $("#ss-stage");
         if (!stage) { return; }
         $$(".ss-drop-target", stage).forEach(function (n) {
@@ -3167,6 +3356,7 @@
             );
         }
         paintCanvasDropHighlight(tgt, preferCanvasDrop);
+        Stacks.showInsert(tgt, clientX, clientY);
     }
 
     /* Light up where a drop goes: container ``tgt``, else the canvas itself when ``rootIfNone``. */
@@ -3239,6 +3429,7 @@
         }
         if (elType === "timer") {
             keys.push("mode", "start_seconds", "limit_seconds", "format", "auto_start", "end_scene");
+            keys = keys.concat(Object.keys(window.SporeTimeTools.TIMER_DEFAULTS));
         }
         if (elType === "list") {
             keys = keys.concat(LIST_FEED_KEYS);
@@ -3367,7 +3558,8 @@
         });
     }
 
-    function formatCounterPreview(counter, format) {
+    /* el: the counter's block, for its number format. */
+    function formatCounterPreview(counter, format, el) {
         if (!counter) { return ""; }
         var fmt = format || "{value}";
         var val = counter.initial_value != null ? counter.initial_value : 0;
@@ -3379,10 +3571,17 @@
                 maxBound = shown.activeGoal;
             }
         }
+        // The overlay keeps a counter within its bounds from the start (a goal list has its own).
+        [["min", counter.min, Math.max], ["max", counter.progressive ? null : counter.max, Math.min]].forEach(function (b) {
+            if (b[1] == null || b[1] === "" || !isFinite(Number(b[1])) || !isFinite(Number(val))) { return; }
+            val = b[2](Number(val), Number(b[1]));
+        });
+        var props = (el && el.props) || {};
+        function num(n) { return SBS.formatNumber(n, props.num_decimals, props.num_separator); }
         return fmt
-            .replace("{value}", String(val))
-            .replace("{min}", counter.min != null ? String(counter.min) : "")
-            .replace("{max}", maxBound != null && maxBound !== "" ? String(maxBound) : "");
+            .split("{value}").join(num(val))
+            .split("{min}").join(counter.min != null ? num(counter.min) : "")
+            .split("{max}").join(maxBound != null && maxBound !== "" ? num(maxBound) : "");
     }
 
     /* A counter id for ``el`` that no other counter in the template uses: two counters with one
@@ -3603,20 +3802,17 @@
         return rows;
     }
 
-    var TIMER_FORMAT_PRESETS = [
-        { value: "{mm}:{ss}", label: "MM:SS" },
-        { value: "{hh}:{mm}:{ss}", label: "HH:MM:SS" },
-        { value: "{m}:{ss}", label: "M:SS" },
-        { value: "{total}", label: "Total seconds" }
-    ];
+    var timeTools = window.SporeTimeTools;
+    var memoryTools = window.SporeMemoryTools;
+    var goalTools = window.SporeGoalTools;
+    var TIMER_FORMAT_PRESETS = timeTools.TIMER_FORMATS;
 
     function ensureTimerDefaults(el) {
         if (!el || el.type !== "timer") { return; }
         el.props = el.props || {};
         var p = el.props;
-        if (p.mode !== "count_up" && p.mode !== "count_down") {
-            p.mode = "count_down";
-        }
+        if (!timeTools.isMode(p.mode)) { p.mode = "count_down"; }
+        timeTools.ensureTimer(p);
         if (p.start_seconds == null) {
             p.start_seconds = p.duration_seconds != null ? p.duration_seconds : 300;
         }
@@ -3760,48 +3956,12 @@
         return (n < 10 ? "0" : "") + n;
     }
 
-    function formatClockTime(date, format, tz, offsetMin) {
-        var d = date;
-        if (tz === "utc") {
-            d = new Date(date.getTime() + date.getTimezoneOffset() * 60000);
-        } else if (tz === "offset") {
-            var off = parseInt(offsetMin, 10) || 0;
-            d = new Date(date.getTime() + date.getTimezoneOffset() * 60000 + off * 60000);
-        }
-        var fmt = format || "HH:mm:ss";
-        var hh = pad2(d.getHours());
-        var mm = pad2(d.getMinutes());
-        var ss = pad2(d.getSeconds());
-        return fmt.split("HH").join(hh).split("mm").join(mm).split("ss").join(ss);
-    }
+    /* What the overlay shows too (spore_time_core.js). */
+    function formatClockTime(el, date) { return window.SporeTimeCore.clockText(el.props, date); }
 
     function formatTimerDisplay(el, elapsedSec) {
         ensureTimerDefaults(el);
-        var p = el.props || {};
-        var fmt = p.format || "{mm}:{ss}";
-        var total = Math.max(0, Math.floor(elapsedSec));
-        var mode = p.mode || "count_down";
-        var start = Math.max(0, parseInt(p.start_seconds, 10) || 0);
-        var shown = mode === "count_down" ? Math.max(0, start - total) : total;
-        var hh = Math.floor(shown / 3600);
-        var mm = Math.floor((shown % 3600) / 60);
-        var ss = shown % 60;
-        var tokens = [
-            ["{time}", pad2(hh) + ":" + pad2(mm) + ":" + pad2(ss)],
-            ["{hh}", pad2(hh)],
-            ["{h}", String(hh)],
-            ["{mm}", pad2(mm)],
-            ["{m}", String(mm)],
-            ["{total}", String(shown)],
-            ["{ss}", pad2(ss)],
-            ["{s}", String(ss)]
-        ];
-        var out = fmt;
-        var ti;
-        for (ti = 0; ti < tokens.length; ti++) {
-            out = out.split(tokens[ti][0]).join(tokens[ti][1]);
-        }
-        return out;
+        return timeTools.timerCanvasText(el.props, elapsedSec, Date.now());
     }
 
     function clearStagePreviewIntervals() {
@@ -3819,16 +3979,20 @@
                 );
                 if (!node) { return; }
                 var tick = function () {
-                    var p = el.props || {};
-                    node.textContent = formatClockTime(
-                        new Date(),
-                        p.format,
-                        p.timezone,
-                        p.timezone_offset_minutes
-                    );
+                    node.textContent = formatClockTime(el, new Date());
                 };
                 tick();
                 stagePreviewIntervals.push(setInterval(tick, 1000));
+            } else if (el.type === "subathon_timer") {
+                var sub = timerPreviewState(el);
+                if (!sub.running) { return; }
+                var from = Date.now() - sub.elapsed * 1000;
+                stagePreviewIntervals.push(setInterval(function () {
+                    if (!sub.running) { return; }
+                    sub.elapsed = (Date.now() - from) / 1000;
+                    var time = document.querySelector(".ss-element[data-spore-id=\"" + cssEscapeSs(el.id) + "\"] .ss-subathon-time");
+                    if (time) { time.textContent = timeTools.subathonText(el.props || {}, sub.elapsed); }
+                }, 250));
             } else if (el.type === "timer") {
                 ensureTimerDefaults(el);
                 var tnode = document.querySelector(
@@ -3836,6 +4000,10 @@
                 );
                 if (!tnode) { return; }
                 var tp = timerPreviewState(el);
+                if (window.SporeTimeCore.isTarget(el.props.mode)) {
+                    stagePreviewIntervals.push(setInterval(function () { tnode.textContent = formatTimerDisplay(el, 0); }, 250));
+                    return;
+                }
                 if (!tp.running) {
                     tnode.textContent = formatTimerDisplay(el, tp.elapsed || 0);
                     return;
@@ -4070,16 +4238,36 @@
         if (sectionNode) { host.appendChild(sectionNode); }
     }
 
+    /* The form helpers a block's own file (time_tools.js) builds its Design tab rows with. */
+    function panelKit(el) {
+        return {
+            row: function (key, label, node, tip) { return formRowPropWithExpose(el, key, label, node, tip); },
+            plainRow: formRow,
+            input: inputEl,
+            number: numberEl,
+            select: function (options, current, onChange) {
+                var sel = buildSchemaSelect(options, current);
+                sel.addEventListener("change", function () { onChange(sel.value); });
+                return sel;
+            },
+            toggle: function (on, onChange) { return buildToggle(on, onChange).wrap; },
+            /* After a change to the model; `redraw` when other rows show or hide with it. */
+            changed: function (redraw) {
+                pushHistoryDebounced();
+                renderStage();
+                modelTouch();
+                if (redraw) { keepFocus(renderProperties); }
+            }
+        };
+    }
+
     function renderTimerControlSection(host, el) {
         if (el.type !== "timer") { return; }
         ensureTimerDefaults(el);
         var p = el.props;
 
         var modeSel = document.createElement("select");
-        [
-            { value: "count_down", label: "Count down" },
-            { value: "count_up", label: "Count up" }
-        ].forEach(function (opt) {
+        timeTools.TIMER_MODES.forEach(function (opt) {
             var op = document.createElement("option");
             op.value = opt.value;
             op.textContent = opt.label;
@@ -4088,25 +4276,28 @@
         });
         modeSel.addEventListener("change", function () {
             p.mode = modeSel.value;
+            timeTools.startTarget(p, new Date());
             pushHistory();
             renderProperties();
             renderStage();
             modelTouch();
         });
         host.appendChild(formRowPropWithExpose(
-            el, "mode", "Mode", modeSel, "Count down from a start value, or count up toward a limit"
+            el, "mode", "Mode", modeSel, "Count down from a start value, to a clock time or to a date, or count up toward a limit"
         ));
 
-        if (p.mode === "count_up") {
+        var kit = panelKit(el);
+        var toTarget = window.SporeTimeCore.isTarget(p.mode);
+        if (toTarget) {
+            timeTools.targetRows(host, p, kit);
+        } else if (p.mode === "count_up") {
             host.appendChild(formRowPropWithExpose(
                 el,
                 "limit_seconds",
                 "Limit (seconds)",
                 numberEl(p.limit_seconds, function (v) {
                     p.limit_seconds = Math.max(0, parseInt(v, 10) || 0);
-                    pushHistoryDebounced();
-                    renderStage();
-                    modelTouch();
+                    kit.changed(true);
                 }),
                 "Stop counting up at this many seconds. 0 means no limit."
             ));
@@ -4124,6 +4315,9 @@
                 }),
                 "Seconds the countdown starts from"
             ));
+        }
+        timeTools.zeroRows(host, p, kit);
+        if (p.mode !== "count_up") {
             var sceneInput = inputEl("text", p.end_scene || "", function (v) {
                 p.end_scene = String(v || "").trim();
                 pushHistoryDebounced();
@@ -4187,10 +4381,12 @@
                     renderStage();
                     modelTouch();
                 }),
-                "Tokens: {hh} {h} {mm} {m} {ss} {s} {time} {total}"
+                "Tokens: {d} {hours_in_day} {hh} {h} {mm} {m} {ss} {s} {time} {total}"
             ));
         }
 
+        // A countdown to a clock time or date runs by itself: there is nothing to start or preview.
+        if (toTarget) { return; }
         var autoToggle = buildToggle(!!p.auto_start, function (checked) {
             p.auto_start = checked;
             pushHistoryDebounced();
@@ -4199,6 +4395,7 @@
         host.appendChild(formRowPropWithExpose(
             el, "auto_start", "Auto start", autoToggle.wrap, "Start when the overlay loads"
         ));
+        timeTools.rememberRow(host, p, kit);
 
         var sect = document.createElement("div");
         sect.className = "ss-form-section";
@@ -4714,6 +4911,8 @@
         bingo_card: { bng_square: true },
         splits: { spl_current: true },
         chat_avatars: { avt_bubble_bg: true },
+        slideshow: { sld_text_bg: true },
+        chat_box: { cb_msg_bg: true },
         divider: { color: true }
     };
     var SOLID_ONLY_TYPES = { qr: true };
@@ -4732,6 +4931,12 @@
         if (!/^\s*(repeating-)?(linear|radial|conic)-gradient\(/i.test(fill)) { return fill; }
         var images = String(props.background || "").match(/url\([^)]*\)/gi) || [];
         return images.concat([fill]).join(", ");
+    }
+
+    /* Does a typed color mean anything to the browser? Empty is fine: the block's own default. */
+    function isColorText(v, gradientToo) {
+        if (!v || !window.CSS || typeof window.CSS.supports !== "function") { return true; }
+        return window.CSS.supports("color", v) || (!!gradientToo && window.CSS.supports("background", v));
     }
 
     /*
@@ -4780,6 +4985,22 @@
             value = v;
             textInput.value = v;
             paint(v);
+            mark(false);
+        }
+        // Something that isn't a color: the box says so, and the last good color stays.
+        var problem = document.createElement("div");
+        problem.className = "ss-field-error ss-color__error";
+        problem.setAttribute("role", "alert");
+        function mark(bad) {
+            if (bad) {
+                textInput.setAttribute("aria-invalid", "true");
+                problem.textContent = "Not a color, so the last one stays. Try red or #ff0000.";
+                wrap.appendChild(problem);
+            } else if (problem.parentNode) {
+                textInput.removeAttribute("aria-invalid");
+                problem.textContent = "";
+                wrap.removeChild(problem);
+            }
         }
 
         swatch.addEventListener("click", function () {
@@ -4788,7 +5009,7 @@
             P.open({
                 anchor: swatch,
                 value: start,
-                presets: opts.presets,
+                presets: opts.presets || STYLE.templateColors(state.model),
                 allowAlpha: opts.allowAlpha !== false,
                 allowGradient: !!opts.allowGradient,
                 title: opts.title,
@@ -4799,6 +5020,7 @@
                 onDone: function (v) {
                     show(v);
                     if (v !== applied) { apply(v); }
+                    setTimeout(rememberRecentColors, 0);
                 },
                 onCancel: function () {
                     show(start);
@@ -4809,6 +5031,11 @@
         textInput.addEventListener("input", function () { paint(textInput.value); });
         textInput.addEventListener("change", function () {
             var v = String(textInput.value || "").trim();
+            if (v !== value && !isColorText(v, opts.allowGradient)) {
+                paint(value);
+                mark(true);
+                return;
+            }
             show(v);
             if (v !== applied) { apply(v); }
         });
@@ -4820,6 +5047,43 @@
 
     var _editorFontFacesInjected = {};
 
+    /* Fonts in the open template's own media folder. Their value is the file's address, so a font
+       with the same name that comes with Mycelian stays a different one. */
+    function templateFonts() {
+        var files = (state.assetSnapshot && state.assetSnapshot.files) || [];
+        return files.filter(function (f) { return f && f.url && assetKindOf(f) === "font"; }).map(function (f) {
+            var stem = String(f.name || "").split("/").pop().replace(/\.(ttf|otf|woff2?)$/i, "");
+            return { filename: f.url, label: String(f.name || "").split("/").pop(), css_family: stem, name: stem, own: true };
+        });
+    }
+
+    /* Every font a list offers: the template's own first. */
+    function fontChoices() { return templateFonts().concat(state.defaultFonts || []); }
+
+    /* Where a typed or saved font name is looked up: a font that comes with Mycelian wins, as before. */
+    function fontLookup() { return (state.defaultFonts || []).concat(templateFonts()); }
+
+    /* Options for a font list: two groups when the template has fonts of its own. */
+    function appendFontOptions(sel, fonts) {
+        var own = fonts.filter(function (f) { return f.own; });
+        function add(host, list) {
+            list.forEach(function (f) {
+                var op = document.createElement("option");
+                op.value = f.filename;
+                op.textContent = f.name || f.label || f.filename;
+                host.appendChild(op);
+            });
+        }
+        if (!own.length) { add(sel, fonts); return; }
+        [["This template's fonts", own], ["Fonts in Mycelian", fonts.filter(function (f) { return !f.own; })]].forEach(function (g) {
+            if (!g[1].length) { return; }
+            var box = document.createElement("optgroup");
+            box.label = g[0];
+            add(box, g[1]);
+            sel.appendChild(box);
+        });
+    }
+
     function slugifyElementIdForFont(raw) {
         return String(raw || "el").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_|_$/g, "") || "el";
     }
@@ -4827,7 +5091,7 @@
     function resolveFontFilenameFromValue(fontValue) {
         var v = String(fontValue || "").trim();
         if (!v) { return ""; }
-        var fonts = state.defaultFonts || [];
+        var fonts = fontLookup();
         var i;
         for (i = 0; i < fonts.length; i++) {
             var f = fonts[i];
@@ -4848,11 +5112,21 @@
     /* What a font value reads as: the font's own name ("Roboto Bold") for a default font, else the value without its extension. */
     function fontDisplayName(fontValue) {
         var file = resolveFontFilenameFromValue(fontValue);
-        var fonts = state.defaultFonts || [];
+        var fonts = fontLookup();
         for (var i = 0; i < fonts.length; i++) {
             if (fonts[i].filename === file) { return String(fonts[i].name || fonts[i].label || file); }
         }
-        return String(fontValue || "").replace(/\.(ttf|otf|woff2?)$/i, "");
+        return fontFallbackName(fontValue);
+    }
+
+    /* A font that isn't in the list: its name, or the file's name when the value is an address. */
+    function fontFallbackName(fontValue) {
+        var v = String(fontValue || "");
+        if (v.indexOf("/assets/") === 0) {
+            v = v.split("/").pop();
+            try { v = decodeURIComponent(v); } catch (err) {}
+        }
+        return v.replace(/\.(ttf|otf|woff2?)$/i, "");
     }
 
     function fontExposedInSourceSettings(el) {
@@ -4865,30 +5139,28 @@
 
     function ensureEditorFontFaceLoaded(familyName, filename) {
         if (!filename || !/\.(ttf|otf|woff2?)$/i.test(filename)) { return; }
-        var fid = "ss-face-" + familyName.replace(/[^a-z0-9]+/gi, "_");
-        if (_editorFontFacesInjected[fid]) { return; }
-        var st = document.createElement("style");
-        st.id = fid;
-        st.textContent =
-            '@font-face { font-family: "' + familyName + '"; src: url("/assets/default_assets/fonts/' +
-            filename.replace(/"/g, "") + '"); }';
-        document.head.appendChild(st);
-        _editorFontFacesInjected[fid] = true;
+        // A block keeps its family name when its font changes, so the file it stands for can change.
+        var known = _editorFontFacesInjected[familyName];
+        if (known && known.file === filename) { return; }
+        var st = known ? known.style : document.createElement("style");
+        st.id = "ss-face-" + familyName.replace(/[^a-z0-9]+/gi, "_");
+        // As in the exporter: the template's own font by its address, any other by its file name.
+        var url = filename.indexOf("/assets/") === 0 ? filename : "/assets/default_assets/fonts/" + filename;
+        st.textContent = '@font-face { font-family: "' + familyName + '"; src: url("' + url.replace(/["\\\n\r]/g, "") + '"); }';
+        if (!known) { document.head.appendChild(st); }
+        _editorFontFacesInjected[familyName] = { file: filename, style: st };
+    }
+
+    /* A font's own name or file name, as the value the template keeps; anything else stays as typed. */
+    function knownFontValue(value) {
+        var v = String(value || "").trim();
+        var hit = v ? fontLookup().filter(function (f) { return v === f.filename || v === f.label || v === f.css_family; })[0] : null;
+        return hit ? hit.filename : value;
     }
 
     function normalizeElementFontFamily(el) {
-        if (!el || !el.props) { return; }
-        var v = String(el.props.font_family || "").trim();
-        if (!v) { return; }
-        var fonts = state.defaultFonts || [];
-        var i;
-        for (i = 0; i < fonts.length; i++) {
-            var f = fonts[i];
-            if (v === f.filename || v === f.label || v === f.css_family) {
-                el.props.font_family = f.filename;
-                return;
-            }
-        }
+        if (!el || !el.props || !el.props.font_family) { return; }
+        el.props.font_family = knownFontValue(el.props.font_family);
     }
 
     function editorFontFamilyForPreview(fontValue, el) {
@@ -4914,39 +5186,34 @@
         wrap.style.display = "flex";
         wrap.style.flexDirection = "column";
         wrap.style.gap = "4px";
-        var fonts = state.defaultFonts || [];
         var sel = document.createElement("select");
-        var blank = document.createElement("option");
-        blank.value = "";
-        blank.textContent = fonts.length ? "(select font)" : "(no fonts in default assets)";
-        sel.appendChild(blank);
-        fonts.forEach(function (f) {
-            var op = document.createElement("option");
-            op.value = f.filename;
-            op.textContent = f.name || f.label || f.filename;
-            if (String(current) === String(f.filename) ||
-                    String(current) === String(f.label)) {
-                op.selected = true;
+        sel.setAttribute("data-ss-fonts", "");
+        function fill(value) {
+            var fonts = fontChoices();
+            sel.innerHTML = "";
+            var blank = document.createElement("option");
+            blank.value = "";
+            blank.textContent = fonts.length ? "(select font)" : "(no fonts in default assets)";
+            sel.appendChild(blank);
+            appendFontOptions(sel, fonts);
+            var shown = value ? String(knownFontValue(value)) : "";
+            if (shown && !fonts.some(function (f) { return f.filename === shown; })) {
+                /* A font that is not in the list (the "Arial" default, a system font or an earlier
+                 * custom name) shows as itself, like any other choice. */
+                var curOp = document.createElement("option");
+                curOp.value = shown;
+                curOp.textContent = shown.indexOf("/assets/") === 0 ? fontFallbackName(shown) : shown;
+                sel.appendChild(curOp);
             }
-            sel.appendChild(op);
-        });
-        var inList = fonts.some(function (f) {
-            return String(f.filename) === String(current) ||
-                String(f.label) === String(current);
-        });
-        if (current && !inList) {
-            /* A font that is not one of the default assets (the "Arial" default, a system font or
-             * an earlier custom name) shows as itself, like any other choice. */
-            var curOp = document.createElement("option");
-            curOp.value = String(current);
-            curOp.textContent = String(current);
-            curOp.selected = true;
-            sel.appendChild(curOp);
+            var customOp = document.createElement("option");
+            customOp.value = "__custom__";
+            customOp.textContent = "(custom name…)";
+            sel.appendChild(customOp);
+            sel.value = shown;
         }
-        var customOp = document.createElement("option");
-        customOp.value = "__custom__";
-        customOp.textContent = "(custom name…)";
-        sel.appendChild(customOp);
+        fill(current);
+        // Uploading or deleting a font updates a list that is already on screen.
+        sel.ssRefill = function () { if (sel.value !== "__custom__") { fill(sel.value); } };
         var customInput = document.createElement("input");
         customInput.type = "text";
         customInput.placeholder = "Font family name or .ttf filename";
@@ -4962,7 +5229,7 @@
             onChange(sel.value);
         });
         customInput.addEventListener("change", function () {
-            onChange(customInput.value);
+            onChange(String(knownFontValue(customInput.value)));
             renderStage();
             pushHistoryDebounced();
             modelTouch();
@@ -4972,11 +5239,13 @@
         return wrap;
     }
 
-    function templateImageAssets() {
+    function templateImageAssets() { return templateAssetsOf("image"); }
+
+    function templateAssetsOf(kind) {
         var snap = state.assetSnapshot;
         if (!snap || !Array.isArray(snap.files)) { return []; }
         return snap.files.filter(function (f) {
-            return (f.kind || "") === "image";
+            return (f.kind || "") === kind;
         });
     }
 
@@ -4988,69 +5257,32 @@
         return String(a) === String(b) || dec(a) === dec(b);
     }
 
-    /**
-     * Dropdown of images from assets/{template} plus optional custom URL field.
-     * @param {string} currentUrl
-     * @param {function(string): void} onChange
-     * @returns {HTMLElement}
+    /*
+     * The field for a file: the template's own ones, another file or link, Upload, and Play for a
+     * sound or video (media_field.js). onChange(value, file or null); more: { volume, ownInput }.
      */
-    function buildImageSrcPicker(currentUrl, onChange) {
-        var wrap = document.createElement("div");
-        wrap.style.display = "flex";
-        wrap.style.flexDirection = "column";
-        wrap.style.gap = "4px";
-        var images = templateImageAssets();
-        var cur = currentUrl == null ? "" : String(currentUrl);
-        var urlInList = images.some(function (f) {
-            return sameAssetUrl(f.url, cur);
-        });
-        var useCustom = !!cur && !urlInList;
-
-        var sel = document.createElement("select");
-        var blank = document.createElement("option");
-        blank.value = "";
-        blank.textContent = images.length
-            ? "(select image)"
-            : "(no images in assets — use custom URL)";
-        sel.appendChild(blank);
-        images.forEach(function (file) {
-            var op = document.createElement("option");
-            op.value = file.url;
-            op.textContent = file.rel_path || file.name;
-            if (sameAssetUrl(file.url, cur)) { op.selected = true; }
-            sel.appendChild(op);
-        });
-        var customOp = document.createElement("option");
-        customOp.value = "__custom__";
-        customOp.textContent = "(custom URL…)";
-        if (useCustom) { customOp.selected = true; }
-        sel.appendChild(customOp);
-
-        var customInput = document.createElement("input");
-        customInput.type = "text";
-        customInput.placeholder = "/assets/… or https://…";
-        customInput.value = cur;
-        customInput.style.display = useCustom ? "block" : "none";
-
-        sel.addEventListener("change", function () {
-            if (sel.value === "__custom__") {
-                customInput.style.display = "block";
-                customInput.focus();
-                return;
+    function buildMediaPicker(kinds, current, onChange, more) {
+        return window.SporeMediaField.build(Object.assign({
+            kinds: kinds,
+            value: current,
+            onChange: onChange,
+            files: templateAssetsOf,
+            same: sameAssetUrl,
+            accept: function (list) { return list.map(function (k) { return ASSET_KIND_EXTS[k].join(","); }).join(","); },
+            upload: function (files) {
+                return uploadAssetFiles(files).then(function (done) { flushHistory(); return done; });
             }
-            customInput.style.display = "none";
-            onChange(sel.value);
-        });
-        // Committed on change (Enter / leaving the field) like every other text field: one undo
-        // step for the whole URL, and no image request for each half-typed address.
-        customInput.addEventListener("change", function () {
-            onChange(customInput.value);
-        });
-
-        wrap.appendChild(sel);
-        wrap.appendChild(customInput);
-        return wrap;
+        }, more || {}));
     }
+
+    function buildImageSrcPicker(currentUrl, onChange) { return buildMediaPicker(["image"], currentUrl, onChange); }
+
+    /* The file fields of blocks: what they take, and the setting Play takes its volume from. */
+    var MEDIA_FIELDS = {
+        image: { src: { kinds: ["image"] } },
+        video: { src: { kinds: ["video", "image"], volume: "video_volume" }, audio_src: { kinds: ["audio"], volume: "audio_volume" } },
+        audio: { src: { kinds: ["audio"], volume: "volume" } }
+    };
 
     function ensureImageSrcDefaults(el) {
         if (!el || el.type !== "image") { return; }
@@ -5312,6 +5544,10 @@
             cidSel,
             "The bar shows this counter's value. Add a Counter block to the template to have one to pick."
         ));
+        var ruleFills = readFeeds(el).some(function (feed) { return feed.enabled !== false && feedHasAction(feed, "set_value"); });
+        if (!ps.counter_id && ruleFills) {
+            goalTools.filledByRule(sect);
+        } else if (!ps.counter_id) { goalTools.addCounterRows(sect, panelKit(), function (kind) { addCounterForBar(el.id, kind); }); }
         var valueCounter = counterElementById(ps.counter_id);
         var followsGoals = valueCounter && valueCounter.counter && valueCounter.counter.progressive &&
             normalizeGoalList(valueCounter.counter.goals).length;
@@ -5353,12 +5589,14 @@
         if ((ps.max_kind || "fixed") === "fixed") {
             sect.appendChild(formRowPropWithExpose(el, "max", "Max value", numberEl(
                 ps.max != null ? ps.max : 100, function (v) {
+                    var oldMax = ps.max;
                     ps.max = Math.max(0, parseInt(v, 10) || 0);
+                    goalTools.followMax(counterElementById(ps.counter_id), oldMax, ps.max);
                     pushHistoryDebounced();
                     renderStage();
                     modelTouch();
                 }
-            ), "Counter value at which the bar is full (100%)"));
+            ), "Counter value at which the bar is full (100%). If the counter's text or Max has the same goal, it gets the new number too."));
         } else {
             var goalSel = document.createElement("select");
             var gblank = document.createElement("option");
@@ -5385,6 +5623,27 @@
         }
 
         host.appendChild(sect);
+    }
+
+    /* "Add a counter for this bar": the counter, its link, Max and rule in one undo step. */
+    function addCounterForBar(barId, kind) {
+        var bar = elementByIdFromModel(barId);
+        if (!bar) { return; }
+        var spec = goalTools.counterSpec(bar, kind);
+        addElement("counter", spec.x, spec.y, spec.props, bar.parent_id, {
+            idPrefix: spec.idPrefix, size: spec.size, selectId: bar.id, noRecent: true,
+            prepare: function (counter) {
+                Object.assign(counter.counter, spec.counter);
+                counter.props.text = spec.counter.format;
+                var recipe = feedRecipesFor("counter").filter(function (r) { return r.id === spec.recipe; })[0];
+                if (recipe) { counter.data_feed = [newFeedFor(counter, feedClone(recipe.feed))]; }
+                bar.progress_source.counter_id = counter.counter.counter_id;
+            }
+        }).then(function (counter) {
+            if (!counter) { return; }
+            notify({ type: "success", title: "Counter added", message: "“" + counter.id + "” fills this bar now. Test it in the Live preview." });
+            focusInProperties([".ss-form-section select"]);
+        });
     }
 
     function renderValueAnimationSection(host, el) {
@@ -5421,12 +5680,19 @@
             if ((va.type || "fade-in") === t) { op.selected = true; }
             typeSel.appendChild(op);
         });
+        var slideRow = formRow("Slide from", STYLE.slideControls(va, "Slide", "", function () {
+            pushHistoryDebounced();
+            modelTouch();
+        }), "The side the new value comes in from, and how far it moves");
+        slideRow.style.display = va.type === "slide-in" ? "" : "none";
         typeSel.addEventListener("change", function () {
             va.type = typeSel.value;
+            slideRow.style.display = va.type === "slide-in" ? "" : "none";
             pushHistoryDebounced();
             modelTouch();
         });
         sect.appendChild(formRow("Animation type", typeSel, "Tick up counts from the previous value; others are visual effects"));
+        sect.appendChild(slideRow);
         sect.appendChild(formRow("Duration (ms)", numberEl(
             va.duration_ms != null ? va.duration_ms : 500, function (v) {
                 va.duration_ms = Math.max(0, parseInt(v, 10) || 0);
@@ -5558,6 +5824,7 @@
         if (s === "stats" || s.indexOf("stats.") === 0) { return "stats"; }
         if (s.indexOf("alert.") === 0) { return "alert"; }
         if (s.indexOf("sub.") === 0) { return "sub"; }
+        if (memoryTools.isPerson(s)) { return "people"; }
         return "";
     }
 
@@ -5610,6 +5877,7 @@
         delete spec.twitch_path;
         delete spec.alert_type_filter;
         delete spec.tier_filter;
+        delete spec.top_period;
     }
 
     function listTwitchBindingIds() {
@@ -5735,7 +6003,9 @@
 
     function appendDataSourceDetailFields(parent, spec, onChange, redraw) {
         hydrateSourceSpec(spec);
+        if (LIVE && LIVE.owns(spec.source)) { LIVE.detail(parent, spec, onChange, redraw); return; }
         var kind = sourceDetailKind(spec.source);
+        memoryTools.periodRow(parent, spec, (state.dataSources || {}).top_periods, panelKit(), onChange);
         if (kind === "counter") {
             parent.appendChild(formRow(
                 "Counter",
@@ -5782,7 +6052,7 @@
             parent.appendChild(formRow("Response path", inputEl("text", spec.twitch_path || "", function (v) {
                 spec.twitch_path = String(v || "").trim();
                 onChange();
-            }), "Dot path into the response, e.g. data.0.login"));
+            }), "Dot path into the response, e.g. data.data.0.login"));
         } else if (kind === "stats") {
             parent.appendChild(formRow(
                 "Which total",
@@ -6137,6 +6407,13 @@
                     "Text shown for the counter. {value}, {min}, and {max} are replaced."
                 )
             );
+            var noMax = goalTools.missingMax(c);
+            if (noMax) {
+                var maxNote = document.createElement("div");
+                maxNote.className = "ss-binding-row__hint";
+                maxNote.textContent = noMax;
+                host.appendChild(maxNote);
+            }
             host.appendChild(formRowCheckbox("Remember the value", !!c.persist, function (checked) {
                 c.persist = checked;
                 pushHistoryDebounced();
@@ -6155,6 +6432,11 @@
                     pushHistoryDebounced();
                     modelTouch();
                 }), "Key inside that document. Defaults to the counter id."));
+                var onlyHere = document.createElement("div");
+                onlyHere.className = "ss-binding-row__hint";
+                onlyHere.setAttribute("data-hint", "other-computer");
+                onlyHere.textContent = "Saved only while the overlay runs on this computer. On another computer it starts over after a reload.";
+                host.appendChild(onlyHere);
             }
             var feedHint = document.createElement("div");
             feedHint.className = "ss-binding-row__hint";
@@ -6410,6 +6692,34 @@
             }
             refreshTitle();
             head.appendChild(title);
+            /* The Source Controls tab shows them in this order. */
+            function moveControl(delta) {
+                var at = dc.elements.indexOf(ctrl);
+                var to = at + delta;
+                if (at < 0 || to < 0 || to >= dc.elements.length) { return; }
+                dc.elements.splice(to, 0, dc.elements.splice(at, 1)[0]);
+                pushHistory();
+                renderSourceControlsPanel();
+                modelTouch();
+                // Focus stays on the moved control's same arrow (or the other one at an end).
+                var moved = $("#ss-sourcecontrols-host").querySelector('.ss-binding-row[data-index="' + to + '"]');
+                var arrow = moved && moved.querySelector("[data-ss-fkey='" + (delta < 0 ? "up" : "down") + "']");
+                if (arrow && arrow.disabled) { arrow = moved.querySelector("[data-ss-fkey='" + (delta < 0 ? "down" : "up") + "']"); }
+                focusQuietly(arrow, true);
+            }
+            [[-1, "up", "↑", 0], [1, "down", "↓", dc.elements.length - 1]].forEach(function (way) {
+                if (dc.elements.length < 2) { return; }
+                var arrow = document.createElement("button");
+                arrow.type = "button";
+                arrow.className = "ss-binding-row__move";
+                arrow.textContent = way[2];
+                arrow.disabled = idx === way[3];
+                arrow.title = "Move " + way[1] + " in the Source Controls tab";
+                arrow.setAttribute("aria-label", "Move " + (ctrl.label || ctrl.id || "control " + (idx + 1)) + " " + way[1]);
+                arrow.setAttribute("data-ss-fkey", way[1]);
+                arrow.addEventListener("click", function () { moveControl(way[0]); });
+                head.appendChild(arrow);
+            });
             var rm = document.createElement("button");
             rm.type = "button";
             rm.className = "ss-binding-row__remove";
@@ -6958,6 +7268,9 @@
         return end;
     }
 
+    /* Mirrors media_sound._fade. */
+    function _fadeMs(v) { v = parseInt(String(v), 10); return isNaN(v) ? 0 : Math.max(0, Math.min(120000, v)); }
+
     function elementTimelineMs(el) {
         if (!el) { return 0; }
         var best = 0;
@@ -6974,7 +7287,7 @@
             best = Math.max(best, _feedChainMs(f, el));
         });
         var props = el.props || {};
-        if (el.type === "audio") {
+        if (el.type === "audio" && !props.autoplay) {
             var fin = parseInt(String(props.fade_in_ms), 10);
             var fout = parseInt(String(props.fade_out_ms), 10);
             if (isNaN(fin)) { fin = 0; }
@@ -6987,6 +7300,9 @@
             if (isNaN(vfin)) { vfin = 0; }
             if (isNaN(vfout)) { vfout = 0; }
             best = Math.max(best, Math.max(0, vfin) + Math.max(0, vfout));
+            if (props.muted === false) {
+                best = Math.max(best, _fadeMs(props.video_fade_in_ms) + _fadeMs(props.video_fade_out_ms));
+            }
         }
         return best;
     }
@@ -7169,7 +7485,40 @@
             bindTip(lbl, tooltip);
             if (controlNode) { bindTip(controlNode, tooltip); }
         }
+        addResetButton(labelRow, el, exportKey, labelText);
         return wrap;
+    }
+
+    /* A small button on a changed Style field that puts it back to what a new block has. */
+    function addResetButton(labelRow, el, key, labelText) {
+        var entry = (ELEMENT_PROP_SCHEMA[el.type] || []).filter(function (e) { return e.key === key; })[0];
+        if (!entry || entry.group === CONTENT_GROUP || ["number", "color", "select", "font"].indexOf(entry.type) < 0) { return; }
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ss-prop-reset";
+        btn.innerHTML = UI.icon("undo");
+        btn.title = "Back to the default";
+        btn.setAttribute("aria-label", "Put " + labelText + " back to the default");
+        btn._ssSync = function () { btn.hidden = !STYLE.resetTo(el, entry, STYLE.newProps(el.type, DEFAULT_PROPS)); };
+        btn.addEventListener("click", function () {
+            var back = STYLE.resetTo(el, entry, STYLE.newProps(el.type, DEFAULT_PROPS));
+            if (!back) { return; }
+            flushHistory();
+            if (back.value === undefined) { delete el.props[key]; } else { el.props[key] = ownCopy(back.value); }
+            renderStage();
+            pushHistory();
+            modelTouch();
+            renderProperties();
+            var row = $('#ss-properties-host .ss-form-prop[data-prop="' + key + '"]');
+            var field = row && row.querySelector(".ss-form-prop__label-row ~ * select, .ss-form-prop__label-row ~ * input, .ss-form-prop__label-row ~ input, .ss-form-prop__label-row ~ select, .ss-form-prop__label-row ~ * button");
+            if (field) { field.focus(); }
+        });
+        btn._ssSync();
+        labelRow.appendChild(btn);
+    }
+
+    function syncResetButtons() {
+        $$("#ss-properties-host .ss-prop-reset").forEach(function (b) { if (b._ssSync) { b._ssSync(); } });
     }
 
     /* ------------------------------------------------------------------
@@ -7226,13 +7575,14 @@
             var rad = deg * Math.PI / 180;
             return (r * Math.sin(rad)).toFixed(3) + " " + (-r * Math.cos(rad)).toFixed(3);
         };
-        var fontSize = Math.max(6, Math.min(16, (2 * Math.PI * 55 / n) * 0.5));
+        var edges = SFC.wheelEdges(segments);
         var out = '<svg viewBox="-100 -100 200 200" width="100%" height="100%" style="display:block">';
         for (var i = 0; i < n; i += 1) {
             var seg = segments[i] || {};
             var color = seg.color || "#a855f7";
-            var a0 = (i / n) * 360;
-            var a1 = ((i + 1) / n) * 360;
+            var a0 = edges[i];
+            var a1 = edges[i + 1];
+            var fontSize = Math.max(6, Math.min(16, (2 * Math.PI * 55 * (a1 - a0) / 360) * 0.5));
             if (n === 1) {
                 out += '<circle r="100" fill="' + esc(color) + '"/>';
             } else {
@@ -7325,10 +7675,10 @@
 
     var PREVIEW_SAMPLE_TOKENS = {
         username: "viewer_one", value: "100", amount: "5.00", amt_cheered: "100",
-        message: "Hello chat!", tier: "1000", gift_qty: "5", quantity: "1",
+        message: "Hello chat!", tier: "1", gift_qty: "5", quantity: "1",
         cumulative_months: "6", raider_count: "42", alert_type: "follow",
         recipient: "viewer_two", currency: "USD", pool_size: "12", streak_count: "5",
-        alert_name: "Hydrate", level: "3", total: "1200"
+        alert_name: "Hydrate", level: "3", total: "1200", what_happened: "followed"
     };
 
     function previewFillTokens(template, overrides) {
@@ -7343,10 +7693,10 @@
         node.style.display = "flex";
         node.style.flexDirection = "column";
         var samples = [
-            { username: "viewer_one", value: "100" },
-            { username: "viewer_two", value: "250" },
-            { username: "viewer_three", value: "50" },
-            { username: "viewer_four", value: "75" }
+            { username: "viewer_one", value: "100", what_happened: "cheered 100 bits" },
+            { username: "viewer_two", value: "250", what_happened: "raided with 250 viewers" },
+            { username: "viewer_three", value: "50", what_happened: "gifted 50 subs" },
+            { username: "viewer_four", value: "75", what_happened: "followed" }
         ];
         var count = Math.max(1, Math.min(Number(props.max_items) || 8, samples.length));
         var data = samples.slice(0, count);
@@ -7625,6 +7975,11 @@
             };
             return sample[spec.source_id] || "123";
         }
+        if (kind === "people") { return String(memoryTools.sampleValue(spec.source)); }
+        if (LIVE && LIVE.owns(spec.source)) {
+            var made = feedLiveValueSample(spec);
+            return typeof made === "number" ? formatPreviewNumber(made) : String(made);
+        }
         if (kind === "config" || kind === "runtime" || kind === "twitch") {
             return "(live value)";
         }
@@ -7656,7 +8011,7 @@
         label.style.color = props.label_color || "#94a3b8";
         var value = document.createElement("div");
         var fmt = props.format || "{value}";
-        value.textContent = fmt.split("{value}").join(statCardPreviewValue(el));
+        value.textContent = fmt.split("{value}").join(SBS.formatNumber(statCardPreviewValue(el), props.num_decimals, props.num_separator));
         value.style.cssText = "line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
         value.style.color = props.value_color || "#ffffff";
         copy.appendChild(label);
@@ -7758,6 +8113,7 @@
         }
         if (el.type === "embed") {
             node.textContent = props.url || "(embed)";
+            node.style.color = "#cbd5e1";
             return;
         }
         if (el.type === "stat_card") {
@@ -7791,13 +8147,9 @@
                 sl.style.cssText = "font-size:.45em;font-weight:700;opacity:.85;text-transform:uppercase;letter-spacing:.08em";
                 node.appendChild(sl);
             }
-            var secs = Math.max(0, Number(sp.initial_s) || 0);
-            var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), sx = Math.floor(secs % 60);
             var st = document.createElement("div");
-            st.textContent = String(sp.time_format || "{h}:{mm}:{ss}").replace(/\{h\}/g, h).replace(/\{mm\}/g, (m < 10 ? "0" : "") + m)
-                .replace(/\{ss\}/g, (sx < 10 ? "0" : "") + sx).replace(/\{m\}/g, m).replace(/\{s\}/g, sx)
-                .replace(/\{d\}/g, Math.floor(secs / 86400)).replace(/\{hh\}/g, (h < 10 ? "0" : "") + h)
-                .replace(/\{hours_in_day\}/g, ((h % 24) < 10 ? "0" : "") + (h % 24)).replace(/\{total_minutes\}/g, Math.floor(secs / 60));
+            st.className = "ss-subathon-time";
+            st.textContent = timeTools.subathonText(sp, timerPreviewState(el).elapsed);
             st.style.cssText = "font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05";
             node.appendChild(st);
             node.title = "Counts down; events add time. Start/Stop/Reset in Source Controls.";
@@ -7981,14 +8333,12 @@
             return;
         }
         node.style.borderLeft = "6px solid " + accent;
-        if (p.vq_title !== "") {
-            var head = document.createElement("div");
-            head.style.cssText = "display:flex;font-size:.65em;font-weight:800;text-transform:uppercase;letter-spacing:.06em";
-            head.innerHTML = '<span style="flex:1"></span><span style="opacity:.8">4 / 50</span>';
-            head.children[0].textContent = p.vq_title || "Queue";
-            head.children[0].style.color = accent;
-            node.appendChild(head);
-        }
+        var head = document.createElement("div");
+        head.style.cssText = "display:flex;font-size:.65em;font-weight:800;text-transform:uppercase;letter-spacing:.06em";
+        head.innerHTML = '<span style="flex:1"></span><span style="opacity:.8">4 / 50</span>';
+        head.children[0].textContent = p.vq_title != null ? p.vq_title : "Queue";
+        head.children[0].style.color = accent;
+        node.appendChild(head);
         var play = document.createElement("div");
         play.style.cssText = "font-weight:700";
         play.textContent = "\u25B6  Fernling" + (p.show_notes !== false ? " (fern.gg)" : "");
@@ -8046,7 +8396,15 @@
 
     function paintHypeCupInto(host, el) {
         var HC = window.SporeHypeCup, props = el.props || {}, size = el.size || {};
-        HC.paintPreview(host, HC.config(function (key) { return props[key]; }), { w: Number(size.w) || 480, h: Number(size.h) || 630 });
+        HC.paintPreview(host, HC.config(function (key) { return props[key]; }), {
+            w: Number(size.w) || 480, h: Number(size.h) || 630, at: hypeCupPlace(el)
+        });
+    }
+
+    /* Where the cup stands in the template: name popups stay inside it. */
+    function hypeCupPlace(el) {
+        var design = (state.model && state.model.design) || {}, at = layoutPointOnStage(el);
+        return design.width && design.height ? { x: at.x, y: at.y, W: Number(design.width), H: Number(design.height) } : null;
     }
 
     /* While a Hype Cup block is resized, its cup and marbles follow at once, at most once a frame. */
@@ -8078,7 +8436,7 @@
         paintWidgetFill(node, el, "rgba(15,15,25,.78)");
         var head = document.createElement("div");
         head.style.cssText = "display:flex;align-items:baseline;justify-content:space-between;gap:10px";
-        head.innerHTML = '<span style="font-weight:700;opacity:.85;font-size:.8em"></span><b></b>';
+        head.innerHTML = '<span style="font-weight:700;opacity:.85;font-size:.8em"></span><b style="font-weight:800"></b>';
         head.children[0].textContent = p.chart_title || "";
         head.children[1].textContent = String(p.value_format != null ? p.value_format : "{value}")
             .replace(/\{value\}/g, "92").replace(/\{min\}/g, "71").replace(/\{max\}/g, "118").replace(/\{avg\}/g, "88");
@@ -8133,7 +8491,6 @@
         var p = el.props || {};
         var color = p.frame_color || "#a855f7";
         paintWidgetFill(node, el, "transparent");
-        node.style.position = "relative";
         node.style.overflow = "visible";
         var ring = document.createElement("div");
         var w = Math.max(1, Number(p.frame_width) || 8);
@@ -8142,7 +8499,13 @@
         if ((p.frame_style || "neon") === "neon") {
             ring.style.boxShadow = "0 0 14px " + color + ", inset 0 0 12px " + color;
         } else if (p.frame_style === "gradient") {
-            ring.style.borderImage = "linear-gradient(135deg," + color + "," + (p.react_color || "#facc15") + ") 1";
+            // A border-image ignores the round corners; like the overlay, mask the middle out instead.
+            var react = p.react_color || "#facc15";
+            ring.style.borderColor = "transparent";
+            ring.style.background = "conic-gradient(" + color + "," + react + "," + color + ") border-box";
+            ring.style.setProperty("-webkit-mask", "linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0)");
+            ring.style.setProperty("-webkit-mask-composite", "xor");
+            ring.style.setProperty("mask-composite", "exclude");
         }
         node.appendChild(ring);
         if (p.frame_label) {
@@ -8431,6 +8794,14 @@
             safe.replace(/\[\[([\s\S]*?)\]\]/g, '<span class="spore-accent">$1</span>') + '</span>';
     }
 
+    /* A text or marquee as the overlay shows it: formatting tags work, the rest is as typed. */
+    function typedTextPreviewHtml(text) {
+        if (!SFC || !SFC.formatText) { return accentPreviewHtml(text); }
+        var html = SFC.formatText(text);
+        return html.indexOf("[[") < 0 ? html : '<span class="spore-accent-line">' +
+            html.replace(/\[\[([\s\S]*?)\]\]/g, '<span class="spore-accent">$1</span>') + "</span>";
+    }
+
     var pollPreviewBuckets = {};
 
     function pollPreviewBucket(id) {
@@ -8511,14 +8882,15 @@
         node.style.fontSize = (props.font_size || 22) + "px";
         node.style.fontFamily = props.font_family || "Arial";
         node.style.fontWeight = props.font_weight || "normal";
-        node.style.background = props.background_color || "rgba(15,23,42,0.85)";
+        node.style.background = props.background_color != null ? props.background_color : "rgba(15,23,42,0.85)";
         node.style.borderRadius = (props.border_radius != null ? props.border_radius : 0) + "px";
         node.style.border = Number(props.border_width) > 0 ? props.border_width + "px solid " + (props.border_color || "transparent") : "";
         node.textContent = "";
         handles.forEach(function (h) { node.appendChild(h); });
         var options = Array.isArray(data.options) ? data.options.slice() : [];
         if (data.status === "ended" && props.winner_mode === "winner_only") {
-            options = options.filter(function (row) { return row && row.winner; });
+            var won = options.filter(function (row) { return row && row.winner; });
+            if (won.length) { options = won; }  // no votes: every option, like the overlay
         }
         var remain = sample ? POLL_PREVIEW_SAMPLE_REMAINING : pollPreviewRemaining(bucket);
         var open = data.status === "open";
@@ -8654,7 +9026,7 @@
         });
         var availH = Math.max(0, node.clientHeight - padY - reserved);
         var availW = Math.max(0, node.clientWidth - padX);
-        if (style === "cards") { rowW = (props.font_size || 22) * 4.5; }
+        if (horizontal) { rowW = (props.font_size || 22) * (style === "cards" ? 4.5 : 6); }
         var fit = horizontal
             ? Math.floor((availW + gap) / (rowW + gap))
             : Math.floor((availH + gap) / (rowH + gap));
@@ -8741,8 +9113,8 @@
             Array.isArray(data.outcomes) && data.outcomes.length);
     }
 
-    /* How full the timer bar is, or null when it's hidden. Like the overlay, the window is
-       the time left when this prediction was first seen. The sample shows a part-full bar. */
+    /* How full the timer bar is, or null when it's hidden. Like the overlay, the window runs from
+       its start, or from when this prediction was first seen if the start isn't known. The sample shows a part-full bar. */
     var PREDICTION_PREVIEW_SAMPLE_TIMER_PCT = 60;
 
     function predictionPreviewTimerPct(bucket) {
@@ -8750,7 +9122,10 @@
         var data = bucket.data;
         var remain = predictionPreviewRemaining(bucket);
         if (remain == null) { return null; }
-        if (!bucket.predWindow || bucket.predWindowId !== data.prediction_id) {
+        if (Number(data.started_at) > 0 && Number(data.locks_at) > Number(data.started_at)) {
+            bucket.predWindow = Number(data.locks_at) - Number(data.started_at);
+            bucket.predWindowId = data.prediction_id;
+        } else if (!bucket.predWindow || bucket.predWindowId !== data.prediction_id) {
             bucket.predWindow = Math.max(1, remain);
             bucket.predWindowId = data.prediction_id;
         }
@@ -8782,7 +9157,7 @@
         node.style.fontSize = (props.font_size || 20) + "px";
         node.style.fontFamily = props.font_family || "Arial";
         node.style.fontWeight = props.font_weight || "normal";
-        node.style.background = props.background_color || "rgba(15,23,42,0.85)";
+        node.style.background = props.background_color != null ? props.background_color : "rgba(15,23,42,0.85)";
         node.style.borderRadius = (props.border_radius != null ? props.border_radius : 0) + "px";
         node.style.border = Number(props.border_width) > 0 ? props.border_width + "px solid " + (props.border_color || "transparent") : "";
         node.textContent = "";
@@ -8806,11 +9181,11 @@
             chip.textContent = live && remain != null ? pollPreviewClockText(remain) : "Live";
             chip.classList.add("is-live");
         } else if (status === "locked") {
-            chip.textContent = props.locked_text || "Predictions locked";
+            chip.textContent = props.locked_text != null ? props.locked_text : "Predictions locked";
         } else if (status === "resolved") {
-            chip.textContent = String(props.won_text || "{winner} won!").replace(/\{winner\}/g, winnerName);
+            chip.textContent = String(props.won_text != null ? props.won_text : "{winner} won!").replace(/\{winner\}/g, winnerName);
         } else if (status === "canceled") {
-            chip.textContent = props.refund_text || "Refunded";
+            chip.textContent = props.refund_text != null ? props.refund_text : "Refunded";
         }
         chip.hidden = !chip.textContent;
         head.appendChild(chip);
@@ -8967,6 +9342,11 @@
 
     /* Shared with the overlay runtime: formulas, filters, text (spore_feed_core.js). */
     var SFC = window.SporeFeedCore || null;
+    // Live values and events of the stream, OBS, timer and variables (live_rules.js).
+    var LIVE = window.SporeLiveRules || null;
+    if (LIVE) {
+        LIVE.use({ formRow: formRow, formRowCheckbox: formRowCheckbox, inputEl: inputEl, numberEl: numberEl, buildChoiceSelect: buildChoiceSelect });
+    }
 
     var FEED_GENERIC_TARGETS = [
         { id: "show", label: "Show this block", accepts: "trigger", options: [] },
@@ -9132,6 +9512,7 @@
                 ? String(ta.method).toUpperCase() : "GET";
             s.twitch_api = ta;
         }
+        if (LIVE && s.kind === "event") { LIVE.fillTimer(feed, feedCatalog().timer_defaults); }
         if (!s.template_output || typeof s.template_output !== "object") { s.template_output = {}; }
         if (s.template_output.template == null) { s.template_output.template = ""; }
         if (s.template_output.event == null) { s.template_output.event = ""; }
@@ -9360,7 +9741,7 @@
         return (ev && ev.label) || feedFieldWords(name);
     }
 
-    function findTemplateOutput(spec) {
+    function findTemplateOutput(spec, loose) {
         var rows = feedCatalog().template_outputs || [];
         var want = JSON.stringify((spec && spec.match) || {});
         for (var i = 0; i < rows.length; i += 1) {
@@ -9369,9 +9750,22 @@
                 JSON.stringify(r.match || {}) === want) { return r; }
         }
         for (var j = 0; j < rows.length; j += 1) {
-            if (rows[j].template === spec.template && rows[j].event === spec.event) { return rows[j]; }
+            if (rows[j].template !== spec.template || rows[j].event !== spec.event) { continue; }
+            /* Another block's result of the same name isn't the one this rule waits for (loose:
+               only its fields are wanted, and those are the same). */
+            if (loose || !((spec.match || {}).elementId && (rows[j].match || {}).elementId)) { return rows[j]; }
         }
         return null;
+    }
+
+    /* The block whose result a rule waits for was deleted or renamed in its template. */
+    function feedTemplateOutputGone(spec) {
+        var block = spec && spec.event && spec.template && spec.match && spec.match.elementId;
+        if (!block || !(feedCatalog().template_outputs || []).length) { return false; }
+        if (state.model && spec.template === state.model.template_name) {
+            return !(state.model.elements || []).some(function (e) { return e && e.id === block; });
+        }
+        return !findTemplateOutput(spec);
     }
 
     function feedEventFields(names) {
@@ -9480,7 +9874,7 @@
             return feedEventFields(s.events).filter(function (f) { return !feedIsPlumbingField(f.key, f); });
         }
         if (s.kind === "template_output") {
-            var row = findTemplateOutput(s.template_output);
+            var row = findTemplateOutput(s.template_output, true);
             return ((row && row.payload) || []).filter(function (f) { return !feedIsPlumbingField(f.key, f); });
         }
         if (s.kind === "streamdeck") {
@@ -9490,7 +9884,28 @@
             });
         }
         if (s.kind === "twitch_api") { return FEED_TWITCH_FIELDS.slice(); }
-        return [{ key: "value", label: "Value", type: "number" }];
+        var live = LIVE && s.value && LIVE.owns(s.value.source) ? findDataSourceRow(s.value.source) : null;
+        return [{ key: "value", label: "Value", type: (live && live.value_type) || "number" }]
+            .concat(memoryTools.personFields(s.value && s.value.source));
+    }
+
+    /* With "Split into rows": what each entry of the list brings along ("votes" of a poll
+       option), read from the ready-made test event. */
+    function feedEntryFields(feed) {
+        var split = feed.value && feed.value.split_field;
+        var made = split && feed.source.kind === "event" ? feedReadySample(feed, feedDialogElement()) : null;
+        var entry = made && Array.isArray(made[split]) ? made[split][0] : null;
+        if (!entry || typeof entry !== "object") { return []; }
+        var have = {};
+        feedPayloadFields(feed).forEach(function (f) { have[f.key] = true; });
+        return Object.keys(entry).filter(function (k) {
+            return !have[k] && k !== "id" && (entry[k] == null || typeof entry[k] !== "object");
+        }).map(function (k) { return { key: k, label: feedFieldWords(k), type: feedValueType(entry[k]) }; });
+    }
+
+    /* Fields that only a text knows, made from the alert (spore_feed_core.js whatHappened). */
+    function feedTextOnlyFields(feed) {
+        return feedIsAlertSource(feed) ? [{ key: "what_happened", label: "What happened", type: "string" }] : [];
     }
 
     function feedFieldInput(fields, current, onChange, placeholder) {
@@ -9537,6 +9952,7 @@
         goalsRow.appendChild(goalsOnly.wrap);
         var goalsLbl = document.createElement("label");
         goalsLbl.textContent = "Only games with goals";
+        goalsOnly.input.setAttribute("aria-label", goalsLbl.textContent);
         goalsRow.appendChild(goalsLbl);
         wrap.appendChild(goalsRow);
         var order = document.createElement("div");
@@ -9617,6 +10033,8 @@
         box.className = "ss-feed__checks";
         (state.registry.events || []).forEach(function (ev) {
             var name = ev.event;
+            // "Every few minutes" only starts rules of its own; "Re-read every" does the same here.
+            if (name === "timer_tick" && selected.indexOf(name) < 0) { return; }
             var toggle = buildToggle(selected.indexOf(name) !== -1, function (checked) {
                 var at = selected.indexOf(name);
                 if (checked && at < 0) { selected.push(name); }
@@ -9705,11 +10123,16 @@
         return (fields || []).some(function (f) { return f.key === key; });
     }
 
-    function feedEnumFields(fields) {
+    /* Fields with a fixed set of values, offered as a list to pick from. Names and texts
+       (open_values: a player, an item) have samples only. ``filters``: a field only some alert
+       kinds have shows once one of those is picked. */
+    function feedEnumFields(fields, filters) {
+        var kinds = feedAlertKinds({ filters: filters || {} }).map(feedAlertKindId);
         return (fields || []).filter(function (f) {
             return f.key !== "alert_type" && f.key !== "tier" && !feedIsPlumbingField(f.key, f) &&
-                f.type !== "array" && f.type !== "object" &&
-                Array.isArray(f.examples) && f.examples.length;
+                f.type !== "array" && f.type !== "object" && !f.open_values &&
+                Array.isArray(f.examples) && f.examples.length &&
+                (!Array.isArray(f.alert_types) || f.alert_types.some(function (k) { return kinds.indexOf(k) >= 0; }));
         });
     }
 
@@ -9786,7 +10209,7 @@
         var out = [];
         var shown = 0;
         var enumKeys = {};
-        feedEnumFields(feedPayloadFields(feed)).forEach(function (f) { enumKeys[f.key] = true; });
+        feedEnumFields(feedPayloadFields(feed), feed.filters).forEach(function (f) { enumKeys[f.key] = true; });
         ((feed.filters && feed.filters.rules) || []).forEach(function (r) {
             if (enumKeys[r.field] && (r.op || "eq") === "eq") { return; }
             shown += 1;
@@ -9833,7 +10256,7 @@
                 changed(false);
             }), "Only react to this subscription tier"));
         }
-        feedEnumFields(fields).forEach(function (field) {
+        feedEnumFields(fields, filters).forEach(function (field) {
             /* Yes / No for a true/false field, like the summaries ("Worked is yes"). */
             var choices = [{ id: "", label: "Any" }].concat(field.examples.map(function (ex) {
                 var yn = /^(true|false)$/i.test(String(ex)) ? (/^true$/i.test(String(ex)) ? "Yes" : "No") : "";
@@ -9855,7 +10278,7 @@
         rulesHost.className = "ss-feed__rules";
         /* A check the select above already edits (Worked = true) isn't listed twice. */
         var enumKeys = {};
-        feedEnumFields(fields).forEach(function (f) { enumKeys[f.key] = true; });
+        feedEnumFields(fields, filters).forEach(function (f) { enumKeys[f.key] = true; });
         var shown = [];
         (filters.rules || []).forEach(function (rule, idx) {
             if (enumKeys[rule.field] && (rule.op || "eq") === "eq") { return; }
@@ -9987,7 +10410,7 @@
         wrap.appendChild(feedSecondsRow("Ignore repeats for", filters.dedupe_ms, function (ms) {
             filters.dedupe_ms = ms;
             changed(false);
-        }, "Ignore an event that is exactly the same as one that came in within this time. 0 lets repeats through.", "dedupe"));
+        }, "Ignore an event that says the same as one that came in within this time: the same viewer with the same message or amount. 0 lets repeats through.", "dedupe"));
         wrap.appendChild(feedNumberRow("Skip the first", filters.skip_first, function (n) {
             filters.skip_first = Math.floor(n);
             changed(false);
@@ -10019,6 +10442,7 @@
 
     /* Like sporeFeedText in the runtime: a flat list reads as "a, b, c", anything else as JSON. */
     function feedPreviewValueText(raw) {
+        if (SFC && SFC.text) { return SFC.text(raw); }
         if (Array.isArray(raw) && raw.every(function (v) { return v == null || typeof v !== "object"; })) {
             return raw.join(", ");
         }
@@ -10030,7 +10454,7 @@
         var name = (cut >= 0 ? mod.slice(0, cut) : mod).trim().toLowerCase();
         var arg = cut >= 0 ? mod.slice(cut + 1) : "";
         if (Array.isArray(value)) {
-            if (name === "join") { return value.join(arg === "" ? ", " : arg); }
+            if (name === "join") { return (SFC && SFC.entryText ? value.map(SFC.entryText) : value).join(arg === "" ? ", " : arg); }
             if (name === "count") { return String(value.length); }
             value = feedPreviewValueText(value);
         }
@@ -10113,12 +10537,15 @@
     function feedSampleData(fields) {
         var out = {};
         (fields || []).forEach(function (f) {
+            if (FEED_SAMPLE_LISTS[f.key] && f.type === "array") { out[f.key] = FEED_SAMPLE_LISTS[f.key].slice(); return; }
             if (f.type === "array" || f.type === "object" || feedIsPlumbingField(f.key, f)) { return; }
             var ex = f.examples && f.examples.length ? f.examples[0] : null;
             if (f.type === "number") {
                 out[f.key] = (ex != null && !isNaN(Number(ex))) ? Number(ex) : 1;
             } else if (f.type === "boolean") {
                 out[f.key] = String(ex) === "false" ? false : true;
+            } else if (f.picture) {
+                feedSetPath(out, f.key, FEED_SAMPLE_TEXT[f.key]);
             } else {
                 out[f.key] = ex != null ? String(ex) : (FEED_SAMPLE_TEXT[f.key] || "sample");
             }
@@ -10126,12 +10553,20 @@
         return out;
     }
 
+    var FEED_SAMPLE_LISTS = { winners: ["StreamFan42"], pool_entries: ["StreamFan42", "NewFriend7", "Viewer123"] };
+
+    /* Stands for a viewer's picture, a cheermote or a badge in a test event. */
+    var FEED_SAMPLE_PICTURE = "/assets/default_assets/images/Mycelian.png";
+
     /* Readable sample words for a test event when the registry gives no example. */
     var FEED_SAMPLE_TEXT = {
         username: "StreamFan42", message: "Great stream!", message_text: "Great stream!", currency: "USD",
         recipient: "LuckyViewer", alert_name: "Hydrate", gif_name: "party.gif", title: "Sample title",
         question: "What game is next?", artist: "Sample artist", track_name: "Sample song", game_name: "Sample game",
-        keyword: "!join", description: "Sample description", name: "Sample name", alert_type: "follow", tier: "1000"
+        keyword: "!join", description: "Sample description", name: "Sample name", alert_type: "follow", tier: "1",
+        platform: "twitch", category: "Just Chatting", scene: "Gameplay",
+        "images.avatar": FEED_SAMPLE_PICTURE, "images.cheermote": FEED_SAMPLE_PICTURE, "images.cheermote_moving": FEED_SAMPLE_PICTURE,
+        "images.badge": FEED_SAMPLE_PICTURE, "images.reward": FEED_SAMPLE_PICTURE
     };
 
     var FEED_ALERT_EVENTS = ["instant_alert", "next_alert"];
@@ -10208,7 +10643,8 @@
 
     /* A sample payload for the feed's source: the test event in the dialog and the flow examples. */
     /* Numbers that make a readable example when the event registry has none. */
-    var FEED_SAMPLE_NUMBERS = { amt_cheered: 500, amount: 10, gift_qty: 3, raider_count: 25, viewers: 25, bpm: 82 };
+    var FEED_SAMPLE_NUMBERS = { amt_cheered: 500, amount: 10, gift_qty: 3, raider_count: 25, viewers: 25, bpm: 82,
+        followers: 842, subs: 36, sub_points: 41, uptime: 5400, chat_messages: 318 };
 
     function feedSamplePayload(feed, el) {
         var src = feed.source;
@@ -10222,7 +10658,7 @@
                 requestId: feedTwitchRequestId(el || feedDialogElement(), feed)
             };
         } else {
-            sample = feedSampleFromFields(feed);
+            sample = feedSampleFromFields(feed, el || feedDialogElement());
         }
         /* The made-up event passes the rule's own checks where it can, so "What happens" gets
            to the actions (a live value only has its checks; see runFeedTest). */
@@ -10233,8 +10669,11 @@
     /* A live value's sample: words for a text source ("StreamFan42" for Username), else a number. */
     function feedLiveValueSample(spec) {
         var id = String((spec && spec.source) || "");
+        if (memoryTools.isPerson(id)) { return memoryTools.sampleValue(id); }
         var row = id ? findDataSourceRow(id) : null;
         var key = id.indexOf(".") > 0 ? id.slice(id.lastIndexOf(".") + 1) : id;
+        var own = LIVE ? LIVE.sample(spec) : undefined;
+        if (own !== undefined) { return own; }
         if (row && row.value_type === "string") { return FEED_SAMPLE_TEXT[key] || "sample"; }
         return FEED_SAMPLE_NUMBERS[key] != null ? FEED_SAMPLE_NUMBERS[key] : 1;
     }
@@ -10280,7 +10719,7 @@
             case "between":
                 var lo = Number(want.split(",")[0]);
                 var hi = Number(want.split(",")[1]);
-                return isNaN(lo) || isNaN(hi) || lo > hi ? undefined : lo;
+                return isNaN(lo) || isNaN(hi) ? undefined : Math.min(lo, hi);
             case "in_list":
                 var first = raw.split(/[\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean)[0];
                 return first == null ? undefined : first;
@@ -10298,11 +10737,18 @@
        one passing check is enough. valueOnly: a live value, which only has field checks. */
     function feedSampleMeetChecks(feed, sample, valueOnly) {
         var f = feed.filters || {};
+        /* A real alert never has another kind's fields, so its check can't pass here either. */
+        var missing = {};
+        if (feedIsAlertSource(feed)) {
+            feedPayloadFields(feed).forEach(function (x) {
+                if (Array.isArray(x.alert_types) && x.alert_types.indexOf(feedAlertKindId(sample.alert_type)) < 0) { missing[x.key] = true; }
+            });
+        }
         if (!valueOnly) {
             var tier = String(f.tier == null ? "any" : f.tier);
-            if (tier !== "any" && tier !== "") {
+            if (tier !== "any" && tier !== "" && !missing.tier) {
                 var tn = Number(tier);
-                sample.tier = tn >= 1 && tn <= 3 ? String(tn * 1000) : tier;
+                sample.tier = tn >= 1 && tn <= 3 ? tn : tier;
             }
             var allow = String(f.users_allow || "").split(/[\n,]+/).map(function (x) { return x.trim(); }).filter(Boolean);
             if (allow.length) { sample.username = allow[0]; }
@@ -10316,7 +10762,7 @@
         var anyMode = f.match === "any";
         for (var i = 0; i < rules.length; i += 1) {
             var r = rules[i];
-            if (!r || !String(r.field || "").trim() || feedCheckProblem(r)) { continue; }
+            if (!r || !String(r.field || "").trim() || feedCheckProblem(r) || missing[r.field]) { continue; }
             if (feedCheckPasses(r, sample)) { if (anyMode) { return; } continue; }
             var cur = SFC && SFC.get ? SFC.get(sample, r.field) : sample[r.field];
             var v = feedCheckSampleValue(r, cur);
@@ -10332,8 +10778,73 @@
         }
     }
 
-    function feedSampleFromFields(feed) {
+    /* A ready-made test event for events that need more than their fields filled in: a poll with
+       options, a race that is running (/api/spore-studio/event-samples). Null without one. */
+    function feedReadySample(feed, el) {
+        var made = state.eventSamples;
+        if (!made || feed.source.kind !== "event" || feedIsAlertSource(feed)) { return null; }
+        var name = (feed.source.events || []).filter(function (ev) {
+            return (made.samples || {})[ev] || (made.kinds || {})[ev];
+        })[0];
+        if (!name || name !== feed.source.events[0]) { return null; }
+        var byKind = (made.kinds || {})[name];
+        var sample = (made.samples || {})[name];
+        if (byKind) {
+            var asked = ((feed.filters && feed.filters.rules) || []).filter(function (r) { return r && r.field === "kind" && (r.op || "eq") === "eq"; })[0];
+            sample = byKind[asked && asked.value] || byKind[el && el.type] || byKind[Object.keys(byKind)[0]];
+        }
+        return feedTimesNow(feedClone(sample), Number(made.at));
+    }
+
+    /* Move the clock times in a sample ("the ad starts at") from when it was made to now. */
+    function feedTimesNow(value, madeAt) {
+        var now = Date.now() / 1000;
+        function walk(v) {
+            if (typeof v === "number") { return Math.abs(v - madeAt) < 86400 ? Math.round((v + now - madeAt) * 1000) / 1000 : v; }
+            if (v && typeof v === "object") { Object.keys(v).forEach(function (k) { v[k] = walk(v[k]); }); }
+            return v;
+        }
+        return madeAt > 1e9 ? walk(value) : value;
+    }
+
+    /* The alert kind a rule's test event is: of the kinds it lets in, the one that has most of
+       the fields it uses ({amt_cheered} is a cheer), else the first, else a follow. */
+    function feedSampleAlertKind(feed, fields) {
+        var f = feed.filters || {};
+        var rules = (f.rules || []).filter(Boolean);
+        var kinds = feedAlertKinds(feed).map(feedAlertKindId);
+        if (!kinds.length) {
+            rules.forEach(function (r) {
+                if (r.field === "alert_type" && /^(eq|in_list)$/.test(r.op || "eq")) {
+                    kinds = kinds.concat(String(r.value || "").split(",").map(function (k) { return feedAlertKindId(k.trim()); }).filter(Boolean));
+                }
+            });
+        }
+        if (!kinds.length) { kinds = ["follow"].concat(alertKindRows().map(function (row) { return row.id; })); }
+        var used = {};
+        rules.forEach(function (r) { used[String(r.field || "").split(".")[0]] = true; });
+        if (!/^(any|)$/.test(String(f.tier == null ? "" : f.tier))) { used.tier = true; }
+        var texts = [feed.value && feed.value.number, feed.value && feed.value.text];
+        (feed.actions || []).forEach(function (a) { texts.push(a.text, a.when); });
+        texts.join(" ").replace(/\{\s*(\w+)/g, function (all, key) { used[key] = true; return all; });
+        var best = kinds[0];
+        var bestCount = -1;
+        kinds.forEach(function (kind) {
+            var count = fields.filter(function (x) { return used[x.key] && Array.isArray(x.alert_types) && x.alert_types.indexOf(kind) >= 0; }).length;
+            if (count > bestCount) { best = kind; bestCount = count; }
+        });
+        return best;
+    }
+
+    function feedSampleFromFields(feed, el) {
         var fields = feedPayloadFields(feed);
+        var ready = feedReadySample(feed, el);
+        if (ready) { return ready; }
+        /* A real alert only has the fields of its own kind: a follow has no amount. */
+        var alertKind = feedIsAlertSource(feed) ? feedSampleAlertKind(feed, fields) : "";
+        if (alertKind) {
+            fields = fields.filter(function (f) { return !Array.isArray(f.alert_types) || f.alert_types.indexOf(alertKind) >= 0; });
+        }
         var sample = feedSampleData(fields);
         fields.forEach(function (f) {
             var nice = FEED_SAMPLE_NUMBERS[f.key];
@@ -10341,11 +10852,13 @@
         });
         var kinds = feedAlertKinds(feed);
         if (feedIsAlertSource(feed) || feedHasKey(fields, "alert_type")) {
-            if (kinds.length) { sample.alert_type = kinds[0]; }
+            if (alertKind || kinds.length) { sample.alert_type = alertKind || kinds[0]; }
         }
-        /* One new sub or resub is one sub: no gifted quantity, so it doesn't read as "adds 3". */
-        if (/^(sub|resub)$/.test(String(sample.alert_type || "")) && "gift_qty" in sample) { sample.gift_qty = 0; }
-        if (feed.source.kind === "value") { sample.value = feedLiveValueSample(feed.source.value); }
+        /* The count of a cheer, a gift or a raid is its bits, subs or viewers. */
+        ["amt_cheered", "gift_qty", "raider_count"].forEach(function (k) {
+            if (alertKind && k in sample && "quantity" in sample) { sample.quantity = sample[k]; }
+        });
+        if (feed.source.kind === "value") { Object.assign(sample, { value: feedLiveValueSample(feed.source.value) }, memoryTools.samplePerson((feed.source.value || {}).source)); }
         /* The example output is one the feed waits for: it carries the "only when" pair. */
         var tout = feed.source.kind === "template_output" ? (feed.source.template_output || {}) : null;
         /* The template that sends it, by its file name like the real event ("poll"). */
@@ -10376,7 +10889,10 @@
             var names = (s.events || []).filter(function (n) {
                 return FEED_ALERT_EVENTS.indexOf(n) < 0;
             }).map(function (n) {
-                return feedEventLabel(n);
+                // "OBS scene changes: Gameplay", "Every 15 minutes, while you are live".
+                var more = LIVE ? LIVE.eventWords(n, feed) : "";
+                if (n === "timer_tick" && more) { return more; }
+                return feedEventLabel(n) + (more ? ": " + more : "");
             });
             if (feedIsAlertSource(feed)) {
                 var kinds = feedAlertKindNames(feed);
@@ -10409,6 +10925,11 @@
         if (!row) { return "No live value chosen"; }
         /* A live value read on one alert kind only says so ("Username (Follow only)"). */
         var only = String((s.value && s.value.alert_type_filter) || "any");
+        /* Which one: "Another counter: Counter1", "A total from this stream: Follows". */
+        var which = feedLiveDetailWords(s.value);
+        var what = { counter: "Another counter", config: "Source Settings", runtime: "Saved value", twitch: "Twitch answer" }[sourceDetailKind(row.id)] ||
+            { variable: "My variable", "obs.in_scene": "OBS scene on screen", "obs.muted": "Muted in OBS" }[row.id];
+        if (which && only === "any") { return (what || row.label || row.id) + ": " + which; }
         return (row.label || row.id) + (only !== "any" && only !== "" ? " (" + alertKindLabel(only) + " only)" : "");
     }
 
@@ -10733,10 +11254,10 @@
         var set = function (k) { return o[k] !== undefined && o[k] !== "" && o[k] !== null; };
         if (action.target === "show_for") {
             if (set("anim_in") && o.anim_in !== "motion") {
-                out.push(o.anim_in === "none" ? "no entrance animation" : "enters with " + (FEED_ANIM_WORDS[o.anim_in] || o.anim_in).toLowerCase());
+                out.push(o.anim_in === "none" ? "no entrance animation" : "enters with " + (FEED_ANIM_WORDS[o.anim_in] || o.anim_in).toLowerCase() + STYLE.slideWords(o, "in"));
             }
             if (set("anim_out") && o.anim_out !== "motion") {
-                out.push(o.anim_out === "none" ? "no exit animation" : "leaves with " + (FEED_ANIM_WORDS[o.anim_out] || o.anim_out).toLowerCase());
+                out.push(o.anim_out === "none" ? "no exit animation" : "leaves with " + (FEED_ANIM_WORDS[o.anim_out] || o.anim_out).toLowerCase() + STYLE.slideWords(o, "out"));
             }
         } else if (action.target === "set_transform") {
             if (set("translate_x")) { out.push("x " + o.translate_x + " px"); }
@@ -10894,7 +11415,7 @@
         var fields = feedPayloadFields(feed);
         if (!fields.length) { return []; }
         var known = { value: true };
-        fields.forEach(function (f) { known[f.key] = true; });
+        fields.concat(feedEntryFields(feed)).forEach(function (f) { known[f.key] = true; });
         Object.keys(feedSamplePayload(feed) || {}).forEach(function (k) { known[k] = true; });
         return SFC.fields(src).filter(function (name) {
             return !known[name] && !known[String(name).split(".")[0]];
@@ -10907,8 +11428,18 @@
         var s = feed.source;
         if (s.kind === "event" && !s.events.length) { out.push("No event is chosen."); }
         if (s.kind === "value" && !(s.value && s.value.source)) { out.push("No live value is chosen."); }
+        else if (s.kind === "value") {
+            var vp = feedValueSourceProblem(s.value);
+            if (vp) { out.push(vp.text + " " + vp.fix.charAt(0).toUpperCase() + vp.fix.slice(1)); }
+            if (feedNeverRefreshes(s)) {
+                out.push("This value is never read again. Pick an event under “Re-read on events”, or type a number of seconds.");
+            }
+        }
         if (s.kind === "template_output" && !(s.template_output && s.template_output.event)) {
             out.push("No template output is chosen.");
+        } else if (s.kind === "template_output" && feedTemplateOutputGone(s.template_output)) {
+            out.push("The block this waits for was deleted or renamed in " + feedTemplateWords(s.template_output.template) +
+                ". Pick its result again on the Source step.");
         }
         if (s.kind === "streamdeck") {
             if (!s.streamdeck_action) { out.push("No Stream Deck key is chosen."); }
@@ -10950,15 +11481,37 @@
         return others[0];
     }
 
+    /* Values read from an event (an alert, chat, pausing) need one to be read again on, or a
+       time. Counters, totals, saved values and Twitch answers say so themselves when they change. */
+    function feedNeverRefreshes(s) {
+        return !(Number(s.refresh_ms) > 0) && !(s.refresh_on || []).length &&
+            /^(alert|sub|chat|alerts)\./.test(String((s.value && s.value.source) || ""));
+    }
+
+    /* The events a live value is read again on when nobody picked any. */
+    function feedRefreshEventsFor(sourceId) {
+        var sid = String(sourceId || "");
+        if (LIVE && LIVE.owns(sid)) { return []; }
+        if (sid === "chat.message_text") { return ["chat_add_message"]; }
+        if (sid.indexOf("chat.") === 0) { return ["new-message"]; }
+        if (sid === "alerts.paused") { return ["alerts_paused", "alerts_resumed", "pause_status_update"]; }
+        if (memoryTools.isPerson(sid)) { return []; }
+        return ["instant_alert", "next_alert"];
+    }
+
     /* A live value that can't be read yet (nothing picked, or a detail it needs is blank):
        {text, fix} for "What happens", or null. */
     function feedValueSourceProblem(spec) {
         var sp = feedClone(spec || {});
         if (!String(sp.source || "").trim()) { return { text: "No live value is chosen yet.", fix: "pick a live value on the Source step." }; }
         hydrateSourceSpec(sp);
+        if (LIVE && LIVE.problem(sp)) { return LIVE.problem(sp); }
         var kind = sourceDetailKind(sp.source);
         var blank = function (v) { return !String(v == null ? "" : v).trim(); };
         if (kind === "counter" && blank(sp.source_id)) { return { text: "No counter is picked for the live value.", fix: "pick the counter on the Source step." }; }
+        if (kind === "counter" && state.model && !listCountersInModel().some(function (c) { return String(c.id) === String(sp.source_id); })) {
+            return { text: "The counter this live value reads isn't in this template anymore.", fix: "pick another counter on the Source step." };
+        }
         if (kind === "config" && blank(sp.source_id)) { return { text: "No setting is picked for the live value.", fix: "pick the setting on the Source step." }; }
         if (kind === "stats" && blank(sp.source_id)) { return { text: "No total is picked for the live value.", fix: "pick which total on the Source step." }; }
         if (kind === "runtime" && (blank(sp.runtime_path) || blank(sp.runtime_key))) {
@@ -10966,6 +11519,9 @@
         }
         if (kind === "twitch" && blank(sp.twitch_binding)) { return { text: "No Twitch API rule is picked for the live value.", fix: "pick the rule on the Source step." }; }
         if (kind === "twitch" && blank(sp.twitch_path)) { return { text: "The live value doesn't say which part of Twitch's answer to show.", fix: "type it under Response path on the Source step." }; }
+        if (kind === "twitch" && state.model && !listTwitchBindingIds().some(function (r) { return r.id === String(sp.twitch_binding); })) {
+            return { text: "The Twitch API rule this live value reads isn't in this template anymore.", fix: "pick another rule on the Source step." };
+        }
         return null;
     }
 
@@ -11053,7 +11609,7 @@
         /* Checks read by their field names and numbered like the Filter step ("Check 2"). */
         var ruleRows = (checkFilters.rules || []).slice();
         var enumKeys = {};
-        feedEnumFields(fields).forEach(function (ef) { enumKeys[ef.key] = true; });
+        feedEnumFields(fields, f).forEach(function (ef) { enumKeys[ef.key] = true; });
         var ruleAt = 0, shownNo = 0;
         report.forEach(function (r) {
             var check = r.check.charAt(0).toUpperCase() + r.check.slice(1);
@@ -11247,10 +11803,11 @@
         if (kind === "config") { return id; }
         if (kind === "runtime") { return [spec.runtime_path, spec.runtime_key].filter(Boolean).join(" › "); }
         if (kind === "twitch") { return String(spec.twitch_path || ""); }
+        if (kind === "people") { return memoryTools.periodWords(spec, (state.dataSources || {}).top_periods); }
         if (kind === "alert" && spec.alert_type_filter && spec.alert_type_filter !== "any") {
             return alertKindLabel(spec.alert_type_filter) + " only";
         }
-        if (!kind && id && spec.source) { return id; }
+        if (!kind && id && spec.source) { return LIVE && LIVE.owns(spec.source) ? LIVE.words(spec) : id; }
         return "";
     }
 
@@ -11395,6 +11952,16 @@
         var v = s.value;
         hydrateSourceSpec(v);
         host.appendChild(formRow("Live value", buildDataSourceSelect(v.source || "", function (sid) {
+            var on = s.refresh_on || [];
+            if (LIVE && LIVE.owns(sid)) {
+                s.refresh_ms = 0;
+                s.refresh_on = [];
+            } else if (LIVE && LIVE.owns(v.source)) {
+                s.refresh_ms = 1000;
+                s.refresh_on = feedRefreshEventsFor(sid);
+            } else if (!on.length ? !(Number(s.refresh_ms) > 0) : on.slice().sort().join() === feedRefreshEventsFor(v.source).sort().join()) {
+                s.refresh_on = feedRefreshEventsFor(sid);
+            }
             clearSourceDetails(v);
             v.kind = "data_source";
             v.source = sid;
@@ -11405,6 +11972,14 @@
             ctx.commit(true);
         });
         host.appendChild(detail);
+        if (LIVE && LIVE.owns(v.source)) {
+            var byItself = document.createElement("div");
+            byItself.className = "ss-binding-row__hint";
+            byItself.setAttribute("data-fd", "updates-itself");
+            byItself.textContent = "Updates by itself when it changes, also right after the overlay reloads.";
+            host.appendChild(byItself);
+            return;
+        }
         host.appendChild(feedSecondsRow("Re-read every", s.refresh_ms, function (ms) {
             s.refresh_ms = Math.floor(ms);
             ctx.commit(false);
@@ -11858,6 +12433,11 @@
                 { label: "Edit", icon: "sliders", onSelect: function () { openFeedDialog(el, feed.id); } },
                 { label: "Test", icon: "play", onSelect: function () { testFeedFromCard(el, feed); } },
                 { label: "Duplicate", icon: "copy", onSelect: function () { dup.click(); } },
+                { label: "Copy rule", icon: "copy", title: "Then choose Paste rule on another block, in this template or another one",
+                    onSelect: function () {
+                        // The redraw brings the Paste rule button.
+                        if (CLIP.copyRule(el, feed)) { renderBindings(); focusFeedMenu(feed.id); }
+                    } },
                 "-",
                 { label: "Delete", icon: "trash", danger: true, onSelect: function () { del.click(); } }
             ]);
@@ -12680,36 +13260,49 @@
         wrap.className = "ss-fd__cards ss-fd__kinds";
         wrap.setAttribute("role", "group");
         wrap.setAttribute("aria-label", "Alert kinds");
-        // Stored kinds can be live-alert names ("cheer" for Bits): each lights its kind's card.
-        var kinds = feedAlertKinds(feed).map(feedAlertKindId);
-        var rows = [{ id: "", label: "Any alert", hint: "Every kind" }].concat(alertKindRows());
-        rows.forEach(function (row) {
-            var onNow = row.id === "" ? !kinds.length : kinds.indexOf(row.id) >= 0;
-            var card = document.createElement("button");
-            card.type = "button";
-            card.className = "ss-fd__card" + (onNow ? " is-on" : "");
-            card.setAttribute("data-kind", row.id || "any");
-            card.setAttribute("aria-pressed", onNow ? "true" : "false");
-            var b = document.createElement("b");
-            b.textContent = row.label;
-            card.appendChild(b);
-            if (row.hint) {
-                var s = document.createElement("span");
-                s.textContent = row.hint;
-                card.appendChild(s);
-            }
-            card.addEventListener("click", function () {
-                var next = feedAlertKinds(feed);
-                var same = function (k) { return feedAlertKindId(k) === row.id; };
-                if (!row.id) { next = []; }
-                else if (next.some(same)) { next = next.filter(function (k) { return !same(k); }); }
-                else { next.push(row.id); }
-                setFeedAlertKinds(feed, next);
-                onChange();
-            });
-            wrap.appendChild(card);
+        [{ id: "", label: "Any alert", hint: "Every kind" }].concat(alertKindRows()).forEach(function (row) {
+            wrap.appendChild(alertKindCard(feed, row, onChange));
         });
         return wrap;
+    }
+
+    /* Other words people search an alert kind by. */
+    var FEED_ALERT_KIND_WORDS = {
+        follow: "follower", sub: "subscriber subscription prime", resub: "subscription resubscribe months", giftsub: "gifted subs subscription",
+        bit: "cheer bits kicks", donation: "tip donation super chat", raid: "raider host", point: "channel points reward redeem",
+        hype_train: "hype train", streak: "watch streak"
+    };
+
+    function alertKindCard(feed, row, onChange, searching) {
+        // Stored kinds can be live-alert names ("cheer" for Bits): each lights its kind's card.
+        var kinds = feedAlertKinds(feed).map(feedAlertKindId);
+        var onNow = row.id === "" ? !kinds.length : kinds.indexOf(row.id) >= 0;
+        /* In the search results, a rule on other events has no alert picked yet. */
+        var fresh = searching && !feedIsAlertSource(feed);
+        if (fresh) { onNow = false; }
+        var card = document.createElement("button");
+        card.type = "button";
+        card.className = "ss-fd__card" + (onNow ? " is-on" : "");
+        card.setAttribute("data-kind", row.id || "any");
+        card.setAttribute("aria-pressed", onNow ? "true" : "false");
+        var b = document.createElement("b");
+        b.textContent = row.label;
+        card.appendChild(b);
+        if (row.hint) {
+            var s = document.createElement("span");
+            s.textContent = row.hint;
+            card.appendChild(s);
+        }
+        card.addEventListener("click", function () {
+            var next = fresh ? [] : feedAlertKinds(feed);
+            var same = function (k) { return feedAlertKindId(k) === row.id; };
+            if (!row.id) { next = []; }
+            else if (next.some(same)) { next = next.filter(function (k) { return !same(k); }); }
+            else { next.push(row.id); }
+            setFeedAlertKinds(feed, next);
+            onChange();
+        });
+        return card;
     }
 
     function feedReactMode(feed) {
@@ -12799,7 +13392,18 @@
     /* Switch a rule's source tab; a Stream Deck rule gets a key, a Twitch rule its request fields. */
     function feedSetSourceKind(el, feed, kind) {
         var s = feed.source;
+        var d = feedDialog;
         s.kind = kind;
+        /* A live value that is never read again would never show anything: start with the usual
+           re-reads. Going back to another tab takes them away again. */
+        if (kind === "value" && !(Number(s.refresh_ms) > 0) && !(s.refresh_on || []).length) {
+            s.refresh_ms = 1000;
+            s.refresh_on = feedRefreshEventsFor(s.value && s.value.source);
+            if (d) { d.refreshFilled = JSON.stringify([s.refresh_ms, s.refresh_on]); }
+        } else if (kind !== "value" && d && d.refreshFilled) {
+            if (d.refreshFilled === JSON.stringify([s.refresh_ms, s.refresh_on])) { s.refresh_ms = 0; s.refresh_on = []; }
+            d.refreshFilled = "";
+        }
         if (kind === "streamdeck") {
             if (s.streamdeck_action == null) { s.streamdeck_action = ""; }
             if (!feedStreamdeckActions()[s.streamdeck_action]) { s.streamdeck_action = feedFreeStreamdeckKey(el, feed); }
@@ -13103,12 +13707,24 @@
             return card;
         }
 
+        function alertPicked() {
+            if (!feedIsAlertSource(feed)) { setFeedReactMode(feed, "auto"); }
+            ctx.redraw();
+        }
+
         function paint() {
             list.textContent = "";
             var q = String(d.search || "").trim().toLowerCase();
             if (q) {
                 var grid = document.createElement("div");
                 grid.className = "ss-fd__cards";
+                if (cats.some(function (c) { return c.id === "alerts"; })) {
+                    alertKindRows().concat([{ id: "", label: "Any alert", hint: "Every kind" }]).forEach(function (row) {
+                        var words = ("alert " + row.id + " " + (row.label || "") + " " + (row.hint || "") + " " +
+                            (FEED_ALERT_KIND_WORDS[row.id] || "")).toLowerCase();
+                        if (words.indexOf(q) >= 0) { grid.appendChild(alertKindCard(feed, row, alertPicked, true)); }
+                    });
+                }
                 cats.forEach(function (c) {
                     c.events.forEach(function (name) {
                         if (FEED_ALERT_EVENTS.indexOf(name) >= 0) { return; }
@@ -13124,10 +13740,7 @@
             var cat = cats.filter(function (c) { return c.id === d.category; })[0] || cats[0];
             if (!cat) { return; }
             if (cat.id === "alerts") {
-                list.appendChild(buildAlertKindPicker(feed, function () {
-                    if (!feedIsAlertSource(feed)) { setFeedReactMode(feed, "auto"); }
-                    ctx.redraw();
-                }));
+                list.appendChild(buildAlertKindPicker(feed, alertPicked));
                 if (feedIsAlertSource(feed)) {
                     /* The alert this overlay never gets (the other alert system's) says so. */
                     var nope = " (this overlay doesn't get it)";
@@ -13143,6 +13756,7 @@
                     var reactRow = formRow("React when", reactSel,
                         "Queued overlays get each alert when it plays (its turn in the queue); instant overlays as soon as it arrives.");
                     list.appendChild(reactRow);
+                    memoryTools.ruleFillRow(list, feed, panelKit(), ctx.light);
                     if (feedMissesAlert(feed)) {
                         var miss = document.createElement("div");
                         miss.className = "ss-feed__problems";
@@ -13166,7 +13780,11 @@
         });
         paint();
         layout.appendChild(side);
-        layout.appendChild(list);
+        var column = document.createElement("div");
+        column.className = "ss-live-column";
+        column.appendChild(list);
+        if (LIVE) { LIVE.eventFields(column, feed, ctx.light, ctx.redraw); }
+        layout.appendChild(column);
         host.appendChild(layout);
 
         if (feed.source.events.length) {
@@ -13259,15 +13877,17 @@
     function feedDialogSample() {
         var d = feedDialog;
         var src = d.work.source;
-        var key = JSON.stringify([src.kind, src.events, src.value && src.value.source,
+        var key = JSON.stringify([src.kind, src.events, !!state.eventSamples, src.value && src.value.source,
             src.template_output && src.template_output.event,
-            src.template_output && src.template_output.match, feedAlertKinds(d.work),
+            src.template_output && src.template_output.match,
+            feedIsAlertSource(d.work) ? feedSampleAlertKind(d.work, feedPayloadFields(d.work)) : feedAlertKinds(d.work),
             src.kind === "streamdeck" ? [src.streamdeck_action, feedStreamdeckData(src.streamdeck_action)] : null]);
         // New checks refresh a test event nobody edited; a hand-edited one is kept until the source changes.
         var f = d.work.filters || {};
         var checks = JSON.stringify([f.tier, f.users_allow, f.users_block, f.match, f.rules]);
         if (d.sampleFor !== key || !d.sampleText || (d.sampleChecks !== checks && d.sampleText === d.sampleAuto)) {
             d.sampleText = JSON.stringify(feedSamplePayload(d.work), null, 2);
+            d.sampleAt = Date.now() / 1000;
             d.sampleAuto = d.sampleText;
             d.sampleFor = key;
         }
@@ -13285,7 +13905,7 @@
     function buildFeedDialogValue(host, ctx) {
         var d = feedDialog;
         var feed = ctx.feed;
-        var fields = feedPayloadFields(feed);
+        var fields = feedPayloadFields(feed).concat(feedEntryFields(feed));
         feedHeading(host, "What number (or text) should come out?",
             "Build a formula from the event's fields. Click a chip to add it, or type. The result goes to the actions.");
         if (!d.valueForce && !feedNeedsValue(ctx.el, feed)) {
@@ -13333,7 +13953,7 @@
             ctx.redraw();
         });
         if (d.valueTab === "text") {
-            buildFeedTextEditor(host, feed, fields, function (redraw) { if (redraw) { ctx.redraw(); } else { ctx.light(); } },
+            buildFeedTextEditor(host, feed, fields.concat(feedTextOnlyFields(feed)), function (redraw) { if (redraw) { ctx.redraw(); } else { ctx.light(); } },
                 feedDialogSample);
             return;
         }
@@ -13374,7 +13994,7 @@
             warn.textContent = "";
             var src = input.value;
             if (!String(src).trim()) {
-                result.textContent = "No formula: the action gets the event's own number (amount, quantity…).";
+                result.textContent = "No formula: the action gets the event's own number (bits, gifted subs, the tip). Events without one count as 1.";
                 return;
             }
             var sample = feedDialogSample();
@@ -13689,7 +14309,7 @@
     /* A live-value amount's details, the same ones the Source step's "A live value" tab has
        (which counter, setting, Database path and key, Twitch API rule and path, alert type, tier). */
     var FEED_AMOUNT_SOURCE_KEYS = ["source_id", "runtime_path", "runtime_key", "twitch_binding", "twitch_path",
-        "alert_type_filter", "tier_filter"];
+        "alert_type_filter", "tier_filter", "top_period"];
 
     /* The live-value amount as a Source-step spec (feedAmountSourceStore writes it back;
        "any" filters and blanks aren't kept). */
@@ -13939,7 +14559,16 @@
                 setOwn(v);
                 ctx.light();
             });
-            input.placeholder = srcLike ? "A file name or an https:// address" : "{username} just followed!";
+            input.placeholder = srcLike ? "/assets/… or https://…" : "{username} just followed!";
+            var file = !srcLike ? null : buildMediaPicker(
+                ((MEDIA_FIELDS[blockType] || {}).src || { kinds: ["image"] }).kinds, action.text === FEED_BLANK_TEXT ? "" : action.text,
+                function (v) {
+                    input.value = v;
+                    setOwn(v);
+                    paint();
+                    ctx.light();
+                }, { ownInput: true });
+            if (file) { file.setAttribute("data-fd", "action-file"); wrap.appendChild(file); }
             input.setAttribute("data-fd", "action-text");
             input.setAttribute("aria-label", "This action's own text");
             var preview = document.createElement("div");
@@ -13953,6 +14582,7 @@
             };
             input.addEventListener("input", function () {
                 setOwn(input.value);
+                if (file) { file.show(input.value); }
                 paint();
                 ctx.light();
             });
@@ -13960,7 +14590,7 @@
             var chips = document.createElement("div");
             chips.className = "ss-fd__fields";
             var R = window.SporeStudioRules;
-            [{ key: "value", label: "The formula result" }].concat(feedPayloadFields(feed)).filter(function (f) {
+            [{ key: "value", label: "The formula result" }].concat(feedPayloadFields(feed), feedTextOnlyFields(feed), feedEntryFields(feed)).filter(function (f) {
                 return f.type !== "array" && f.type !== "object" && !(R && R.isPlumbingField && R.isPlumbingField(f.key));
             }).forEach(function (f) {
                 chips.appendChild(feedChip(f.label || f.key, "Insert {" + f.key + "}", function () {
@@ -13970,6 +14600,7 @@
                     var ins = "{" + f.key + "}";
                     input.value = s.slice(0, a) + ins + s.slice(b);
                     setOwn(input.value);
+                    if (file) { file.show(input.value); }
                     try { input.focus(); input.setSelectionRange(a + ins.length, a + ins.length); } catch (err) {}
                     paint();
                     ctx.light();
@@ -13981,7 +14612,7 @@
         }
         var FILE_WORDS = { image: "Picture", video: "Video or GIF", audio: "Sound file" };
         var row = formRow(rowFrom ? (rowFrom.opt.label || "Row text") : srcLike ? (FILE_WORDS[blockType] || "File or address") : "Text", wrap, srcLike
-            ? (own ? "The file to show or play: a file name from this template's assets, or an https:// address."
+            ? (own ? "The file to show or play: choose one, upload one, or type an address. An address can have fields from the event in it."
                 : "Uses the Value step's text as the file name or address.")
             : own
             ? "This action's own text. Click a field to add it, or type. Add a format after a pipe, like {amount|number}."
@@ -14210,12 +14841,14 @@
         if (!d.test || d.test.card.parentNode !== d.sideNode) { buildFeedDialogTestPanel(d); }
         var t = d.test;
         feedDialogSample();
+        syncFeedOwnAlert(d);
         if (document.activeElement !== t.area) { t.area.value = d.sampleText; }
         /* Preview runs the rule as it is in this window (saved or not); it opens if it's closed. */
         var spec = feedPreviewEmit(el, d.work, {});
         var canSend = !spec.why && !!state.previewToken;
         var why = canSend ? "" : (spec.why || "Preview isn't available for this template.");
         t.send.disabled = !canSend;
+        if (d.ownAlert) { d.ownAlert.setBlocked(why); }
         t.send.title = canSend
             ? "Play this test event in Preview, with the rule as it is in this window (opens Preview if it's closed)"
             : why;
@@ -14295,6 +14928,7 @@
         reset.className = "ss-btn ss-btn--sm";
         reset.textContent = "Reset sample";
         reset.addEventListener("click", function () {
+            toggleFeedOwnAlert(d, false);
             d.sampleText = "";
             feedDialogSample();
             area.value = d.sampleText;
@@ -14314,6 +14948,22 @@
         });
         btns.appendChild(send);
         card.appendChild(btns);
+        /* A test alert with your own name, amount... (test_alert.js), for rules that start from alerts. */
+        var ownBtn = document.createElement("button");
+        ownBtn.type = "button";
+        ownBtn.className = "ss-btn ss-btn--sm";
+        ownBtn.textContent = "Your own details…";
+        ownBtn.hidden = true;
+        ownBtn.setAttribute("data-fd", "own-alert");
+        ownBtn.setAttribute("aria-expanded", "false");
+        ownBtn.setAttribute("aria-controls", "ss-fd-own-alert");
+        bindTip(ownBtn, "Test with your own name, amount, tier, months and message");
+        ownBtn.addEventListener("click", function () { toggleFeedOwnAlert(d, ownPanel.hidden); });
+        btns.appendChild(ownBtn);
+        var ownPanel = document.createElement("div");
+        ownPanel.id = "ss-fd-own-alert";
+        ownPanel.hidden = true;
+        card.appendChild(ownPanel);
         /* A greyed-out Send can't show its tooltip, so the reason is written under it. */
         var sendNote = document.createElement("div");
         sendNote.className = "ss-fd__send-note";
@@ -14347,8 +14997,79 @@
             paintFeedDialogTrace();
             if (d.step === "value" || d.step === "action") { renderFeedDialogStep(); }
         });
+        d.ownAlert = null;
         d.test = { card: card, area: area, error: error, send: send, sendNote: sendNote, sendStatus: sendStatus,
-            trace: trace, what: what };
+            trace: trace, what: what, ownBtn: ownBtn, ownPanel: ownPanel };
+    }
+
+    function toggleFeedOwnAlert(d, open) {
+        var t = d.test;
+        if (open && !d.ownAlert) {
+            d.ownAlert = buildTestAlert({
+                kind: feedSampleAlertKind(d.work, feedPayloadFields(d.work)),
+                onChange: function (values) { fillFeedOwnAlert(d, values); },
+                onSend: function (values, times) {
+                    fillFeedOwnAlert(d, values).then(function (ok) {
+                        var payload = ok && feedDialog === d ? feedDialogSample() : null;
+                        if (payload) { sendFeedTestToPreview(d.work, payload, times); }
+                    });
+                }
+            });
+            if (!d.ownAlert) { return; }
+            t.ownPanel.appendChild(d.ownAlert.node);
+        }
+        t.ownPanel.hidden = !open;
+        t.ownBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        t.ownBtn.classList.toggle("is-on", !!open);
+        if (open) {
+            d.ownFor = d.sampleFor;
+            fillFeedOwnAlert(d, d.ownAlert.values());
+            renderFeedDialogTest();
+            d.ownAlert.focus();
+        }
+    }
+
+    /* The source changed while the form is open: another kind of alert, or no alert at all. */
+    function syncFeedOwnAlert(d) {
+        var t = d.test;
+        var alerts = feedIsAlertSource(d.work) && !!(feedCatalog().test_alerts || []).length && !!window.SporeTestAlert;
+        t.ownBtn.hidden = !alerts;
+        if (!alerts) { if (!t.ownPanel.hidden) { toggleFeedOwnAlert(d, false); } return; }
+        if (t.ownPanel.hidden || !d.ownAlert || d.ownFor === d.sampleFor) { return; }
+        d.ownFor = d.sampleFor;
+        d.ownAlert.setKind(feedSampleAlertKind(d.work, feedPayloadFields(d.work)));
+        fillFeedOwnAlert(d, d.ownAlert.values());
+    }
+
+    /* Put the alert made from your details into the test event, with the fields a rule can read.
+       Resolves true once it is there (an answer that was overtaken by a newer one is dropped). */
+    function fillFeedOwnAlert(d, values) {
+        var turn = d.ownTurn = (d.ownTurn || 0) + 1;
+        return fetchJson("/api/spore-studio/test-alert", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ event: templateAlertEvent(), alert: values })
+        }).then(function (res) {
+            if (feedDialog !== d || d.ownTurn !== turn) { return false; }
+            var full = res.ok && res.data && res.data.payload;
+            if (!full) { feedSendStatus(d, "The test alert couldn't be made. Try again."); return false; }
+            var event = {};
+            feedPayloadFields(d.work).forEach(function (f) {
+                var key = String(f.key).split(".")[0];
+                if (full[key] !== undefined && !feedIsPlumbingField(key)) { event[key] = full[key]; }
+            });
+            ["event_id", "alert_id", "timestamp"].forEach(function (k) { delete event[k]; });
+            event.alert_type = full.alert_type;
+            d.sampleText = d.ownText = JSON.stringify(event, null, 2);
+            /* A name that was picked for you stays the same when it is sent. */
+            d.ownValues = Object.assign({}, values, values.name === "" && full.username ? { name: full.username } : {});
+            renderFeedDialogTest();
+            if (d.step === "value" || d.step === "action") { renderFeedDialogStep(); }
+            return true;
+        }).catch(function () {
+            if (feedDialog === d) { feedSendStatus(d, "The overlay server didn't answer. Try again."); }
+            return false;
+        });
     }
 
     /* What "Send to preview" fires for this rule: {event, data} (alert_type for alerts), or
@@ -14364,6 +15085,9 @@
             var event = evs.indexOf(mine) >= 0 ? mine : evs[0];
             var out = { event: event, data: payload };
             if (payload.alert_type) { out.alert_type = payload.alert_type; }
+            /* The test event may have been open for a while: its times count from now. */
+            var madeAt = Number(payload.server_now) || (feedDialog && feedDialog.sampleAt) || 0;
+            if (!feedIsAlertSource(feed) && madeAt > 1e9) { out.data = feedTimesNow(feedClone(payload), madeAt); }
             return out;
         }
         if (s.kind === "streamdeck") {
@@ -14383,7 +15107,8 @@
             if (!to.event) { return { why: "Pick which result of the other template to react to (Source step), then send a test event." }; }
             return { event: "template_output", data: { template: to.template || "", event: to.event, data: payload } };
         }
-        return { why: "A live value rule updates by itself in Preview, so there is no event to send." };
+        return { why: "A live value rule updates by itself in Preview, so there is no event to send." +
+            (LIVE && LIVE.hasTestButton(s.value) ? " Preview has buttons to try it, like “" + LIVE.hasTestButton(s.value) + "”." : "") };
     }
 
     /* The template as Preview should run it while the rule window tests a draft: the window's
@@ -14448,8 +15173,9 @@
             if (!feedPreviewUndock) {
                 feedPreviewUndock = {
                     left: dlg.style.left, top: dlg.style.top, width: dlg.style.width, height: dlg.style.height,
-                    fit: !!state.previewZoomFit, pct: state.previewZoomPct, overlay: overlay
+                    fit: !!state.previewZoomFit, auto: !!state.previewZoomAuto, pct: state.previewZoomPct, overlay: overlay
                 };
+                state.previewZoomAuto = false;
                 state.previewZoomFit = true;
             }
             overlay.style.setProperty("--ss-fd-dock", w + "px");
@@ -14483,6 +15209,7 @@
         dlg.style.width = was.width;
         dlg.style.height = was.height;
         state.previewZoomFit = was.fit;
+        state.previewZoomAuto = was.auto;
         if (was.pct) { state.previewZoomPct = was.pct; }
         if (previewDialogOpen()) { clampPreviewDialog(); applyPreviewLayout(); }
     }
@@ -14524,6 +15251,8 @@
     /* POST the emit; a preview page that hasn't registered its socket yet (404) gets a few retries. */
     function feedEmitToPreview(spec, tries) {
         var body = { token: state.previewToken, event: spec.event, data: spec.data };
+        /* Your own details: the server makes the whole alert, like a real one. */
+        if (spec.alert) { body.alert = spec.alert; delete body.data; }
         if (spec.alert_type) { body.alert_type = spec.alert_type; }
         return fetchJson("/api/spore-studio/preview/emit", {
             method: "POST",
@@ -14549,12 +15278,13 @@
      * Preview opens if it is closed and floats above the window. When the draft differs from
      * what Preview runs, the preview page reloads with it first, then gets the test event.
      */
-    function sendFeedTestToPreview(feed, payload) {
+    function sendFeedTestToPreview(feed, payload, times) {
         var d = feedDialog;
         var el = d ? feedDialogElement() : null;
         if (!d || !el || !payload) { return Promise.resolve(false); }
         var spec = feedPreviewEmit(el, feed, payload);
         if (spec.why) { feedSendStatus(d, spec.why); return Promise.resolve(false); }
+        if (d.ownText && d.sampleText === d.ownText && FEED_ALERT_EVENTS.indexOf(spec.event) >= 0) { spec.alert = d.ownValues; }
         var key = JSON.stringify(normalizeFeed(feedClone(feed)));
         var wasOpen = previewDialogOpen();
         var reload = !wasOpen || (d.previewDraft ? d.previewSentKey !== key : !feedSameAsSaved(el, feed));
@@ -14577,6 +15307,7 @@
                 return false;
             }
             return feedEmitToPreview(spec, 6).then(function (r) {
+                for (var more = 1; r.ok && more < (times || 1); more += 1) { feedEmitToPreview(spec, 0); }
                 if (feedDialog !== d) { return r.ok; }
                 if (!r.ok) {
                     feedSendStatus(d, "Preview didn't get the test event.");
@@ -14585,7 +15316,7 @@
                 }
                 var when = new Date();
                 var hh = String(when.getHours()), mm = String(when.getMinutes());
-                feedSendStatus(d, "Sent to Preview at " + hh + ":" + (mm.length < 2 ? "0" + mm : mm) +
+                feedSendStatus(d, (times > 1 ? times + " alerts sent" : "Sent") + " to Preview at " + hh + ":" + (mm.length < 2 ? "0" + mm : mm) +
                     (feed.enabled ? "." : ". The rule is off, but Preview runs it for this test."));
                 return true;
             });
@@ -14741,6 +15472,7 @@
             props.row_lifetime_s != null ? props.row_lifetime_s : 0,
             function (v) { change("row_lifetime_s", Math.max(0, Number(v) || 0)); }
         ), "0 keeps a row until newer rows push it out");
+        memoryTools.listFillRow(host, props, panelKit(el));
     }
 
     /* Focus the first of `selectors` found on the Design tab (after a redraw dropped the focused control). */
@@ -14762,6 +15494,15 @@
         wrap.className = "ss-wheel-slices";
         // A wheel needs a slice to land on: the last one can't be removed.
         var canRemove = el.wheel_segments.length > 1;
+        var chanceEls = [];
+        function tellChances() {
+            var edges = SFC.wheelEdges(el.wheel_segments);
+            chanceEls.forEach(function (input, i) {
+                var share = (edges[i + 1] - edges[i]) / 3.6;
+                input.title = "Chance: how likely this slice is compared with the others. 2 is twice as likely as 1. Now " +
+                    (share < 1 ? "less than 1" : "about " + Math.round(share)) + "% of the spins.";
+            });
+        }
         el.wheel_segments.forEach(function (seg, idx) {
             var n = idx + 1;
             var row = document.createElement("div");
@@ -14780,6 +15521,21 @@
                 pushHistoryDebounced();
                 modelTouch();
             }, { noText: true, title: "Slice " + n + " color" });
+            var chance = numberEl(SFC.wheelChance(seg), function (v) {
+                var n = SFC.wheelChance({ chance: v });
+                if (n === 1) { delete seg.chance; } else { seg.chance = n; }
+                renderStage();
+                pushHistoryDebounced();
+                modelTouch();
+                tellChances();
+                return n;
+            });
+            chance.min = "0.1";
+            chance.max = "1000";
+            chance.step = "any";
+            chance.className = "ss-wheel-slice__chance";
+            chance.setAttribute("aria-label", "Slice " + n + " chance");
+            chanceEls.push(chance);
             var rm = document.createElement("button");
             rm.type = "button";
             rm.className = "ss-btn ss-wheel-slice__remove";
@@ -14801,9 +15557,15 @@
             });
             row.appendChild(label);
             row.appendChild(color);
+            row.appendChild(chance);
             row.appendChild(rm);
             wrap.appendChild(row);
         });
+        tellChances();
+        var hint = document.createElement("p");
+        hint.className = "ss-binding-row__hint";
+        hint.textContent = "The number is the slice's chance: 2 is twice as likely as 1, and twice as wide.";
+        wrap.appendChild(hint);
         var add = document.createElement("button");
         add.type = "button";
         add.className = "ss-btn ss-wheel-slice__add";
@@ -15132,6 +15894,26 @@
         node.style.transformOrigin = composed.origin;
     }
 
+    /* How a block is drawn: its transform rules (at their design-time value), then its own rotation. */
+    function paintTransform(node, el) {
+        applyDesignTransform(node, el.transforms || []);
+        ROTATE.paint(node, el);
+    }
+
+    /* Turned by its own rotation only: its box on the canvas is known. */
+    function onlyTurned(el) {
+        return !!ROTATE.turnOf(el) && !(composeDesignTransform(el.transforms) || {}).transform;
+    }
+
+    /* The degrees all containers around a block are turned together. */
+    function turnAround(el) {
+        var deg = 0;
+        for (var up = elementByIdFromModel(pidNorm(el.parent_id)), guard = 0; up && guard < 24; up = elementByIdFromModel(pidNorm(up.parent_id)), guard++) {
+            deg += ROTATE.turnOf(up);
+        }
+        return deg;
+    }
+
     /* Where a container's children start: inside its border (the padding box), like the overlay. */
     function containerContentInset(containerId) {
         var stage = $("#ss-stage");
@@ -15155,6 +15937,79 @@
             guard += 1;
         }
         return { x: x, y: y };
+    }
+
+    /*
+     * Is a block completely outside the canvas, so OBS never shows it? Not asked of sounds
+     * (nothing to see), of blocks a transform can move, or inside a container that is outside
+     * itself (bringing that one back is enough).
+     */
+    function outsideCanvas(el) {
+        if (!el || !el.size || el.type === "audio" || isLegacyElement(el)) { return false; }
+        for (var up = el, guard = 0; up && guard < 24; up = elementByIdFromModel(pidNorm(up.parent_id)), guard++) {
+            if (Array.isArray(up.transforms) && up.transforms.length) { return false; }
+            if (up !== el && ROTATE.turnOf(up)) { return false; }
+            if (up !== el && boxOutsideCanvas(up)) { return false; }
+        }
+        return boxOutsideCanvas(el);
+    }
+
+    /* The upright box a block takes up on the canvas. */
+    function boxOnStage(el) {
+        return ROTATE.outerBox(Object.assign(layoutPointOnStage(el), {
+            w: parseFloat(el.size && el.size.w) || 0, h: parseFloat(el.size && el.size.h) || 0
+        }), ROTATE.turnOf(el));
+    }
+
+    function boxOutsideCanvas(el) {
+        var canvas = canvasDesignSize();
+        var at = boxOnStage(el);
+        return at.x >= canvas.w || at.y >= canvas.h || at.x + at.w <= 0 || at.y + at.h <= 0;
+    }
+
+    function outsideCanvasIds() {
+        if (!state.model || isLegacyModel()) { return []; }
+        return (state.model.elements || []).filter(outsideCanvas).map(function (el) { return el.id; });
+    }
+
+    /* Move a block the shortest way back onto the canvas (one undo step). */
+    function bringBackOntoCanvas(id) {
+        var el = state.model && elementByIdFromModel(id);
+        if (!el || isLegacyModel()) { return false; }
+        flushHistory();
+        var canvas = canvasDesignSize();
+        var at = boxOnStage(el);
+        var x = Math.max(0, Math.min(at.x, canvas.w - at.w));
+        var y = Math.max(0, Math.min(at.y, canvas.h - at.h));
+        // A block in a row comes back with its whole row.
+        var moved = Stacks.mover(el);
+        var pos = moved.position || {};
+        moved.position = Object.assign({}, pos, { x: Math.round((pos.x || 0) + x - at.x), y: Math.round((pos.y || 0) + y - at.y) });
+        syncPlacementFromPosition(moved, elementByIdFromModel(pidNorm(moved.parent_id)));
+        state.selectedId = id;
+        pushHistory();
+        renderAll();
+        modelTouch();
+        return true;
+    }
+
+    /* Layers marks the blocks outside the canvas; redrawn when a change moved one out or back in. */
+    var outsideShown = "";
+    function syncOutsideMarks() {
+        if (outsideCanvasIds().join("\n") !== outsideShown) { keepFocus(renderOutline); }
+    }
+
+    /* After the canvas got smaller: say so when blocks were left behind. */
+    function noticeLeftOutside(before) {
+        var left = outsideCanvasIds().filter(function (id) { return before.indexOf(id) < 0; });
+        if (!left.length) { return; }
+        notify({
+            type: "info",
+            title: left.length === 1 ? left[0] + " is now outside the canvas" : left.length + " blocks are now outside the canvas",
+            message: "OBS won't show " + (left.length === 1 ? "it" : "them") + ".",
+            hint: "In Layers, click the warning sign next to a block to bring it back.",
+            dedupe: "outside_canvas"
+        });
     }
 
     function clientToStageLocal(clientX, clientY) {
@@ -15186,11 +16041,12 @@
 
     function clientPointInNode(node, clientX, clientY) {
         if (!node || node.id === "ss-stage") { return clientToStageLocal(clientX, clientY); }
-        var stagePt = clientToStageLocal(clientX, clientY);
+        // First into the container around it, which may be turned itself.
+        var outer = clientPointInNode(node.parentElement && node.parentElement.closest(".ss-element"), clientX, clientY);
         var el = elementByIdFromModel(node.dataset.sporeId);
-        var origin = el ? layoutPointOnStage(el) : { x: 0, y: 0 };
-        var localX = stagePt.x - origin.x;
-        var localY = stagePt.y - origin.y;
+        var origin = (el && el.position) || {};
+        var localX = outer.x - (origin.x || 0);
+        var localY = outer.y - (origin.y || 0);
         // Children are placed from inside the border (the padding box), like the overlay.
         var bx = Number(node.clientLeft) || 0;
         var by = Number(node.clientTop) || 0;
@@ -15207,6 +16063,27 @@
             return { x: localX - bx, y: localY - by };
         }
     }
+
+    ROTATE.init({
+        selected: selectedElement,
+        nodeOf: function (el) { return domNodeForCanvasElement($("#ss-stage"), el.id); },
+        parentOf: function (el) { return state.model ? elementByIdFromModel(pidNorm(el.parent_id)) : null; },
+        stage: function () { return $("#ss-stage"); },
+        pointIn: clientPointInNode,
+        zoom: canvasZoom,
+        canTurn: function (el) {
+            return !isLegacyModel() && !isLegacyElement(el) && el.type !== "audio" && !canvasHand &&
+                !layerFlagEffective("l", el.id) && !layerFlagEffective("h", el.id);
+        },
+        snaps: function (ev) { return canvasSnapOn() && !ev.altKey; },
+        flushHistory: flushHistory,
+        gesture: function (g) { canvasPressed = !!g; setCanvasGesture(g); },
+        repaint: function (el, node) { paintTransform(node, el); syncLayoutInputs(el); },
+        changed: function (el) { renderStage(); syncLayoutInputs(el); pushHistory(); modelTouch(); },
+        changing: function (el) { renderStage(); syncLayoutInputs(el); pushHistoryDebounced(); modelTouch(); },
+        focusCanvas: focusCanvas,
+        look: function () { if (window.SporeStudioFloatbar) { window.SporeStudioFloatbar.update(); } }
+    });
 
     function transformNumberInput(value, onChange) {
         var input = numberEl(value, function (v) {
@@ -15438,11 +16315,11 @@
     }
 
     /*
-     * Image / video blocks show the picture itself, sized like the overlay: an image
-     * stretches to the box, a video visual covers it. The file name shows until it
-     * loads, and stays if it can't.
+     * Image / video blocks show the picture itself, sized like the overlay: without a Fit of its
+     * own an image stretches to the box and a video visual covers it (`usual`). The file name
+     * shows until it loads, and stays if it can't.
      */
-    function paintMediaPreview(node, kind, src, label, cover) {
+    function paintMediaPreview(node, kind, src, label, usual) {
         // The name clips in its own span, so the block doesn't clip its resize handle.
         node.textContent = "";
         var nameTag = document.createElement("span");
@@ -15453,7 +16330,8 @@
         if (!src) { return; }
         var media = document.createElement(kind === "video" ? "video" : "img");
         media.className = "ss-media-preview";
-        if (cover) { media.style.objectFit = "cover"; }
+        media.style.objectFit = node.style.objectFit || usual;
+        media.style.objectPosition = node.style.objectPosition || "";
         media.draggable = false;
         function shown() {
             if (!media.isConnected) { return; }
@@ -15533,6 +16411,7 @@
             pair[0].disabled = false;
             pair[0].setAttribute("aria-disabled", pair[1] ? "true" : "false");
         });
+        PHONE.refresh();
     }
 
     function readCanvasZooms() {
@@ -15620,11 +16499,21 @@
         setCanvasZoom(next, clientX, clientY);
     }
 
+    /* Scroll so the canvas (with its size label) sits in the middle of the view. Blocks that
+       stick out make the scroll area larger, so its middle isn't the canvas. */
     function centerCanvasScroll() {
         var wrap = $("#ss-canvas-wrap");
-        if (!wrap) { return; }
-        wrap.scrollLeft = Math.max(0, (wrap.scrollWidth - wrap.clientWidth) / 2);
-        wrap.scrollTop = Math.max(0, (wrap.scrollHeight - wrap.clientHeight) / 2);
+        var sizer = $("#ss-stage-zoom");
+        if (!wrap || !sizer) { return; }
+        var wr = wrap.getBoundingClientRect();
+        var sr = sizer.getBoundingClientRect();
+        var dims = $("#ss-stage-dims");
+        var top = dims && dims.offsetHeight ? dims.getBoundingClientRect().top : sr.top;
+        var cs = window.getComputedStyle(wrap);
+        var padT = parseFloat(cs.paddingTop) || 0;
+        var padB = parseFloat(cs.paddingBottom) || 0;
+        wrap.scrollLeft += (sr.left + sr.width / 2) - (wr.left + (wrap.clientLeft || 0) + wrap.clientWidth / 2);
+        wrap.scrollTop += (top + sr.bottom) / 2 - (wr.top + (wrap.clientTop || 0) + (padT + wrap.clientHeight - padB) / 2);
     }
 
     function fitCanvasToView() {
@@ -15673,6 +16562,8 @@
     var CANVAS_SNAP_KEY = "mycelian-spore-canvas-snap";
     var canvasHand = false;
     var canvasGesture = null;
+    // True from the press on a block (or a handle) until the button is let go.
+    var canvasPressed = false;
 
     function canvasSnapOn() {
         return uiPrefGet(CANVAS_SNAP_KEY) !== "0";
@@ -15727,13 +16618,17 @@
     /*
      * What a block moved or resized on the canvas can snap to: the canvas (or the inside of
      * its container) and the blocks beside it in the same coordinate space. Worked out once
-     * when the drag starts. Blocks hidden in the editor and transformed blocks (their box
-     * on screen isn't their x/y/w/h) are left out; null when the block itself is transformed.
+     * when the drag starts. A turned block counts with the upright box around it. Blocks hidden
+     * in the editor and blocks with transform rules (their box on screen isn't their x/y/w/h)
+     * are left out; null when the block itself has those.
+     * mates: ids that move along, so there is nothing to snap to there.
      */
-    function canvasSnapContext(modelEl, node) {
+    function canvasSnapContext(modelEl, node, mates) {
         var tools = window.SporeCanvasTools;
         if (!tools || !state.model || !modelEl) { return null; }
-        if (node && node.style && node.style.transform) { return null; }
+        if (node && node.style && node.style.transform && !onlyTurned(modelEl)) { return null; }
+        // Its container decides where it goes: nothing to line up with.
+        if (Stacks.flows(modelEl)) { return null; }
         var stage = $("#ss-stage");
         var pid = pidNorm(modelEl.parent_id);
         var parent = pid ? elementByIdFromModel(pid) : null;
@@ -15743,19 +16638,20 @@
             var inset = containerContentInset(pid);
             var pp = layoutPointOnStage(parent);
             origin = { x: pp.x + inset.x, y: pp.y + inset.y };
-            frame = { x: 0, y: 0, w: (parent.size && parent.size.w) || 0, h: (parent.size && parent.size.h) || 0, kind: "parent" };
+            var inner = containerInnerSize(parent);
+            frame = { x: 0, y: 0, w: inner.w, h: inner.h, kind: "parent" };
         } else {
             var size = canvasDesignSize();
             frame = { x: 0, y: 0, w: size.w, h: size.h, kind: "canvas" };
         }
         var boxes = [];
         (state.model.elements || []).forEach(function (e) {
-            if (e === modelEl || isLegacyElement(e) || pidNorm(e.parent_id) !== pid) { return; }
+            if (e === modelEl || isLegacyElement(e) || pidNorm(e.parent_id) !== pid || (mates && mates.indexOf(e.id) >= 0)) { return; }
             var n = domNodeForCanvasElement(stage, e.id);
-            if (!n || n.classList.contains("ss-element--editor-hidden") || (n.style && n.style.transform)) { return; }
+            if (!n || n.classList.contains("ss-element--editor-hidden") || (n.style && n.style.transform && !onlyTurned(e))) { return; }
             var p = e.position || {};
             var sz = e.size || {};
-            boxes.push({ id: e.id, x: Number(p.x) || 0, y: Number(p.y) || 0, w: Number(sz.w) || 0, h: Number(sz.h) || 0 });
+            boxes.push(ROTATE.outerBox({ id: e.id, x: Number(p.x) || 0, y: Number(p.y) || 0, w: Number(sz.w) || 0, h: Number(sz.h) || 0 }, ROTATE.turnOf(e)));
         });
         return { targets: tools.snapTargets(frame, boxes), origin: origin };
     }
@@ -15857,6 +16753,9 @@
         var z = canvasZoom();
         var w = parseFloat(node.style.width);
         var h = parseFloat(node.style.height);
+        // As big as its content (stack_editor.js): only the browser knows the size.
+        if (!isFinite(w)) { w = node.offsetWidth || NaN; }
+        if (!isFinite(h)) { h = node.offsetHeight || NaN; }
         node.classList.toggle("ss-element--short", isFinite(h) && h * z < COMPACT_HANDLE_PX);
         node.classList.toggle("ss-element--narrow", isFinite(w) && w * z < COMPACT_HANDLE_PX);
         node.classList.toggle("ss-element--flat", isFinite(h) && h * z < THIN_HANDLE_PX);
@@ -15900,6 +16799,7 @@
             setCanvasOutlines(!(stage && stage.classList.contains("ss-show-bounds")));
         });
         btn("#ss-zoom-snap", function () { setCanvasSnap(!canvasSnapOn()); });
+        btn("#ss-zoom-phone", function () { PHONE.set(!PHONE.on()); });
         btn("#ss-zoom-hand", function () { setCanvasHand(!canvasHand); });
         // A mouse click on a zoom bar button gives the keyboard back to the canvas, so Space
         // pans and the arrows, Delete and Ctrl/Cmd+D act on the selected block again. (Enter
@@ -16035,7 +16935,7 @@
             document.addEventListener("mouseup", onPanUp, true);
         }, true);
         // A left drag on empty canvas (not on a block, button or field) pans as well; a plain
-        // click there still clears the selection.
+        // click there still clears the selection. With Shift it draws a selection box.
         wrap.addEventListener("mousedown", function (ev) {
             if (ev.button !== 0 || pan) { return; }
             var t = ev.target;
@@ -16046,6 +16946,7 @@
                 if (ev.clientX - wr.left - (wrap.clientLeft || 0) >= wrap.clientWidth
                     || ev.clientY - wr.top - (wrap.clientTop || 0) >= wrap.clientHeight) { return; }
             }
+            if (ev.shiftKey && MULTI.beginBox(ev)) { return; }
             pan = { x: ev.clientX, y: ev.clientY, left: wrap.scrollLeft, top: wrap.scrollTop, pending: true };
             document.addEventListener("mousemove", onPanMove, true);
             document.addEventListener("mouseup", onPanUp, true);
@@ -16179,6 +17080,16 @@
         repeatPress(handle || fresh, ev);
     }
 
+    /* The selected block's node when it lies under ``node`` at the press point: fully or partly
+       covered by another block, or the container ``node`` sits in. Null when it isn't there. */
+    function selectedNodeUnder(node, ev) {
+        if (node.classList.contains("selected") || isLegacyModel() || typeof document.elementsFromPoint !== "function") { return null; }
+        // Inside the selected block's own box (its children included), not only drawn above it.
+        var hits = document.elementsFromPoint(ev.clientX, ev.clientY) || [];
+        return MULTI.ids().map(function (id) { return domNodeForCanvasElement($("#ss-stage"), id); })
+            .filter(function (sel) { return !!sel && hits.indexOf(sel) >= 0; })[0] || null;
+    }
+
     /* The selected block's handles come first: a block with its own opacity, filter or rotation
        draws them inside itself, so a later block can sit over them. A press on one there
        resizes the selected block instead of picking (or dragging) the block on top. */
@@ -16225,6 +17136,25 @@
 
     function isPickUnderneathClick(ev) {
         return !ev.button && !ev.altKey && !ev.shiftKey && (LAYER_IS_MAC ? !!ev.metaKey : !!ev.ctrlKey);
+    }
+
+    /* Ctrl/Cmd+click on a block that isn't at the selected block's spot adds it to the selection
+       (or takes it out again); on the selected block it picks the one underneath, as above. */
+    function ctrlClickAdds(ev, id) {
+        if (isLegacyModel() || !state.selectedId) { return false; }
+        if (MULTI.several()) { return true; }
+        return id !== state.selectedId && canvasBlocksAt(ev.clientX, ev.clientY).indexOf(state.selectedId) < 0;
+    }
+
+    /* The canvas shows which blocks are selected. ids: others than the selection (a box being drawn). */
+    function paintSelection(ids) {
+        var stage = $("#ss-stage");
+        if (!stage) { return; }
+        var on = Array.isArray(ids) ? ids : MULTI.ids();
+        stage.classList.toggle("ss-stage--several", on.length > 1);
+        $$(".ss-element", stage).forEach(function (n) {
+            n.classList.toggle("selected", on.indexOf(n.dataset.sporeId) >= 0);
+        });
     }
 
     function pickUnderneathMenuItems(id, x, y) {
@@ -16277,6 +17207,17 @@
         Object.keys(keep).forEach(function (key) { node.style[key] = keep[key]; });
     }
 
+    /* Another bar shape wants another box (bar_shapes.js): upright for a bar that fills up, square for a ring. */
+    function turnBarBox(el, from, to) {
+        var box = window.SporeBarShapes.boxFor(el, from, to);
+        if (to === "ring" && el.props.thickness == null) { el.props.thickness = window.SporeBarShapes.RING_THICKNESS; }
+        if (!box) { return; }
+        var parent = pidNorm(el.parent_id) ? elementByIdFromModel(el.parent_id) : null;
+        el.size = { w: box.w, h: box.h };
+        el.position = { x: parent ? box.x : Math.max(0, box.x), y: parent ? box.y : Math.max(0, box.y) };
+        syncPlacementFromPosition(el, parent);
+    }
+
     /* How full a progress bar with no counter draws on the canvas. */
     var PROGRESS_PREVIEW_SAMPLE_PCT = 60;
 
@@ -16304,6 +17245,8 @@
         elems.forEach(function (e) {
             byId[e.id] = e;
         });
+        var selectedIds = MULTI.ids();
+        stage.classList.toggle("ss-stage--several", selectedIds.length > 1);
 
         function isRootPlacement(el) {
             return !validContainerParent(byId, el.parent_id);
@@ -16335,8 +17278,9 @@
             if (elementScale(el) !== 1) { node.style.setProperty("--spore-k", String(elementScale(el))); }
             var draw = scaledPreviewModel(el);
             applyPropsToNode(node, draw);
-            applyDesignTransform(node, el.transforms || []);
-            if (el.id === state.selectedId) {
+            paintTransform(node, el);
+            SBS.paint(node, draw, draw === el ? elementScale(el) : 1);
+            if (selectedIds.indexOf(el.id) >= 0) {
                 node.classList.add("selected");
             }
             // Hidden until shown in the overlay: drawn as a ghost that clicks go through.
@@ -16357,13 +17301,14 @@
                     : (el.type === "data_display" ? "data_display" : (el.text_mode || "static"));
                 var displayText = "";
                 if (tmode === "counter" && el.counter) {
-                    displayText = formatCounterPreview(el.counter, el.counter.format);
+                    displayText = formatCounterPreview(el.counter, el.counter.format, el);
                 } else if (tmode === "data_display" && el.data_display) {
                     displayText = el.data_display.default_text != null
                         ? String(el.data_display.default_text) : "—";
                 } else {
-                    displayText = (el.props && el.props.text) || "";
+                    displayText = String((el.props && el.props.text) || "");
                 }
+                var typed = tmode !== "counter" && tmode !== "data_display";
                 var scrolling = el.type === "marquee" ||
                     ((el.type === "counter" || el.type === "data_display") && el.props && el.props.scroll);
                 if (scrolling) {
@@ -16373,17 +17318,25 @@
                     mInner.className = "spore-marquee-inner";
                     var mSpan = document.createElement("span");
                     mSpan.className = "spore-marquee-text";
-                    if (displayText && displayText.indexOf("[[") >= 0) {
+                    if (typed && displayText) {
+                        mSpan.innerHTML = typedTextPreviewHtml(displayText);
+                    } else if (displayText && displayText.indexOf("[[") >= 0) {
                         mSpan.innerHTML = accentPreviewHtml(displayText);
                     } else {
                         mSpan.textContent = displayText || "Scrolling text";
+                        // Only here to find the empty block by: the overlay shows nothing.
+                        if (!displayText) { mSpan.style.opacity = "0.4"; }
                     }
                     mInner.appendChild(mSpan);
                     mInner.appendChild(mSpan.cloneNode(true));
                     node.appendChild(mInner);
                     var spd = (el.props && el.props.speed) != null ? el.props.speed : 8;
                     node.style.setProperty("--ss-marquee-duration", spd + "s");
+                    var gap = el.props && el.props.gap;
+                    node.style.setProperty("--spore-marquee-gap", (gap != null && gap !== "" ? gap : 48) + "px");
                     node.dataset.marqueeDir = (el.props && el.props.direction) || "left";
+                } else if (typed) {
+                    node.innerHTML = typedTextPreviewHtml(displayText);
                 } else if (displayText.indexOf("[[") >= 0) {
                     node.innerHTML = accentPreviewHtml(displayText);
                 } else {
@@ -16393,12 +17346,7 @@
                 if (el.props && el.props.accent_background) { node.style.setProperty("--spore-accent-bg", el.props.accent_background); }
             } else if (el.type === "clock") {
                 ensureClockDefaults(el);
-                node.textContent = formatClockTime(
-                    new Date(),
-                    el.props.format,
-                    el.props.timezone,
-                    el.props.timezone_offset_minutes
-                );
+                node.textContent = formatClockTime(el, new Date());
             } else if (el.type === "timer") {
                 ensureTimerDefaults(el);
                 node.textContent = formatTimerDisplay(el, timerPreviewState(el).elapsed || 0);
@@ -16410,7 +17358,7 @@
                 if (el.src_mode === "from_counter" && el.counter_src) {
                     imgSrc = counterImagePreviewSrc(el.counter_src) || imgSrc;
                 }
-                paintMediaPreview(node, "image", imgSrc, imgSrc ? "img: " + imgSrc : "(image)", false);
+                paintMediaPreview(node, "image", imgSrc, imgSrc ? "img: " + imgSrc : "(image)", "");
             } else if (el.type === "video") {
                 var vk = (el.props && el.props.visual_kind) || "video";
                 var vkLabel = vk === "image" ? "gif/img" : "video";
@@ -16419,7 +17367,7 @@
                 if (el.props && el.props.audio_src) {
                     line += " + audio";
                 }
-                paintMediaPreview(node, vk === "image" ? "image" : "video", vsrc, line, true);
+                paintMediaPreview(node, vk === "image" ? "image" : "video", vsrc, line, "cover");
             } else if (el.type === "audio") {
                 // The label shortens with an ellipsis and never grows past the box at low zoom.
                 node.textContent = "";
@@ -16466,7 +17414,14 @@
                 }
                 fill.style.width = pct + "%";
                 track.appendChild(fill);
+                if (window.SporeBarShapes) { window.SporeBarShapes.paint(track, fill, pprops, pct); }
                 node.appendChild(track);
+                if (pprops.bar_text) {
+                    var barText = document.createElement("div");
+                    barText.className = "spore-progress-text";
+                    barText.textContent = SBS.barText(pprops.bar_text, cur ? currentVal : maxVal * pct / 100, maxVal, node);
+                    node.appendChild(barText);
+                }
             } else if (el.type === "list" || el.type === "wheel" || el.type === "now_playing" || el.type === "game_panel" ||
                     el.type === "qr" || el.type === "embed" || el.type === "stat_card" || el.type === "confetti" ||
                     el.type === "emote_rain" || el.type === "train_meter" || el.type === "leaderboard" ||
@@ -16478,6 +17433,7 @@
                     KIT_TYPES.indexOf(el.type) >= 0) {
                 paintWidgetPreview(node, draw);
                 applyWidgetVerticalAlign(node, draw);
+                applyWidgetBoxProps(node, draw);
                 if (draw !== el) { scalePaintedPixels(node, elementScale(el)); }
             }
             // A block that clips its content keeps its resize handle inside the box.
@@ -16494,6 +17450,7 @@
             });
 
             attachParent.appendChild(node);
+            SBS.fitText(node);
 
             if (
                 !isLegacyModel()
@@ -16513,8 +17470,60 @@
                 paintElementBranch(el, stage);
             }
         });
+        // A longer text made its block wider: W and H in the panel follow.
+        if (Stacks.layout().indexOf(state.selectedId) >= 0) { syncLayoutInputs(selectedElement()); }
         applyDesignTransform(stage, (state.model && state.model.canvas_transforms) || []);
+        showChangedFiles(stage);
         startStagePreviewIntervals();
+    }
+
+    /*
+     * A picture or video replaced on disk under the same name: the browser keeps showing the old one
+     * for the same address, so here it is asked for as "?v=<when it changed>". Only files that changed
+     * while the editor is open, and only what the editor draws: the saved address stays as it is.
+     */
+    var assetTimes = {};    // address: when the file was changed, as first seen
+    var assetVersions = {}; // address: when it was changed last, for files that changed since
+
+    function plainAddress(url) {
+        url = String(url || "").replace(/[?#].*$/, "");
+        try { return decodeURIComponent(url); } catch (err) { return url; }
+    }
+
+    /* True when a file the canvas may show has changed. */
+    function noteAssetTimes(files) {
+        var changed = false;
+        (files || []).forEach(function (f) {
+            var at = plainAddress(f.url);
+            if (!f.mtime) { return; }
+            if (!(at in assetTimes)) { assetTimes[at] = f.mtime; return; }
+            if (assetTimes[at] === f.mtime) { return; }
+            assetTimes[at] = f.mtime;
+            assetVersions[at] = f.mtime;
+            changed = true;
+        });
+        return changed;
+    }
+
+    function currentFileUrl(url) {
+        var version = assetVersions[plainAddress(url)];
+        if (!version) { return url; }
+        var hash = url.indexOf("#") < 0 ? "" : url.slice(url.indexOf("#"));
+        return url.slice(0, url.length - hash.length) + (url.indexOf("?") < 0 ? "?" : "&") + "v=" + version + hash;
+    }
+
+    function showChangedFiles(root) {
+        if (!Object.keys(assetVersions).length) { return; }
+        $$("img[src], video[src], source[src]", root).forEach(function (n) {
+            var src = n.getAttribute("src");
+            var now = currentFileUrl(src);
+            if (now !== src) { n.setAttribute("src", now); }
+        });
+        $$("[style*='/assets/']", root).forEach(function (n) {
+            var image = n.style.backgroundImage;
+            var now = String(image || "").replace(/url\((["']?)(.*?)\1\)/g, function (all, quote, url) { return "url(" + quote + currentFileUrl(url) + quote + ")"; });
+            if (now !== image) { n.style.backgroundImage = now; }
+        });
     }
 
     /* Props the canvas writes itself below; any other style prop is written the way the exporter writes it. */
@@ -16557,6 +17566,7 @@
     /* Same rule as the exporter: a border width with no style draws a solid border. */
     function applyBorderProps(node, el) {
         var props = el.props || {};
+        if (el.border_inside === true) { node.style.boxSizing = "border-box"; }
         // A progress bar draws its border on the track.
         if (el.type === "progress_bar") { return; }
         var hasWidth = props.border_width != null && props.border_width !== "";
@@ -16606,20 +17616,30 @@
 
     /* V-align the way the exporter writes it: center or bottom makes the block a flex column. */
     function applyVerticalAlignStyle(node, va) {
-        if (va !== "center" && va !== "bottom") { return false; }
+        var place = { start: "flex-start", center: "center", bottom: "flex-end" }[va];
+        if (!place) { return false; }
         node.style.display = "flex";
         node.style.flexDirection = "column";
-        node.style.justifyContent = va === "center" ? "center" : "flex-end";
+        node.style.justifyContent = place;
         return true;
     }
 
     /* Widgets with a V-align field: the overlay's inline style overrides the widget's own
-       layout only for center and bottom; top keeps the widget's default (some center). */
+       layout only for start, center and bottom; top keeps the widget's default (some center). */
     function applyWidgetVerticalAlign(node, el) {
         var schema = ELEMENT_PROP_SCHEMA[el.type] || [];
         var hasField = schema.some(function (entry) { return entry && entry.key === "vertical_align"; });
         if (!hasField) { return; }
         applyVerticalAlignStyle(node, String((el.props || {}).vertical_align || "").trim().toLowerCase());
+    }
+
+    /* A widget's own padding, corners and border, over the built-in ones its preview painted. */
+    function applyWidgetBoxProps(node, el) {
+        var props = el.props || {};
+        if (el.type === "poll" || el.type === "prediction" || el.type === "game_panel") { return; }
+        if (props.padding != null && props.padding !== "") { node.style.padding = props.padding + "px"; }
+        if (props.border_radius != null && props.border_radius !== "") { node.style.borderRadius = props.border_radius + "px"; }
+        if (SBS.drawsNewBorder(el)) { applyBorderProps(node, el); node.style.borderStyle = "solid"; }
     }
 
     function applyPropsToNode(node, el) {
@@ -16674,6 +17694,40 @@
         return pid || null;
     }
 
+    /* Containers that arrange their blocks (stack_editor.js). */
+    var Stacks = window.SporeStackEditor.create({
+        ready: function () { return !!state.model && !isLegacyModel(); },
+        elements: function () { return (state.model && state.model.elements) || []; },
+        byId: function (id) { return elementByIdFromModel(id); },
+        pid: pidNorm,
+        node: function (id) { return domNodeForCanvasElement($("#ss-stage"), id); },
+        all: function (sel) { return $$(sel, $("#ss-stage")); },
+        hidden: function (id) { return layerFlagEffective("h", id); },
+        canvas: canvasDesignSize,
+        pointIn: clientPointInNode,
+        placeFromAnchor: applyPlacementToPosition,
+        anchorFromPlace: syncPlacementFromPosition,
+        normalize: function () { normalizeParentLinksAndReorderLive(); },
+        markHandles: function (node) { markCompactHandles(node); },
+        row: formRow,
+        exposeRow: formRowPropWithExpose,
+        checkboxRow: formRowCheckbox,
+        number: numberEl,
+        /* Sizes changed by themselves (a font that loaded): the panel and Layers follow, nothing is unsaved. */
+        measured: function (ids) {
+            if (ids.indexOf(state.selectedId) >= 0) { syncLayoutInputs(selectedElement()); }
+            syncOutsideMarks();
+        },
+        /* After an edit. order: Layers changed; panel: settings show or hide; burst: one undo step for a series. */
+        changed: function (what) {
+            renderStage();
+            if (what.order) { keepFocus(renderOutline); }
+            if (what.panel || what.order) { keepFocus(renderProperties); } else { syncLayoutInputs(selectedElement()); }
+            if (what.burst) { pushHistoryDebounced(); } else { pushHistory(); }
+            modelTouch();
+        }
+    });
+
     var PLACEMENT_ANCHORS_H = ["left", "center", "right"];
     var PLACEMENT_ANCHORS_V = ["top", "center", "bottom"];
 
@@ -16703,6 +17757,23 @@
         return 0;
     }
 
+    /* A block's drawn border in px (0 for none). */
+    function drawnBorderPx(el) {
+        var props = (el && el.props) || {};
+        if (/^(none|hidden)$/i.test(String(props.border_style || "").trim())) { return 0; }
+        var w = parseFloat(props.border_width);
+        return w > 0 && isFinite(w) ? w : 0;
+    }
+
+    /* The room a container has for its blocks. Only blocks made since border_inside was added
+       draw their border inside W and H; older ones draw it around them, as they always did.
+       Same math as the exporter's _container_inner_size. */
+    function containerInnerSize(el) {
+        var size = (el && el.size) || {};
+        var b = el && el.border_inside === true ? drawnBorderPx(el) * 2 : 0;
+        return { w: Math.max(0, (Number(size.w) || 0) - b), h: Math.max(0, (Number(size.h) || 0) - b) };
+    }
+
     /* Same math as the exporter's _placement_base + _resolve_child_position
        (template_codegen.py): the anchor base is truncated, never clamped. */
     function placementBase(parentW, parentH, childW, childH, anchorH, anchorV) {
@@ -16730,8 +17801,9 @@
             var p1 = child.position || { x: 0, y: 0 };
             return { x: p1.x || 0, y: p1.y || 0 };
         }
-        var pw = (parentEl.size && parentEl.size.w) || 0;
-        var ph = (parentEl.size && parentEl.size.h) || 0;
+        var inner = containerInnerSize(parentEl);
+        var pw = inner.w;
+        var ph = inner.h;
         var cw = (child.size && child.size.w) || 0;
         var ch = (child.size && child.size.h) || 0;
         var pl = child.placement;
@@ -16754,8 +17826,9 @@
     function syncPlacementFromPosition(child, parentEl) {
         if (!parentEl) { return; }
         ensurePlacementDefaults(child);
-        var pw = (parentEl.size && parentEl.size.w) || 0;
-        var ph = (parentEl.size && parentEl.size.h) || 0;
+        var inner = containerInnerSize(parentEl);
+        var pw = inner.w;
+        var ph = inner.h;
         var cw = (child.size && child.size.w) || 0;
         var ch = (child.size && child.size.h) || 0;
         var pl = child.placement;
@@ -16776,6 +17849,16 @@
         if (!stage || !domNode) { return; }
         var np = pidNorm(newParentIdMaybe);
         var stagePt = layoutPointOnStage(modelEl);
+        // In or out of a turned container: it stays where it is on screen, turned as it is.
+        var wasTurned = turnAround(modelEl), middle = domNode.getBoundingClientRect();
+        function keepTurn(hostNode) {
+            var nowTurned = turnAround(modelEl);
+            if (!wasTurned && !nowTurned) { return false; }
+            var c = clientPointInNode(hostNode, middle.left + middle.width / 2, middle.top + middle.height / 2), sz = modelEl.size || {};
+            modelEl.position = { x: Math.round(c.x - (Number(sz.w) || 0) / 2), y: Math.round(c.y - (Number(sz.h) || 0) / 2) };
+            ROTATE.set(modelEl, ROTATE.turnOf(modelEl) + wasTurned - nowTurned);
+            return true;
+        }
         if (np) {
             var cn = $(".ss-element[data-spore-id=\"" + cssEscapeSs(np) +
                 "\"]", stage);
@@ -16788,20 +17871,25 @@
                 var parentPt = layoutPointOnStage(parEl);
                 var parInset = containerContentInset(np);
                 modelEl.parent_id = np;
+                delete modelEl.stack_free;
                 // Not clamped: the block stays where it was dropped, even if it pokes out.
                 modelEl.position = {
                     x: Math.round(stagePt.x - parentPt.x - parInset.x),
                     y: Math.round(stagePt.y - parentPt.y - parInset.y)
                 };
+                keepTurn(cn);
                 ensurePlacementDefaults(modelEl);
                 syncPlacementFromPosition(modelEl, parEl);
                 return;
             }
         }
         delete modelEl.parent_id;
+        delete modelEl.stack_free;
+        if (keepTurn(stage)) { stagePt = modelEl.position; }
+        var least = ROTATE.minPosition(modelEl);
         modelEl.position = {
-            x: Math.max(0, Math.round(stagePt.x)),
-            y: Math.max(0, Math.round(stagePt.y))
+            x: Math.max(least.x, Math.round(stagePt.x)),
+            y: Math.max(least.y, Math.round(stagePt.y))
         };
     }
 
@@ -16827,13 +17915,11 @@
             return handles.indexOf(t) >= 0;
         }
         function selectThisElement() {
-            state.selectedId = modelEl.id;
+            MULTI.put([modelEl.id]);
             renderInspector();
             renderOutline();
             focusCanvas();
-            $$(".ss-element", $("#ss-stage")).forEach(function (n) {
-                n.classList.toggle("selected", n.dataset.sporeId === modelEl.id);
-            });
+            paintSelection();
         }
         // The dragged block (and the containers it sits in) draw above the others.
         function setDragRaised(on) {
@@ -16865,8 +17951,23 @@
             // Ctrl/Cmd+click: the block underneath (selects only, never drags).
             if (isPickUnderneathClick(ev)) {
                 ev.preventDefault();
+                var hitId = (pressTargetUnder(node, ev) || node).dataset.sporeId;
+                if (ctrlClickAdds(ev, hitId)) { MULTI.toggle(hitId); focusCanvas(); return; }
                 var below = canvasBlockUnderneath(ev.clientX, ev.clientY, state.selectedId);
                 if (below) { selectLayerById(below); focusCanvas(); } else { selectThisElement(); }
+                return;
+            }
+            // The selected block lies under this one here: a drag moves the selected block, a plain
+            // click still picks the block on top.
+            var held = ev.button ? null : selectedNodeUnder(node, ev);
+            if (held) {
+                ev.preventDefault();
+                var pickTop = function () {
+                    var top = pressTargetUnder(node, ev) || node;
+                    if (ev.shiftKey) { MULTI.toggle(top.dataset.sporeId); } else { selectLayerById(top.dataset.sporeId); }
+                };
+                if (MULTI.several()) { MULTI.beginDrag(ev, held, elementByIdFromModel(held.dataset.sporeId), pickTop); }
+                else { held.__ssBeginDrag(ev, pickTop); }
                 return;
             }
             // A right click picks the same block a left click would (then its menu opens).
@@ -16877,14 +17978,38 @@
             }
             // Only the primary button drags; a right click just selects (and opens its menu).
             if (ev.button) {
-                if (ev.button === 2) { selectThisElement(); }
+                if (ev.button === 2 && !MULTI.groupHas(modelEl.id)) { selectThisElement(); }
                 return;
             }
+            ev.preventDefault();
+            // Shift+click adds this block or takes it out. Shift+drag moves it straight, or draws
+            // a selection box when the block fills the canvas (a background).
+            var adds = ev.shiftKey && !isLegacyModel() ? function () { MULTI.toggle(modelEl.id); } : null;
+            if (adds && !MULTI.has(modelEl.id) && MULTI.fillsCanvas(modelEl) && MULTI.beginBox(ev, adds)) { return; }
+            if (MULTI.groupHas(modelEl.id)) {
+                MULTI.beginDrag(ev, node, modelEl, adds || function () { selectLayerById(modelEl.id); });
+                return;
+            }
+            beginDrag(ev, adds);
+        });
+        /* A press that may become a drag of this block. onClick: runs when it was let go without
+           moving (a press on another block that lies over this one). */
+        function beginDrag(ev, onClick) {
+            // A background of arranged blocks moves with its container; a click still picks it.
+            var carrier = Stacks.carrier(modelEl);
+            var carrierNode = carrier !== modelEl ? domNodeForCanvasElement($("#ss-stage"), carrier.id) : null;
+            if (carrierNode && carrierNode.__ssBeginDrag && !carrierNode.classList.contains("ss-element--locked")) {
+                carrierNode.__ssBeginDrag(ev, onClick || function () { selectThisElement(); });
+                return;
+            }
+            flushHistory();
+            canvasPressed = true;
             // Measured before the selection redraws the inspector (one layout pass).
             var dropPicker = isLegacyModel() ? null
                 : canvasDropPicker($("#ss-stage"), node, modelEl, ev.clientX, ev.clientY);
-            selectThisElement();
+            if (onClick) { focusCanvas(); } else { selectThisElement(); }
             dragData = {
+                onClick: onClick || null,
                 pickDrop: dropPicker,
                 blockReparent: isLegacyModel(),
                 refX: ev.clientX,
@@ -16901,8 +18026,8 @@
             };
             // Only while dragging: listeners added on every render used to pile up on document.
             listenDrag(true);
-            ev.preventDefault();
-        });
+        }
+        node.__ssBeginDrag = beginDrag;
         function onDragMove(ev) {
             if (!dragData) { return; }
             if (pointerReleased(ev, dragData)) { onDragUp(ev); return; }
@@ -16913,59 +18038,80 @@
                         Math.abs(ev.clientY - dragData.refY) >= 5
             )) {
                 dragData.didMove = true;
+                // Pressed with Shift, so it wasn't selected yet.
+                if (state.selectedId !== modelEl.id || MULTI.several()) { selectThisElement(); }
                 setDragRaised(true);
                 // What it can snap to is worked out once, not on every move.
                 dragData.snap = canvasSnapContext(modelEl, node);
                 setCanvasGesture({ kind: "move", cancel: cancelDrag });
+            }
+            if (!dragData.didMove) { return; }
+            if (dragData.stack === undefined) {
+                dragData.stack = dragData.blockReparent ? null : Stacks.dragStart(modelEl, node, dragData.refX, dragData.refY);
+            }
+            if (dragData.stack) {
+                // In a container that arranges its blocks: it changes places with the others.
+                dragData.scroller.move(ev);
+                var overPid = pidNorm(dragData.pickDrop(ev.clientX, ev.clientY));
+                Stacks.dragMove(ev, overPid);
+                paintCanvasDropHighlight(overPid, !overPid);
+                Stacks.showInsert(overPid !== dragData.prevParentNorm ? overPid : null, ev.clientX, ev.clientY, modelEl.type);
+                syncLayoutInputs(modelEl);
+                return;
             }
             var parentNode = node.offsetParent || $("#ss-stage");
             // The press point keeps to the canvas while it scrolls (canvasEdgeScroller).
             var pressAt = scrolledPoint(dragData.refX, dragData.refY, dragData.scroll0);
             var dragStart = clientPointInNode(parentNode, pressAt.x, pressAt.y);
             var dragNow = clientPointInNode(parentNode, ev.clientX, ev.clientY);
-            if (dragData.didMove) { dragData.scroller.move(ev); }
-            var nx = Math.round(dragData.origX + (dragNow.x - dragStart.x));
-            var ny = Math.round(dragData.origY + (dragNow.y - dragStart.y));
+            dragData.scroller.move(ev);
+            var wantX = dragData.origX + (dragNow.x - dragStart.x);
+            var wantY = dragData.origY + (dragNow.y - dragStart.y);
+            // Shift keeps the drag straight: only the axis that moved most follows the pointer.
+            var straight = !ev.shiftKey ? ""
+                : (Math.abs(wantX - dragData.origX) >= Math.abs(wantY - dragData.origY) ? "x" : "y");
+            if (straight === "x") { wantY = dragData.origY; }
+            if (straight === "y") { wantX = dragData.origX; }
+            var nx = Math.round(wantX);
+            var ny = Math.round(wantY);
             var guides = null;
             // A nested block dragged out of its container no longer lines up with what's in it.
             var dropPid = null;
             var leavingParent = false;
-            if (!dragData.blockReparent && dragData.didMove) {
+            if (!dragData.blockReparent) {
                 // Alt only turns snapping off: the block leaves its container when the
                 // pointer leaves the container's box (or with "Move to canvas" in Element info).
                 dropPid = dragData.pickDrop(ev.clientX, ev.clientY);
                 leavingParent = !!dragData.prevParentNorm && pidNorm(dropPid) !== dragData.prevParentNorm;
             }
-            if (dragData.didMove && !leavingParent && canvasSnapActive(ev, dragData.snap)) {
+            if (!leavingParent && canvasSnapActive(ev, dragData.snap)) {
                 var dsz = modelEl.size || {};
-                var snapped = window.SporeCanvasTools.snapMove({
-                    x: dragData.origX + (dragNow.x - dragStart.x),
-                    y: dragData.origY + (dragNow.y - dragStart.y),
-                    w: Number(dsz.w) || 0,
-                    h: Number(dsz.h) || 0
-                }, dragData.snap.targets, canvasSnapThreshold());
-                nx = snapped.x;
-                ny = snapped.y;
+                var lines = dragData.snap.targets;
+                var outer = ROTATE.outerBox({ x: wantX, y: wantY, w: Number(dsz.w) || 0, h: Number(dsz.h) || 0 }, ROTATE.turnOf(modelEl));
+                var snapped = window.SporeCanvasTools.snapMove(outer, { x: straight === "y" ? [] : lines.x, y: straight === "x" ? [] : lines.y }, canvasSnapThreshold());
+                nx = Math.round(snapped.x - outer.x + wantX);
+                ny = Math.round(snapped.y - outer.y + wantY);
                 guides = snapped.guides;
             }
             if (guides) { window.SporeCanvasTools.renderGuides($("#ss-stage"), guides, dragData.snap.origin); }
             else { clearCanvasGuides(); }
             if (!pidNorm(modelEl.parent_id)) {
                 // On the canvas itself blocks stay inside the top/left edges.
-                nx = Math.max(0, nx);
-                ny = Math.max(0, ny);
+                var least = ROTATE.minPosition(modelEl);
+                nx = Math.max(least.x, nx);
+                ny = Math.max(least.y, ny);
             }
             // A nested block follows the pointer out of its container: where it lands
             // is worked out on drop, in the coordinates of the container it ends up in.
             modelEl.position = { x: nx, y: ny };
-            node.style.left = modelEl.position.x + "px";
-            node.style.top = modelEl.position.y + "px";
+            placeNodeAt(node, nx, ny);
             // X and Y in the inspector follow along.
-            if (dragData.didMove) { syncLayoutInputs(modelEl); }
-            if (!dragData.blockReparent && dragData.didMove) {
+            syncLayoutInputs(modelEl);
+            if (!dragData.blockReparent) {
                 // Leaving its container for open canvas: the canvas is the target.
                 // The highlight shows exactly where a drop here goes (the same pick as on drop).
                 paintCanvasDropHighlight(dropPid, !!dragData.prevParentNorm && !dropPid);
+                Stacks.showInsert(pidNorm(dropPid) !== dragData.prevParentNorm ? dropPid : null, ev.clientX, ev.clientY, modelEl.type);
             }
         }
         function onDragBlur() {
@@ -16976,10 +18122,12 @@
         function cancelDrag() {
             if (!dragData) { return; }
             dragData.didMove = false;
+            dragData.cancelled = true;
             onDragUp({ clientX: dragData.refX, clientY: dragData.refY, altKey: false });
         }
         function onDragUp(muEv) {
             listenDrag(false);
+            canvasPressed = false;
             var dd = dragData;
             if (!dd) {
                 return;
@@ -16990,26 +18138,26 @@
             clearCanvasDropHighlight();
             clearCanvasGuides();
             setCanvasGesture(null);
+            var reordered = !!dd.stack && Stacks.dragEnd(dd.didMove);
             if (!dd.blockReparent && dd.didMove) {
                 // Dropped over a container: it goes in there (canvasDropPicker: the smallest
                 // one under the pointer, unless it stays put). Over open canvas: the canvas.
                 var targetPid = dd.pickDrop(muEv.clientX, muEv.clientY);
                 var nextPN = pidNorm(targetPid);
-                if (nextPN !== dd.prevParentNorm) {
-                    repositionModelElementForDropTarget(
-                        modelEl,
-                        node,
-                        targetPid
-                    );
+                // Let go on its own place in the row: nothing happened.
+                if (dd.stack && !reordered && nextPN === dd.prevParentNorm) { dd.didMove = false; }
+                if (nextPN !== dd.prevParentNorm || reordered) {
+                    if (nextPN !== dd.prevParentNorm) {
+                        repositionModelElementForDropTarget(
+                            modelEl,
+                            node,
+                            targetPid
+                        );
+                        Stacks.insertAtPointer(modelEl, muEv.clientX, muEv.clientY);
+                    }
                     normalizeParentLinksAndReorderLive();
                     renderStage();
                     renderOutline();
-                    $$(".ss-element", $("#ss-stage")).forEach(function (n) {
-                        n.classList.toggle(
-                            "selected",
-                            n.dataset.sporeId === modelEl.id
-                        );
-                    });
                 }
             }
             if (dd.didMove && pidNorm(modelEl.parent_id)) {
@@ -17019,18 +18167,30 @@
                     syncPlacementFromPosition(modelEl, parDrag);
                 }
             }
+            // Something redrew the canvas meanwhile (a picture that finished loading): draw it where it is.
+            if (!node.isConnected) { renderStage(); }
             if (dd.didMove) {
                 // X/Y and the placement offsets show where it went.
                 renderInspector();
-                pushHistoryDebounced();
+                pushHistory();
                 modelTouch();
             } else {
                 // A click that didn't move anything is just a selection. Esc mid-drag ends
                 // here too: the inspector's X and Y, which followed the drag, go back as well.
                 modelEl.position = { x: dd.origX, y: dd.origY };
-                node.style.left = dd.origX + "px";
-                node.style.top = dd.origY + "px";
+                if (dd.stack || Stacks.fits(modelEl)) { renderStage(); } else { placeNodeAt(node, dd.origX, dd.origY); }
                 syncLayoutInputs(modelEl);
+                if (dd.onClick && !dd.cancelled) { dd.onClick(); }
+            }
+        }
+
+        /* A box that grows from its middle or right side is held there by CSS: let go while it is dragged. */
+        function placeNodeAt(n, x, y) {
+            n.style.left = x + "px";
+            n.style.top = y + "px";
+            if (n.style.right || n.style.bottom) {
+                n.style.right = n.style.bottom = "auto";
+                n.style.margin = "0";
             }
         }
 
@@ -17046,6 +18206,8 @@
             handle.addEventListener("mousedown", function (ev) {
                 ev.stopPropagation();
                 if (ev.button) { return; }
+                flushHistory();
+                canvasPressed = true;
                 var pos0 = modelEl.position || {};
                 resizeData = {
                     dir: handle.dataset.handle || "se",
@@ -17057,8 +18219,9 @@
                     origW: (modelEl.size || {}).w || 100,
                     origH: (modelEl.size || {}).h || 30,
                     // Worked out once: what the edges can snap to, and the block's own rotation.
-                    snap: canvasSnapContext(modelEl, node),
+                    snap: node.style.transform ? null : canvasSnapContext(modelEl, node),
                     unrotate: resizeUnrotate(node),
+                    flags0: Stacks.flagsOf(modelEl),
                     transform0: node.style.transform,
                     origin0: node.style.transformOrigin,
                     scroll0: canvasScrollMark(),
@@ -17071,8 +18234,8 @@
         });
         /*
          * A rotated or scaled block: the pointer's move is turned into the block's own axes,
-         * so the right-edge handle widens it along its own width. (Its left/top still move in
-         * the canvas's axes, so a rotated block can drift a little; no snapping for it.)
+         * so the right-edge handle widens it along its own width, and the opposite edge stays where
+         * it is (unless its transform rules turn it around another point). No snapping for it.
          */
         function resizeUnrotate(n) {
             var t = n && n.style ? n.style.transform : "";
@@ -17108,7 +18271,7 @@
                 min: minElementSize(modelEl),
                 keepRatio: !!ev.shiftKey || scaling,
                 // On the canvas itself the left/top edges stay inside it, like dragging.
-                bounds: pidNorm(modelEl.parent_id) ? null : { x: 0, y: 0 }
+                bounds: resizeData.unrotate || pidNorm(modelEl.parent_id) ? null : { x: 0, y: 0 }
             };
             var box;
             var guides = null;
@@ -17127,6 +18290,9 @@
             }
             if (guides) { tools.renderGuides($("#ss-stage"), guides, resizeData.snap.origin); }
             else { clearCanvasGuides(); }
+            if (resizeData.unrotate && /^$|^50% 50%|^center/.test(resizeData.origin0)) {
+                Object.assign(box, ROTATE.resizedPosition(orig, box, resizeData.unrotate.inverse()));
+            }
             resizeData.scaleBy = scaling ? scaleFactorOf(orig, box) : 0;
             if (scaling !== !!resizeData.wasScaling) {
                 resizeData.wasScaling = scaling;
@@ -17135,8 +18301,7 @@
             }
             modelEl.position = { x: box.x, y: box.y };
             modelEl.size = { w: box.w, h: box.h };
-            node.style.left = box.x + "px";
-            node.style.top = box.y + "px";
+            if (Stacks.flows(modelEl)) { placeNodeAt(node, 0, 0); } else { placeNodeAt(node, box.x, box.y); }
             if (scaling && !resizeData.unrotate) {
                 // Drawn at its old size and stretched while you drag; the real sizes follow on release.
                 node.style.width = orig.w + "px";
@@ -17156,6 +18321,8 @@
                 syncPlacementFromPosition(modelEl, parLive);
             }
             if (modelEl.type === "container") { followContainerResize(); }
+            if (box.w !== orig.w || box.h !== orig.h) { Stacks.sized(modelEl); }
+            Stacks.layout();
             if (modelEl.type === "hype_cup") { followHypeCupResize(node, modelEl); }
             syncLayoutInputs(modelEl);
         }
@@ -17163,7 +18330,7 @@
         function followContainerResize() {
             var stageNow = $("#ss-stage");
             (state.model.elements || []).forEach(function (ch) {
-                if (pidNorm(ch.parent_id) !== modelEl.id || isLegacyElement(ch)) { return; }
+                if (pidNorm(ch.parent_id) !== modelEl.id || isLegacyElement(ch) || Stacks.flows(ch)) { return; }
                 applyPlacementToPosition(ch, modelEl);
                 var cn = domNodeForCanvasElement(stageNow, ch.id);
                 if (cn) {
@@ -17177,11 +18344,13 @@
             if (!resizeData) { return; }
             modelEl.position = { x: resizeData.origX, y: resizeData.origY };
             modelEl.size = { w: resizeData.origW, h: resizeData.origH };
+            Stacks.restoreFlags(modelEl, resizeData.flags0);
             resizeData.scaleBy = 0;
             onResizeUp();
         }
         function onResizeUp() {
             listenResize(false);
+            canvasPressed = false;
             if (resizeData) { resizeData.scroller.stop(); }
             clearCanvasGuides();
             if (resizeData) { setCanvasGesture(null); }
@@ -17194,8 +18363,7 @@
                 if (sizeChanged && resizeData.scaleBy) {
                     var dropped = { w: sz.w, h: sz.h };
                     modelEl.size = { w: resizeData.origW, h: resizeData.origH };
-                    scaleBranch(modelEl, resizeData.scaleBy);
-                    modelEl.size = dropped;
+                    scaleBranch(modelEl, resizeData.scaleBy, false, dropped);
                 }
                 if (pidNorm(modelEl.parent_id)) {
                     var parRs = elementByIdFromModel(modelEl.parent_id);
@@ -17207,7 +18375,7 @@
                 renderStage();
                 renderInspector();
                 if (sizeChanged) {
-                    pushHistoryDebounced();
+                    pushHistory();
                     modelTouch();
                 }
             }
@@ -17233,13 +18401,19 @@
         return out;
     }
 
-    /* Scale a block and everything inside it. The block's own corner stays where it is. */
-    function scaleBranch(el, k, canvas) {
+    /* Scale a block and everything inside it. The block's own corner stays where it is.
+       box: the size the block itself ends up with (a drag), instead of the worked out one. */
+    function scaleBranch(el, k, canvas, box) {
         var tools = window.SporeCanvasTools;
+        // By exactly the step the stored scale makes, so going back to 100% undoes it exactly.
+        k = (tools.scaleAfter(el, k) || elementScale(el)) / elementScale(el);
         var inside = collectSubtreeIds(el.id);
         [el].concat(state.model.elements.filter(function (e) { return e !== el && inside[e.id]; })).forEach(function (e) {
-            tools.scaleElement(e, k, { min: minElementSize(e), limits: scaleLimits(e.type), canvas: canvas });
+            tools.scaleElement(e, k, {
+                min: minElementSize(e), limits: scaleLimits(e.type), canvas: canvas, box: e === el ? box : null
+            });
             if (e !== el) { tools.scalePlace(e, k); }
+            Stacks.scaled(e, k);
         });
         // Model order puts a container before what is in it, so each place is worked out from the new sizes.
         state.model.elements.forEach(function (e) {
@@ -17250,8 +18424,7 @@
 
     function scaleReady() {
         if (!state.model || isLegacyModel() || !window.SporeCanvasTools) { return false; }
-        // An edit still waiting for its debounced snapshot gets its own undo step.
-        if (historyTimer !== null) { clearHistoryDebounce(); pushHistory(); }
+        flushHistory();
         return true;
     }
 
@@ -17483,15 +18656,6 @@
         });
         setTimeout(function () { try { box.focus(); box.select(); } catch (err) {} }, 20);
         return true;
-    }
-
-    function pushHistoryDebounced() {
-        clearTimeout(historyTimer);
-        historyTimer = setTimeout(function () {
-            historyTimer = null;
-            pushHistory();
-        }, 250);
-        updateHistoryButtons();
     }
 
     /* ------------------------------------------------------------------
@@ -17762,6 +18926,17 @@
         host.appendChild(note);
     }
 
+    /* W or H was typed: a block that took its size from its content now has one of its own. */
+    function typedSize(el) {
+        var before = JSON.stringify(Stacks.flagsOf(el));
+        Stacks.sized(el);
+        renderStage();
+        if (JSON.stringify(Stacks.flagsOf(el)) !== before) { keepFocus(renderProperties); }
+        syncLayoutInputs(el);
+        pushHistoryDebounced();
+        modelTouch();
+    }
+
     function renderPlacementInContainerSection(host, el) {
         var pnorm = pidNorm(el.parent_id);
         if (!pnorm) { return; }
@@ -17887,10 +19062,13 @@
 
     /* An entry's `when` ({other key: [values]}) hides it while another setting makes it pointless. */
     function schemaEntryShown(el, entry) {
+        if (entry.shown && !entry.shown(el.props || {})) { return false; }
+        if (entry.whenSet && !(el.props || {})[entry.whenSet]) { return false; }
         if (!entry.when) { return true; }
         var props = el.props || {}, defaults = DEFAULT_PROPS[el.type] || {};
         return Object.keys(entry.when).every(function (key) {
-            var v = props[key] === undefined ? defaults[key] : props[key];
+            var unset = STYLE.unsetValue(ELEMENT_PROP_SCHEMA[el.type], key);
+            var v = props[key] === undefined ? (unset !== undefined ? unset : defaults[key]) : props[key];
             return entry.when[key].indexOf(v) >= 0;
         });
     }
@@ -17919,27 +19097,40 @@
             renderStage();
             pushHistoryDebounced();
             modelTouch();
+            syncResetButtons();
             // Other fields show or hide with this one (their `when`).
-            if (entry.redraw) { renderProperties(); }
+            if (entry.redraw) { keepFocus(renderProperties); }
         }
 
-        var ownControl = window.SporeHypeCupEditor && window.SporeHypeCupEditor.CONTROLS[entry.type];
+        var ownControl = entry.control ? window.SporeKitControls && window.SporeKitControls.CONTROLS[entry.control]
+            : (window.SporeHypeCupEditor && window.SporeHypeCupEditor.CONTROLS[entry.type]) || timeTools.CONTROLS[entry.type];
         if (ownControl) {
             var built = ownControl(entry, current, function (v) {
                 el.props = el.props || {};
                 el.props[entry.key] = v;
                 propChange(function () {});
-            }, { images: templateImageAssets, imagePicker: buildImageSrcPicker, props: el.props || {} });
+            }, {
+                images: templateImageAssets, sounds: function () { return templateAssetsOf("audio"); },
+                imagePicker: buildImageSrcPicker, props: el.props || {}, id: el.id, redraw: renderStage
+            });
             host.appendChild(formRowPropWithExpose(el, entry.key, entry.label, built, tip));
             return;
         }
 
-        if (el.type === "image" && entry.key === "src") {
-            var srcPicker = buildImageSrcPicker(current || "", function (v) {
+        var mediaField = MEDIA_FIELDS[el.type] && MEDIA_FIELDS[el.type][entry.key];
+        if (mediaField) {
+            var srcPicker = buildMediaPicker(mediaField.kinds, current || "", function (v, file) {
                 el.props = el.props || {};
-                el.props.src = v;
+                el.props[entry.key] = v;
+                /* A Video block also shows pictures: the kind follows the file. */
+                var kindSet = el.type === "video" && entry.key === "src" && file && file.kind !== (el.props.visual_kind || "video");
+                if (kindSet) { el.props.visual_kind = file.kind; }
                 propChange(function () {});
-            });
+                if (kindSet) { keepFocus(renderProperties); }
+            }, { volume: function () {
+                var loud = mediaField.volume ? el.props[mediaField.volume] : null;
+                return loud == null || loud === "" ? 1 : loud;
+            } });
             host.appendChild(formRowPropWithExpose(el, entry.key, entry.label, srcPicker, tip));
             return;
         }
@@ -18009,13 +19200,13 @@
             host.appendChild(formRowPropWithExpose(
                 el, entry.key, entry.label, propToggle.wrap, tip
             ));
-            if (entry.key === "fade_in_ms" || entry.key === "fade_out_ms"
-                    || entry.key === "audio_fade_in_ms" || entry.key === "audio_fade_out_ms") {
+            if (entry.key === "autoplay" || entry.key === "muted") {
                 propToggle.input.addEventListener("change", onLayoutTimingChanged);
             }
             return;
         } else if (entry.type === "select") {
-            ctrl = buildSchemaSelect(entry.options, current);
+            ctrl = buildSchemaSelect(entry.options,
+                current == null && entry.unset ? entry.unset : (current === entry.same_as_default ? null : current));
         } else {
             ctrl = document.createElement("input");
             ctrl.type = entry.type === "number" ? "number" : "text";
@@ -18024,15 +19215,18 @@
             if (entry.max != null) { ctrl.max = entry.max; }
             ctrl.value = current == null ? "" : String(current);
         }
+        if (entry.placeholder) { ctrl.placeholder = entry.placeholder; }
 
         ctrl.addEventListener("change", function () {
             el.props = el.props || {};
+            STYLE.beforeSet(el, entry.key, ctrl.value);
             if (entry.type === "number") {
                 el.props[entry.key] = clampSchemaNumber(entry, ctrl.value);
                 ctrl.value = el.props[entry.key] == null ? "" : String(el.props[entry.key]);
-            } else if (entry.type === "select" && ctrl.value === "") {
+            } else if (entry.type === "select" && (ctrl.value === "" || ctrl.value === entry.unset)) {
                 delete el.props[entry.key];
             } else {
+                if (entry.key === "bar_shape") { turnBarBox(el, el.props.bar_shape, ctrl.value); }
                 el.props[entry.key] = ctrl.value;
             }
             var lookPicked = el.type === "archipelago_feed" && entry.key === "ap_preset";
@@ -18042,10 +19236,6 @@
                 // The look changed other fields; show their new values.
                 renderProperties();
             }
-            if (el.type === "clock" && entry.key === "timezone") {
-                // The offset field only exists while timezone is "offset".
-                renderProperties();
-            }
             if (el.type === "game_panel" && entry.key === "game_source") {
                 // The game picker only exists while the panel shows chosen games.
                 renderProperties();
@@ -18053,7 +19243,8 @@
         });
         host.appendChild(formRowPropWithExpose(el, entry.key, entry.label, ctrl, tip));
         if (entry.key === "fade_in_ms" || entry.key === "fade_out_ms"
-                || entry.key === "audio_fade_in_ms" || entry.key === "audio_fade_out_ms") {
+                || entry.key === "audio_fade_in_ms" || entry.key === "audio_fade_out_ms"
+                || entry.key === "video_fade_in_ms" || entry.key === "video_fade_out_ms") {
             ctrl.addEventListener("change", onLayoutTimingChanged);
         }
     }
@@ -18199,7 +19390,8 @@
             "Content": contentSummary(el),
             "Element info": el.category || "",
             "Position": (el.position ? (el.position.x || 0) + ", " + (el.position.y || 0) : "0, 0") +
-                " · " + ((el.size && el.size.w) || 100) + "×" + ((el.size && el.size.h) || 30),
+                " · " + ((el.size && el.size.w) || 100) + "×" + ((el.size && el.size.h) || 30) +
+                (ROTATE.turnOf(el) ? " · " + ROTATE.turnOf(el) + "°" : ""),
             "Visibility": resolvedStartHidden(el) ? "Starts hidden" : "Visible",
             "Transformations": transformSectionSummary(el.transforms),
             "Outputs": outputsSummary(el),
@@ -18231,6 +19423,9 @@
             var stops = (p.color_stops || []).length;
             return stops === 1 ? "1 stop" : stops + " stops";
         }
+        if ((el.type || "container") === "container") {
+            return { row: "Side by side", column: "Top to bottom" }[p.stack] || "Free";
+        }
         if (el.type === "wheel") {
             var slices = (el.wheel_segments || []).length;
             return slices ? (slices === 1 ? "1 slice" : slices + " slices") : "";
@@ -18248,6 +19443,10 @@
             return (pieces === 1 ? "1 piece" : pieces + " pieces") + " a burst";
         }
         if (el.type === "emote_rain") { return "Emotes from chat"; }
+        if (el.type === "slideshow") {
+            var slideCount = window.SporeKit.slides.parse(p.sld_slides).length;
+            return slideCount === 1 ? "1 slide" : slideCount + " slides";
+        }
         if (el.type === "cam_frame") { return String(p.frame_label || "").trim() ? quote(p.frame_label) : "No name tag"; }
         if (el.type === "game_panel") {
             var src = p.game_source || "selected";
@@ -18266,6 +19465,7 @@
         if (el.type === "timer") {
             var secs = Math.max(0, parseInt(p.start_seconds, 10) || 0);
             if (p.mode === "count_up") { return "Count up"; }
+            if (timeTools.timerSummary(p)) { return timeTools.timerSummary(p); }
             var hh = Math.floor(secs / 3600);
             var mm = Math.floor((secs % 3600) / 60);
             var clock = (hh ? hh + ":" + pad2(mm) : String(mm)) + ":" + pad2(secs % 60);
@@ -18503,6 +19703,22 @@
         return true;
     }
 
+    /* Double-click on the canvas: Content opens with the cursor in the block's text (else its first field). */
+    function editBlockContent() {
+        var el = selectedElement();
+        if (!el || isLegacyModel() || isLegacyElement(el) || !openPropertySection("Content")) { return false; }
+        var host = $("#ss-properties-host");
+        var summary = $$("summary.ss-collapse__summary", host).find(function (s) { return s.dataset.section === "Content"; });
+        var fields = $$("input, select, textarea, button", summary.parentNode).filter(function (f) {
+            return !f.disabled && f.type !== "hidden" && !f.closest(".ss-form-prop__expose, summary");
+        });
+        var field = fields.find(function (f) { return !!f.closest('[data-prop="text"]') && f.tagName !== "BUTTON"; }) || fields[0];
+        if (!field) { return true; }
+        try { field.focus({ preventScroll: true }); } catch (e) { /* not focusable here */ }
+        if (/^(text|textarea)$/.test(field.type) && typeof field.select === "function") { field.select(); }
+        return true;
+    }
+
     /* The Behavior tab, landing on the first rule (its Edit button) or + New rule. */
     function openRulesTab() {
         if (!selectedElement()) { return false; }
@@ -18659,6 +19875,13 @@
             upgradeNativeTitles(host);
             return;
         }
+        if (MULTI.several()) {
+            lastPropertiesElementId = null;
+            MULTI.renderCard(host);
+            motionEmpty("Several blocks are selected. Select one block to animate it.");
+            upgradeNativeTitles(host);
+            return;
+        }
 
         if (isLegacyElement(el)) {
             renderLegacyProperties(host, el);
@@ -18756,7 +19979,7 @@
             posRow.appendChild(formRow("X", numberEl(el.position && el.position.x || 0, function (v) {
                 el.position = el.position || { x: 0, y: 0 };
                 // Inside a container it may go past the top/left edge, like a drag.
-                el.position.x = parForPos ? (parseInt(v, 10) || 0) : Math.max(0, parseInt(v, 10) || 0);
+                el.position.x = parForPos ? (parseInt(v, 10) || 0) : Math.max(ROTATE.minPosition(el).x, parseInt(v, 10) || 0);
                 if (parForPos) {
                     ensurePlacementDefaults(el);
                     syncPlacementFromPosition(el, parForPos);
@@ -18769,7 +19992,7 @@
             posRow.appendChild(formRow("Y", numberEl(el.position && el.position.y || 0, function (v) {
                 el.position = el.position || { x: 0, y: 0 };
                 // Inside a container it may go past the top/left edge, like a drag.
-                el.position.y = parForPos ? (parseInt(v, 10) || 0) : Math.max(0, parseInt(v, 10) || 0);
+                el.position.y = parForPos ? (parseInt(v, 10) || 0) : Math.max(ROTATE.minPosition(el).y, parseInt(v, 10) || 0);
                 if (parForPos) {
                     ensurePlacementDefaults(el);
                     syncPlacementFromPosition(el, parForPos);
@@ -18779,38 +20002,52 @@
                 pushHistoryDebounced();
                 modelTouch();
             }, "y"), "Vertical position in pixels"));
-            body.appendChild(posRow);
+            // Its container decides where it is.
+            var placed = Stacks.flows(el) || Stacks.carrier(el) !== el;
+            if (!placed) { body.appendChild(posRow); }
 
             var sizeRow = document.createElement("div");
             sizeRow.className = "ss-row ss-row--pair";
             sizeRow.appendChild(formRow("W", numberEl(el.size && el.size.w || 100, function (v) {
                 el.size = el.size || { w: 100, h: 30 };
                 el.size.w = clampElementSize(el, "w", v);
-                renderStage();
-                syncLayoutInputs(el);
-                pushHistoryDebounced();
-                modelTouch();
+                typedSize(el);
             }, "w"), "Width in pixels (at least " + minElementSize(el).w + ")"));
             sizeRow.appendChild(formRow("H", numberEl(el.size && el.size.h || 30, function (v) {
                 el.size = el.size || { w: 100, h: 30 };
                 el.size.h = clampElementSize(el, "h", v);
-                renderStage();
-                syncLayoutInputs(el);
-                pushHistoryDebounced();
-                modelTouch();
+                typedSize(el);
             }, "h"), "Height in pixels (at least " + minElementSize(el).h + ")"));
             body.appendChild(sizeRow);
 
             if (!isLegacyModel() && !isLegacyElement(el)) {
+                var alignRow = formRow("Align", MULTI.alignRow(el), pidNorm(el.parent_id)
+                    ? "Puts the block at an edge or in the middle of its container. It stays there when the container changes size."
+                    : "Puts the block at an edge or in the middle of the canvas.");
+                body.appendChild(alignRow);
                 body.appendChild(formRow("Scale (%)", numberEl(Math.round(elementScale(el) * 1000) / 10, function (v) {
                     scaleElementTo(el.id, parseFloat(v));
                     return Math.round(elementScale(el) * 1000) / 10;
                 }, "scale"), "Makes the block bigger or smaller with everything in it: text, borders and spacing too. " +
                     "100 is the size it was made at. On the canvas: hold " + (LAYER_IS_MAC ? "⌘" : "Ctrl") + " while you drag a handle."));
+                if (el.type !== "audio") {
+                    var turnIn = numberEl(ROTATE.turnOf(el), function (v) {
+                        if (!isNaN(parseFloat(v))) { ROTATE.set(el, parseFloat(v)); }
+                        renderStage();
+                        syncLayoutInputs(el);
+                        pushHistoryDebounced();
+                        modelTouch();
+                        return ROTATE.turnOf(el);
+                    }, "rotation");
+                    turnIn.step = "any";
+                    body.appendChild(formRow("Rotation (°)", turnIn, "Turns the block around its middle. 90 is a quarter to the right, a minus number turns it to the left. " +
+                        "On the canvas: drag the round handle below the block; hold Shift for steps of 15°."));
+                }
             }
 
             if (!isLegacyModel() && pidNorm(el.parent_id)) {
-                renderPlacementInContainerSection(body, el);
+                if (!placed) { renderPlacementInContainerSection(body, el); }
+                Stacks.renderPlace(body, el);
             }
         });
 
@@ -18836,6 +20073,12 @@
             } });
         }
 
+        if (el.type === "subathon_timer" && !isLegacyModel()) {
+            contentParts.push({ title: "How it starts", tip: "Where you start it on stream, and buttons to try it on the canvas", build: function (body) {
+                timeTools.subathonRows(body, el.props || {}, timerPreviewState(el), renderStage);
+            } });
+        }
+
         if (el.type === "gradient" && !isLegacyModel()) {
             contentParts.push({ title: "Color stops", tip: "Each stop is a color and a position from 0 (start) to 100 (end).", build: function (body) {
                 renderGradientStopsSection(body, el, true);
@@ -18846,6 +20089,11 @@
             contentParts.push({ title: "Image source", tip: "One image, or a different image for each range of a counter's value", build: function (body) {
                 renderImageSrcModeSection(body, el);
             } });
+        }
+
+        if ((el.type || "container") === "container" && !isLegacyModel()) {
+            contentParts.push({ title: "Arrange", tip: "Where the blocks in this container go: each on its own place, side by side or top to bottom",
+                build: function (body) { Stacks.renderArrange(body, el); } });
         }
 
         if (el.type === "progress_bar" && !isLegacyModel()) {
@@ -18940,6 +20188,7 @@
 
         var animSection = buildCollapsibleSection("Animations", "Entrance and exit animations", function (body) {
             ensureElementAnimations(el);
+            var slideRows = [];
             ANIMATION_SCHEMA.forEach(function (entry) {
                 var current = el.animations && el.animations[entry.key];
                 var ctrl;
@@ -18959,10 +20208,12 @@
                         el.animations[entry.key] = ms == null ? 0 : ms;
                         ctrl.value = String(el.animations[entry.key]);
                     } else if (ctrl.value === "") {
-                        return;
+                        if (!entry.blank) { return; }
+                        delete el.animations[entry.key];
                     } else {
                         el.animations[entry.key] = ctrl.value;
                     }
+                    slideRows.forEach(function (sync) { sync(); });
                     onLayoutTimingChanged();
                     renderStage();
                     pushHistory();
@@ -18970,7 +20221,14 @@
                     if (entry.key === "anim_in" || entry.key === "anim_out") { renderBindings(); }
                     modelTouch();
                 });
-                body.appendChild(formRow(entry.label, ctrl, entry.tooltip || ""));
+                var animRow = formRow(entry.label, ctrl, entry.tooltip || "");
+                body.appendChild(animRow);
+                if (entry.when) {
+                    // Direction and distance: only for an animation that moves.
+                    slideRows.push(function () { animRow.style.display = STYLE.slideFieldShown(el.animations, entry) ? "" : "none"; });
+                    slideRows[slideRows.length - 1]();
+                }
+                if (entry.key === "anim_in") { body.appendChild(buildEntranceHint(el)); }
             });
             buildAnimChainEditor(body, el);
         }, sectionSums["Animations"]);
@@ -18992,7 +20250,7 @@
         var deleteBtn = document.createElement("button");
         deleteBtn.className = "ss-btn";
         deleteBtn.style.marginTop = "8px";
-        deleteBtn.style.color = "var(--ss-error)";
+        deleteBtn.style.color = "var(--ss-error-text)";
         deleteBtn.textContent = "Delete element";
         deleteBtn.title = "Remove this element and anything nested inside it";
         deleteBtn.addEventListener("click", function () {
@@ -19010,6 +20268,50 @@
             restorePropertiesPanel(host, snap);
         }
         upgradeNativeTitles(host);
+    }
+
+    /*
+     * Can anything show this block while the overlay runs (the moment an Entrance plays)? A rule,
+     * a Source Controls or Stream Deck button, the overlay's own code, or a poll or prediction that
+     * starts hidden and shows itself.
+     */
+    function blockCanBeShown(el) {
+        if (elementHasShowBinding(el)) { return true; }
+        if ((el.type === "poll" || el.type === "prediction") && resolvedStartHidden(el)) { return true; }
+        if (/\bspore(Show|Toggle)\b/.test(String(state.model.advanced_js || ""))) { return true; }
+        if (ruleFeedsOf(el).some(function (f) {
+            return !!f && f.enabled !== false && (f.actions || []).some(function (a) { return !!a && a.target === "toggle"; });
+        })) { return true; }
+        return (function named(node) {
+            if (!node || typeof node !== "object") { return false; }
+            if (node.element_id === el.id && /^element_(show|toggle)$/.test(node.action || "")) { return true; }
+            return Object.keys(node).some(function (key) { return named(node[key]); });
+        })([state.model.dynamic_controls, state.model.streamdeck_options]);
+    }
+
+    /* Under Entrance: said when it never plays, because nothing shows the block. */
+    function buildEntranceHint(el) {
+        var hint = document.createElement("div");
+        hint.className = "ss-binding-row__hint ss-entrance-hint";
+        var words = document.createElement("span");
+        words.textContent = "Plays when a rule shows this block. This block has no such rule yet.";
+        var go = document.createElement("button");
+        go.type = "button";
+        go.className = "ss-btn ss-btn--sm";
+        go.textContent = "Add a rule";
+        go.title = "Open the Behavior tab to add a rule that shows this block";
+        go.addEventListener("click", openRulesTab);
+        hint.appendChild(words);
+        hint.appendChild(go);
+        syncEntranceHint(el, hint);
+        return hint;
+    }
+
+    function syncEntranceHint(el, hint) {
+        var node = hint || $("#ss-motion-host .ss-entrance-hint") || $("#ss-properties-host .ss-entrance-hint");
+        if (!node || !el || !state.model) { return; }
+        var anim = (el.animations && el.animations.anim_in) || "none";
+        node.hidden = anim === "none" || blockCanBeShown(el);
     }
 
     function animChainChanged(el) {
@@ -19051,7 +20353,12 @@
                     if (name === row.effect) { op.selected = true; }
                     sel.appendChild(op);
                 });
-                sel.addEventListener("change", function () { row.effect = sel.value; animChainChanged(el); });
+                sel.addEventListener("change", function () {
+                    row.effect = sel.value;
+                    paint();
+                    list.querySelectorAll("select[aria-label='Effect " + (idx + 1) + "']")[0].focus();
+                    animChainChanged(el);
+                });
                 var ms = document.createElement("input");
                 ms.type = "number";
                 ms.min = 50;
@@ -19066,9 +20373,30 @@
                     ms.value = String(row.ms);
                     animChainChanged(el);
                 });
+                function moveButton(step, word) {
+                    var btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "ss-btn ss-btn--icon ss-anim-chain-" + word;
+                    btn.innerHTML = UI.icon("chevron_down");
+                    btn.title = "Play this effect " + (step < 0 ? "earlier" : "later");
+                    btn.setAttribute("aria-label", "Move effect " + (idx + 1) + " " + word);
+                    btn.disabled = idx + step < 0 || idx + step >= rows().length;
+                    btn.addEventListener("click", function () {
+                        var all = rows();
+                        all.splice(idx + step, 0, all.splice(idx, 1)[0]);
+                        paint();
+                        animChainChanged(el);
+                        // The same arrow on the moved row, or its other one at the end of the list.
+                        var line = list.children[idx + step];
+                        var next = line.querySelector(".ss-anim-chain-" + word);
+                        if (next.disabled) { next = line.querySelector(".ss-anim-chain-" + (step < 0 ? "down" : "up")); }
+                        next.focus();
+                    });
+                    return btn;
+                }
                 var del = document.createElement("button");
                 del.type = "button";
-                del.className = "ss-btn ss-btn--icon";
+                del.className = "ss-btn ss-btn--icon ss-anim-chain-del";
                 del.textContent = "×";
                 del.title = "Remove this effect";
                 del.setAttribute("aria-label", "Remove effect " + (idx + 1));
@@ -19078,14 +20406,21 @@
                     animChainChanged(el);
                     // The row went with its ×: the next row's × (the one now in its place), else the
                     // previous row's, else + Add effect.
-                    var dels = list.querySelectorAll(".ss-anim-chain-row .ss-btn--icon");
+                    var dels = list.querySelectorAll(".ss-anim-chain-del");
                     var next = dels[Math.min(idx, dels.length - 1)] || add;
                     try { next.focus(); } catch (err) {}
                 });
                 line.appendChild(sel);
                 line.appendChild(ms);
+                if (rows().length > 1) {
+                    line.appendChild(moveButton(-1, "up"));
+                    line.appendChild(moveButton(1, "down"));
+                }
                 line.appendChild(del);
                 list.appendChild(line);
+                if (row.effect === "bounce" || row.effect === "shake") {
+                    line.appendChild(STYLE.slideControls(row, "Effect " + (idx + 1), row.effect, function () { animChainChanged(el); }));
+                }
             });
             add.disabled = rows().length >= MAX_CHAIN_STEPS;
         }
@@ -19174,21 +20509,32 @@
         var seq = [];
         var inCls = ANIM_PREVIEW_CLASS[a.anim_in];
         var inMs = previewAnimMs(a.anim_in_ms);
-        if (inCls && inMs > 0) { seq.push({ cls: inCls[0], ms: inMs, ease: a.anim_easing || "ease-out" }); }
-        animChainSteps(a).forEach(function (st) { seq.push({ cls: "spore-emph-" + st.effect, ms: st.ms }); });
+        if (inCls && inMs > 0) {
+            seq.push({ cls: inCls[0], ms: inMs, ease: a.anim_easing || "ease-out", slide: ["in", a.anim_in, a.anim_in_side, a.anim_in_distance] });
+        }
+        animChainSteps(a).forEach(function (st) {
+            seq.push({ cls: "spore-emph-" + st.effect, ms: st.ms, slide: ["effect", st.effect, st.side, st.distance] });
+        });
         var outCls = ANIM_PREVIEW_CLASS[a.anim_out];
         var outMs = previewAnimMs(a.anim_out_ms);
-        if (outCls && outMs > 0) { seq.push({ cls: outCls[1], ms: outMs, ease: a.anim_easing || "ease-in", last: true }); }
+        if (outCls && outMs > 0) {
+            seq.push({ cls: outCls[1], ms: outMs, ease: a.anim_easing || "ease-in", last: true, slide: ["out", a.anim_out, a.anim_out_side, a.anim_out_distance] });
+        }
         if (!seq.length) { return false; }
         if (!node) { return true; }
         var token = (node._ssAnimPreview || 0) + 1;
         node._ssAnimPreview = token;
+        /* The block's own turn and opacity, as the overlay sets them (ANIMATION_CSS). */
+        node.className = node.className.replace(/\s*\bspore-(anim|emph)-\S+/g, "");
+        node.style.setProperty("--spore-tf", node.style.transform || "scale(1)");
+        node.style.setProperty("--spore-op", window.getComputedStyle(node).opacity || "1");
         var i = 0;
         (function next() {
             if (node._ssAnimPreview !== token) { return; }
             if (i >= seq.length) { return; }
             var st = seq[i++];
             node.className = node.className.replace(/\s*\bspore-(anim|emph)-\S+/g, "");
+            SBS.slide(node, st.slide[0], st.slide[1], st.slide[2], st.slide[3]);
             void node.offsetWidth;
             node.style.animationDuration = (st.ms / 1000) + "s";
             if (st.ease) { node.style.animationTimingFunction = st.ease; }
@@ -19269,7 +20615,8 @@
             h: size.h || 30,
             offset_x: pl.offset_x || 0,
             offset_y: pl.offset_y || 0,
-            scale: Math.round(elementScale(el) * 1000) / 10
+            scale: Math.round(elementScale(el) * 1000) / 10,
+            rotation: ROTATE.turnOf(el)
         };
         $$("input[data-ss-layout]", host).forEach(function (inp) {
             var v = vals[inp.getAttribute("data-ss-layout")];
@@ -19817,10 +21164,11 @@
             evIn.type = "text";
             evIn.value = spec.event || "";
             evIn.spellcheck = false;
-            evIn.placeholder = "e.g. counter_update";
+            evIn.placeholder = streamdeckDefaultEvent(aid);
             evIn.setAttribute("data-ss-fkey", "event");
             evIn.addEventListener("change", function () {
-                spec.event = evIn.value.trim();
+                // Emptied: back to the name a new key gets (a key can't work without one).
+                spec.event = evIn.value.trim() || streamdeckDefaultEvent(cur.id);
                 evIn.value = spec.event;
                 refreshDupWarning();
                 pushHistory();
@@ -19904,11 +21252,11 @@
     /*
      * Point alert rules at the alert event this overlay gets (after the alert system changes).
      * A rule that listens to both alert events already gets the right one and stays as it is.
-     * Returns how many rules moved.
+     * Returns how many rules moved. list: only these blocks (pasted from another template).
      */
-    function migrateAlertRules() {
+    function migrateAlertRules(list) {
         var n = 0;
-        ((state.model && state.model.elements) || []).forEach(function (el) {
+        (list || (state.model && state.model.elements) || []).forEach(function (el) {
             ruleFeedsOf(el).forEach(function (feed) {
                 var events = ruleSourceEvents(feed);
                 if (!events.length || events.indexOf(templateAlertEvent()) >= 0) { return; }
@@ -19948,7 +21296,7 @@
         counter_increment: "hash", counter_decrement: "hash", counter_set: "hash", counter_reset: "hash",
         subathon_add: "hourglass", timer_start: "timer", timer_reset: "timer", timer_set: "timer",
         list_add: "list", wheel_spin: "wheel", confetti_burst: "party", set_text: "type", set_value: "progress",
-        show: "eye", show_for: "eye", toggle: "keypad", flash_class: "sparkles", play_media: "volume",
+        show: "eye", show_for: "eye", toggle: "keypad", flash_class: "sparkles", play_media: "volume", stop_media: "volume",
         train_add: "train", chart_add: "chart"
     };
 
@@ -20297,6 +21645,18 @@
             host.innerHTML = '<div class="ss-empty">Select a block to see its rules.</div>';
             return;
         }
+        if (MULTI.several()) {
+            host.innerHTML = '<div class="ss-empty">Several blocks are selected. Select one block to see its rules.</div>';
+            var pasteAll = CLIP.ruleButton(MULTI.ids());
+            if (pasteAll) {
+                var allRow = document.createElement("div");
+                allRow.className = "ss-rules__add";
+                allRow.appendChild(pasteAll);
+                host.appendChild(allRow);
+                upgradeNativeTitles(host);
+            }
+            return;
+        }
         if (isLegacyElement(el) || isReadOnlyLegacyElement(el)) {
             host.innerHTML = '<div class="ss-empty">' +
                 'This is a legacy template: what its blocks react to is written in ' +
@@ -20362,10 +21722,13 @@
         addBtn.title = "Make this block react when something happens on stream or a Stream Deck key is pressed";
         addBtn.addEventListener("click", function () { startNewRule(el); });
         addRow.appendChild(addBtn);
+        var pasteRuleBtn = CLIP.ruleButton([el.id]);
+        if (pasteRuleBtn) { addRow.appendChild(pasteRuleBtn); }
         if (feeds.length && recipes.length) { addRow.appendChild(buildRuleRecipeMenu(el, recipes)); }
         host.appendChild(addRow);
         upgradeNativeTitles(host);
         syncStartHiddenGhost(el);
+        syncEntranceHint(el);
     }
 
     /* The canvas draws start-hidden elements as ghosts; a rule change can flip that without a stage redraw. */
@@ -20394,25 +21757,31 @@
      * ------------------------------------------------------------------ */
     /* The middle of the part of the canvas you can see, in stage coordinates. */
     function visibleCanvasCenter() {
+        var box = visibleCanvasBox();
+        return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    }
+
+    function visibleCanvasBox() {
         var wrap = $("#ss-canvas-wrap");
         var stage = $("#ss-stage");
-        if (!wrap || !stage) { return { x: 0, y: 0 }; }
+        if (!wrap || !stage) { return { x: 0, y: 0, w: 0, h: 0 }; }
         var wr = wrap.getBoundingClientRect();
         var sr = stage.getBoundingClientRect();
         var left = Math.max(wr.left, sr.left);
         var right = Math.min(wr.right, sr.right);
         var top = Math.max(wr.top, sr.top);
         var bottom = Math.min(wr.bottom, sr.bottom);
-        var cx = right > left ? (left + right) / 2 : (sr.left + sr.right) / 2;
-        var cy = bottom > top ? (top + bottom) / 2 : (sr.top + sr.bottom) / 2;
-        return clientToStageLocal(cx, cy);
+        // Scrolled out of view: the middle of the canvas.
+        if (right <= left) { left = right = (sr.left + sr.right) / 2; }
+        if (bottom <= top) { top = bottom = (sr.top + sr.bottom) / 2; }
+        return ARRANGE.boxBetween(clientToStageLocal(left, top), clientToStageLocal(right, bottom));
     }
 
     /* Click or Enter on a palette block: add it centred in the visible canvas. */
     function addBlockAtCanvasCenter(type) {
         if (UI.modalOpen()) { return null; }
         var c = visibleCanvasCenter();
-        return addElement(type, c.x, c.y, {}, null, { centered: true });
+        return addElement(type, c.x, c.y, {}, null, { centered: true, grow: true, spot: true });
     }
 
     /*
@@ -20442,7 +21811,7 @@
         var at = typeof opts.x === "number" && typeof opts.y === "number" ? { x: opts.x, y: opts.y } : null;
         var c = at || visibleCanvasCenter();
         addElement(type, c.x, c.y, opts.props || {}, opts.parentId || null,
-            { centered: at ? !!opts.centered : true, category: opts.category });
+            { centered: at ? !!opts.centered : true, category: opts.category, grow: !at, spot: !at });
         if (!state.model || state.model.elements.length === before) { return null; }
         return state.selectedId;
     }
@@ -20514,11 +21883,11 @@
 
             // The block is centred under the pointer, like a click-add in the middle of the canvas.
             if (blockType) {
-                addElement(blockType, dropX, dropY, {}, parentPid || null, { centered: true });
+                addElement(blockType, dropX, dropY, {}, parentPid || null, { centered: true, grow: true });
             } else if (assetUrl) {
                 var t = assetElementType(assetKind);
                 if (t) {
-                    addElement(t, dropX, dropY, { src: assetUrl }, parentPid || null, { centered: true });
+                    addElement(t, dropX, dropY, { src: assetUrl }, parentPid || null, { centered: true, grow: true });
                 } else {
                     notifyAssetNotElement(assetKind);
                 }
@@ -20546,7 +21915,7 @@
                 chain = chain.then(function () {
                     if (!state.model || state.model.template_name !== result.template) { return null; }
                     return addElement(t, x + offset, y + offset, { src: up.entry ? up.entry.url : "" }, parentPid,
-                        { centered: true });
+                        { centered: true, grow: true });
                 });
             });
             if (notElements.length) {
@@ -20561,12 +21930,12 @@
      * than the area shrinks to fit, keeping its shape, and a drop near an edge moves in so
      * the whole block stays inside. A block dropped into a container uses the container's
      * size as the area. No area only keeps x/y from going negative. centered: (x, y) is the
-     * block's centre, not its top-left.
+     * block's centre, not its top-left. grow: times its usual size, for a big canvas.
      */
-    function fitNewElementBox(type, x, y, area, centered) {
+    function fitNewElementBox(type, x, y, area, centered, grow) {
         var sz = DEFAULT_SIZE[type] || { w: 100, h: 30 };
-        var w = sz.w;
-        var h = sz.h;
+        var w = Math.round(sz.w * (grow || 1));
+        var h = Math.round(sz.h * (grow || 1));
         var aw = area && area.w > 0 ? area.w : 0;
         var ah = area && area.h > 0 ? area.h : 0;
         if (aw && ah && (w > aw || h > ah)) {
@@ -20585,6 +21954,37 @@
         return { x: Math.round(px), y: Math.round(py), w: w, h: h };
     }
 
+    /* Blocks without fixed pixels of their own: the bigger numbers are all there is to a new big
+       one, so "Scale…" calls that 100%. The others keep their scale, which their look follows. */
+    var PLAIN_SCALE_TYPES = {
+        text: 1, counter: 1, data_display: 1, image: 1, video: 1, container: 1, progress_bar: 1, shape: 1, divider: 1,
+        gradient: 1, marquee: 1, clock: 1, timer: 1, list: 1, qr: 1, embed: 1
+    };
+
+    /* A new block on a big canvas: text, lines and corners as many times bigger as its box. */
+    function growNewElement(el, k) {
+        window.SporeCanvasTools.scaleElement(el, k, {
+            min: minElementSize(el), limits: scaleLimits(el.type), box: { w: el.size.w, h: el.size.h }
+        });
+        if (PLAIN_SCALE_TYPES[el.type]) { delete el.ui_scale; }
+        delete el.ui_exact;
+    }
+
+    /* Where a clicked block goes: the nearest free place, in the part of the canvas you can see. */
+    function freeNewElementBox(box, area) {
+        var seen = visibleCanvasBox();
+        var room = ARRANGE.contains(seen, { x: seen.x, y: seen.y, w: box.w, h: box.h }) ? seen : { x: 0, y: 0, w: area.w, h: area.h };
+        var others = (state.model.elements || []).filter(function (e) {
+            return e.size && e.type !== "audio" && !pidNorm(e.parent_id) && !isLegacyElement(e);
+        }).map(MULTI.stageBox).concat(PHONE.boxes());
+        var at = ARRANGE.freeSpot(box, others, room);
+        return {
+            x: Math.max(0, Math.min(at.x, Math.max(0, area.w - box.w))), y: Math.max(0, Math.min(at.y, Math.max(0, area.h - box.h))),
+            w: box.w, h: box.h
+        };
+    }
+
+    /* opts.grow: a size that suits a big canvas. opts.spot: not on top of another block. */
     function addElement(type, x, y, propsOverride, parentIdMaybe, opts) {
         if (!state.model) { return null; }
         if (!ELEMENT_PROP_SCHEMA[type]) { return null; }
@@ -20626,13 +22026,18 @@
             setPendingLayerCategory(null);
             var design = state.model.design || {};
             // Inside a container the block fits and stays within the container, like on the canvas.
-            var parSize = par && par.size ? par.size : null;
-            var area = parSize
-                ? { w: Number(parSize.w) || 0, h: Number(parSize.h) || 0 }
+            var area = par && par.size
+                ? containerInnerSize(par)
                 : (par ? null : { w: Number(design.width) || 0, h: Number(design.height) || 0 });
-            var box = fitNewElementBox(type, x, y, area, !!(opts && opts.centered));
-            var id = uniqueElementId(type);
-            var props = Object.assign({}, DEFAULT_PROPS[type] || {}, propsOverride || {});
+            var grow = opts && opts.grow && type !== "audio" && DEFAULT_SIZE[type]
+                ? ARRANGE.newBlockScale(DEFAULT_SIZE[type], canvasDesignSize(), area) : 1;
+            var box = fitNewElementBox(type, x, y, area, !!(opts && opts.centered), grow);
+            if (opts && opts.spot && !par && area.w > 0 && area.h > 0) { box = freeNewElementBox(box, area); }
+            var named = (opts && opts.idPrefix) || "";
+            var id = named && !elementByIdFromModel(named) ? named : uniqueElementId(named || type);
+            // An older version left marks of deleted blocks behind: the new one doesn't take them over.
+            setLayerFlags(layerFlagsOf([id]), false);
+            var props = Object.assign(STYLE.newProps(type, DEFAULT_PROPS), propsOverride || {});
             Object.keys(props).forEach(function (k) { props[k] = ownCopy(props[k]); });
             var el = {
                 id: id,
@@ -20641,6 +22046,8 @@
                 position: { x: box.x, y: box.y },
                 size: { w: box.w, h: box.h },
                 props: props,
+                // W and H are the size you see, border included (older blocks don't have this mark).
+                border_inside: true,
                 bindings: []
             };
             if (pid) {
@@ -20655,7 +22062,10 @@
             }
             if (type === "data_display") { ensureDataDisplayDefaults(el); }
             if (type === "image") { ensureImageSrcDefaults(el); }
-            if (type === "progress_bar") { ensureProgressBarDefaults(el); }
+            if (type === "progress_bar") {
+                ensureProgressBarDefaults(el);
+                if (!el.props.bar_shape) { el.props.bar_shape = "right"; }
+            }
             if (type === "shape") { ensureShapeDefaults(el); }
             if (type === "divider") { ensureDividerDefaults(el); }
             if (type === "gradient") { ensureGradientDefaults(el); }
@@ -20667,6 +22077,8 @@
             }
             if (type === "subathon_timer") { ensureTimerDynamicControl(el); }
             if (type === "wheel") { ensureWheelDefaults(el); }
+            if (type === "list" && !(propsOverride && propsOverride.fill_last != null)) { el.props.fill_last = el.props.max_items; }
+            if (type === "leaderboard" || type === "credits") { el.props.skip_hidden = true; }
             if (type === "stat_card") { ensureStatCardDefaults(el); }
             if (type === "list" || type === "poll" || type === "prediction" || type === "now_playing" || type === "confetti" ||
                     type === "emote_rain" || type === "train_meter" || type === "leaderboard" || type === "subathon_timer" ||
@@ -20688,12 +22100,21 @@
             } else {
                 el.data_feed = [];
             }
+            if (opts && opts.size) { el.size = Object.assign({}, opts.size); }
+            if (opts && opts.prepare) { opts.prepare(el); }
+            // A list added with its own row text keeps it: the first rule gets the same words.
+            if (type === "list" && propsOverride && propsOverride.row_template && el.data_feed[0]) {
+                el.data_feed[0].value.text = propsOverride.row_template;
+            }
+            syncListRowTemplate(el);
+            if (grow > 1) { growNewElement(el, grow); }
             if (pid) { ensurePlacementDefaults(el); }
             state.model.elements = state.model.elements || [];
             state.model.elements.push(el);
+            if (pid) { Stacks.insertAt(el, Number(x) || 0, Number(y) || 0); }
             normalizeParentLinksAndReorderLive();
             onLayoutTimingChanged();
-            state.selectedId = id;
+            state.selectedId = (opts && opts.selectId) || id;
             pushHistory();
             renderAll();
             modelTouch();
@@ -20958,8 +22379,8 @@
                 type: "info",
                 title: uploaded ? "Font added to this template's assets" : "Fonts aren't canvas blocks",
                 message: uploaded
-                    ? "Fonts aren't canvas blocks, so nothing was added to the canvas."
-                    : "A font can't be placed on the canvas. Drag an image, sound or video instead."
+                    ? "It is now at the top of every Font list: select a text block and open Style on the Design tab."
+                    : "Select a text block and pick this font in Style on the Design tab: it is at the top of the Font list."
             });
             return;
         }
@@ -20995,7 +22416,7 @@
             return null;
         }
         var el = selectedElement();
-        if (el && el.type === t) {
+        if (el && el.type === t && !MULTI.several()) {
             el.props = el.props || {};
             el.props.src = file.url;
             pushHistory();
@@ -21005,11 +22426,19 @@
         }
         if (!state.model || UI.modalOpen()) { return null; }
         var c = visibleCanvasCenter();
-        return addElement(t, c.x, c.y, { src: file.url }, null, { centered: true });
+        return addElement(t, c.x, c.y, { src: file.url }, null, { centered: true, grow: true, spot: true });
     }
 
     function renderAssets(snapshot) {
+        var fontsBefore = templateFonts().map(function (f) { return f.filename; }).join("|");
         state.assetSnapshot = snapshot || null;
+        if (noteAssetTimes(snapshot && snapshot.files)) { renderStage(); }
+        window.SporeMediaField.refresh();
+        if (templateFonts().map(function (f) { return f.filename; }).join("|") !== fontsBefore) {
+            $$("select[data-ss-fonts]").forEach(function (sel) { if (sel.ssRefill) { sel.ssRefill(); } });
+            var bar = window.SporeStudioFloatbar;
+            if (bar && bar.update) { bar.update(); }
+        }
         var grid = $("#ss-asset-grid");
         grid.innerHTML = "";
         var assetCount = $("#ss-count-assets");
@@ -21033,9 +22462,9 @@
             var kind = assetKindOf(file);
             card.title = assetElementType(kind)
                 ? file.name + " · drag onto the canvas, or double-click (or press Enter) to put it in the selected " + kind + " element or add it to the canvas"
-                : file.name + " · " + (kind === "font" ? "fonts" : "files like this") + " can't go on the canvas";
+                : file.name + " · " + (kind === "font" ? "select a text block and pick it in the Font list" : "files like this can't go on the canvas");
             var thumb = kind === "image"
-                ? '<img src="' + escapeHtml(file.url) + '" alt="" loading="lazy" draggable="false">'
+                ? '<img src="' + escapeHtml(currentFileUrl(file.url)) + '" alt="" loading="lazy" draggable="false">'
                 : UI.icon(kind === "audio" ? "volume" : (kind === "video" ? "film" : (kind === "font" ? "type" : "file")));
             card.innerHTML =
                 '<div class="ss-asset__thumb">' + thumb + "</div>" +
@@ -21053,6 +22482,16 @@
                 deleteAsset(file);
             });
             card.appendChild(remove);
+            if (kind === "audio" || kind === "video") {
+                var screen = document.createElement("div");
+                screen.className = "ss-asset__screen";
+                screen.hidden = true;
+                card.querySelector(".ss-asset__thumb").appendChild(screen);
+                var hear = window.SporeMediaField.playButton(function () { return currentFileUrl(file.url); },
+                    { kind: kind, small: true, name: file.name, screen: screen });
+                hear.className += " ss-asset__play";
+                card.appendChild(hear);
+            }
             card.addEventListener("dragstart", function (ev) {
                 ev.dataTransfer.setData("text/spore-asset", file.url);
                 ev.dataTransfer.setData("text/spore-asset-kind", kind);
@@ -21071,12 +22510,6 @@
             });
             grid.appendChild(card);
         });
-        var selEl = selectedElement();
-        var typing = document.activeElement && $("#ss-properties-host") &&
-            $("#ss-properties-host").contains(document.activeElement) && typingTarget(document.activeElement);
-        if (selEl && selEl.type === "image" && state.selectedId && !typing) {
-            renderProperties();
-        }
     }
 
     function escapeHtml(s) {
@@ -21116,8 +22549,8 @@
                 notify({
                     type: "warning",
                     title: "Couldn't load the assets for “" + name + "”",
-                    message: "The Assets panel may be empty even though the files are still there.",
-                    hint: "Choose Reload from disk in the ⋯ menu to try again.",
+                    message: "The Media panel may be empty even though the files are still there.",
+                    hint: "Click Reload at the top to try again.",
                     details: errorDetails(err),
                     dedupe: "assets_list:" + name
                 });
@@ -21165,6 +22598,7 @@
                 var data = res.data;
                 state.templates.spore = data.spore_templates || [];
                 state.templates.legacy = data.legacy_templates || [];
+                state.templates.edited = data.edited || {};
                 var sel = $("#ss-template-select");
                 sel.innerHTML = "";
                 state.templates.spore.forEach(function (name) {
@@ -21242,11 +22676,13 @@
                         !Array.isArray(model.elements)) {
                     throw requestError(res, "GET /api/spore-studio/model/" + name);
                 }
+                takeLoadedRevision(model);
                 state.model = normalizeModel(model);
                 state.selectedId = null;
                 state.history = [];
                 state.future = [];
                 state.pendingCategory = null;
+                if (window.SporeObsOffer) { window.SporeObsOffer.hide(); }
                 state.previewWidth = null;
                 state.previewHeight = null;
                 state.previewSizeSource = "";
@@ -21274,6 +22710,7 @@
                 }
                 showModelLoadState();
                 tellBrokenLinks();
+                if (unsavedWork) { unsavedWork.offer(); }
             })
             .catch(function (err) {
                 if (loadSeq !== state.loadSeq) { return; }
@@ -21283,15 +22720,27 @@
                 if (sel) { sel.value = state.model ? state.model.template_name : ""; }
                 if (state.model) { showModelLoadState(); }
                 else { setLoadState("Couldn't open “" + name + "”", "error"); }
+                var reached = !!(err && err.status);
                 notify({
                     type: "error",
                     title: "Couldn't open “" + name + "”",
-                    message: "Spore Studio couldn't load this template. It may have been renamed or deleted, or its files may be damaged.",
-                    hint: "Choose it again from the template list or choose Reload from disk in the ⋯ menu. If it still fails, check its files in the templates folder.",
+                    message: reached
+                        ? "Spore Studio couldn't load this template. It may have been renamed or deleted, or its files may be damaged."
+                        : "Spore Studio couldn't reach Mycelian.",
+                    hint: reached
+                        ? "Choose it again from the template list, or click Reload at the top. If it still fails, check its files in the templates folder."
+                        : "Make sure Mycelian is running, then open it again.",
                     details: errorDetails(err, "GET /api/spore-studio/model/" + name),
                     dedupe: "open:" + name
                 });
             });
+    }
+
+    /* Which version of the saved template this is. Kept beside the model (Undo must not bring an
+       old one back) and sent with every save, so the server can tell when another window saved. */
+    function takeLoadedRevision(model) {
+        state.loadedRevision = String((model && model.loaded_revision) || "");
+        if (model) { delete model.loaded_revision; }
     }
 
     function normalizeModel(model) {
@@ -21454,7 +22903,146 @@
         });
     }
 
-    function saveCurrent() {
+    /*
+     * The saved template isn't the one this window loaded. Resolves once the user answered (and a
+     * save that follows is done). Nothing of theirs or ours is lost without choosing it.
+     */
+    function resolveSaveConflict(name, conflict, newName) {
+        if (conflict === "renamed" && newName) {
+            // The news didn't reach this window (its connection was down): follow it now, then save.
+            return followRename(name, newName).then(function () { return isCurrentTemplate(newName) ? saveCurrent() : null; });
+        }
+        var gone = conflict === "gone";
+        return UI.confirm({
+            icon: "alert",
+            title: gone ? "“" + name + "” doesn't exist anymore" : "“" + name + "” was changed in another window",
+            message: gone
+                ? "It was deleted after you opened it here. Your version is still in this window. Save it to make the template again."
+                : "It was saved somewhere else after you opened it here. Save mine anyway replaces that version. " +
+                    "Load theirs opens it and drops your unsaved changes.",
+            cancel: "Keep editing",
+            alt: gone ? "" : "Load theirs",
+            ok: gone ? "Save it again" : "Save mine anyway",
+            focusCancel: true
+        }).then(function (answer) {
+            if (!isCurrentTemplate(name)) { return null; }
+            if (answer === "alt") { return loadTemplate(name); }
+            return answer === true ? saveCurrent({ overwrite: true }) : null;
+        });
+    }
+
+    /*
+     * A template was renamed (Source Settings). The layout open here, unsaved edits included, goes
+     * along: its name, its media addresses, rules and Stream Deck keys; also when it is another
+     * template that uses the renamed one. Resolves true when the open layout is up to date.
+     */
+    function followRename(oldName, newName) {
+        if (!state.model) { return Promise.resolve(false); }
+        var own = isCurrentTemplate(oldName);
+        var name = state.model.template_name;
+        commitFocusedField();
+        var revision = state.revision || 0;
+        return waitForSaves().then(function () {
+            if (!isCurrentTemplate(name)) { return null; }
+            revision = state.revision || 0;
+            return fetchJson("/api/spore-studio/follow-rename", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ model: state.model, old: oldName, new: newName, loaded_revision: state.loadedRevision || "" })
+            });
+        }).then(function (res) {
+            if (!res || !isCurrentTemplate(name)) { return false; }
+            if (!res.ok || !res.data || !res.data.model) {
+                throw requestError(res, "POST /api/spore-studio/follow-rename (" + oldName + ", " + newName + ")");
+            }
+            // Something was edited meanwhile: take that along too.
+            if ((state.revision || 0) !== revision) { return followRename(oldName, newName); }
+            state.loadedRevision = String(res.data.loaded_revision || "");
+            if (own && unsavedWork) { unsavedWork.renamed(oldName, newName); }
+            if (!res.data.changed) { return true; }
+            var wasDirty = !!state.dirty;
+            var selected = state.selectedId;
+            clearHistoryDebounce();
+            if (feedDialog) { closeFeedDialog(); }
+            state.model = normalizeModel(res.data.model);
+            state.selectedId = selected && elementByIdFromModel(selected) ? selected : null;
+            // Undo starts again here: an older step would bring the old name back.
+            state.history = [];
+            state.future = [];
+            renderAll();
+            renderPreviewMockToolbar();
+            pushHistory();
+            if (wasDirty) { state.savedSignature = null; } else { markSavedState(); }
+            setDirty(wasDirty);
+            updateHistoryButtons();
+            refreshAssetsForCurrent();
+            refreshPreview();
+            if (own) {
+                uiPrefSet(LAST_TEMPLATE_KEY, newName);
+                updateTemplateInUrl(newName);
+                syncTemplateSelect();
+                notifyShell();
+                notify({
+                    type: "info",
+                    title: "“" + oldName + "” is now called “" + newName + "”",
+                    message: wasDirty ? "Your unsaved changes here came along." : "",
+                    dedupe: "renamed:" + newName
+                });
+            }
+            return true;
+        }).catch(function (err) {
+            console.error("Follow rename failed", err);
+            notify({
+                type: "warning",
+                title: "“" + oldName + "” is now called “" + newName + "”",
+                message: "Spore Studio couldn't update what is open here.",
+                hint: "Click Save to try again, or Reload at the top to open the saved version.",
+                details: errorDetails(err, "POST /api/spore-studio/follow-rename"),
+                dedupe: "rename_failed:" + newName
+            });
+            return false;
+        });
+    }
+
+    /* The open template was deleted in Source Settings or in another window. */
+    function openTemplateDeleted(name) {
+        if (!isCurrentTemplate(name) || state.deleting === name) { return; }
+        if (state.dirty) {
+            notify({
+                type: "warning",
+                title: "“" + name + "” was deleted",
+                message: "Your unsaved changes are still here. Save to make the template again.",
+                dedupe: "deleted:" + name
+            });
+            return;
+        }
+        closePreviewDialog();
+        loadTemplate("");
+        updateDeleteTemplateButton();
+        updateTemplateInUrl("");
+        showHomeScreen();
+        notify({ type: "info", title: "“" + name + "” was deleted", dedupe: "deleted:" + name });
+    }
+
+    /*
+     * News about a template from outside this window: "spore_template_renamed" {old, new} or
+     * "spore_template_deleted" {name}. It comes from the overlay server (socket) and, in the app,
+     * from the app window too, so the same news twice in a row counts once.
+     */
+    var lastTemplateNews = { key: "", at: 0 };
+    function onTemplateNews(kind, data) {
+        data = data || {};
+        var renamed = kind === "spore_template_renamed" && data.old && data.new;
+        if (!renamed && !(kind === "spore_template_deleted" && data.name)) { return; }
+        var key = JSON.stringify(renamed ? [kind, data.old, data.new] : [kind, data.name]);
+        if (lastTemplateNews.key === key && Date.now() - lastTemplateNews.at < 15000) { return; }
+        lastTemplateNews = { key: key, at: Date.now() };
+        var followed = renamed ? followRename(String(data.old), String(data.new)) : openTemplateDeleted(String(data.name));
+        refreshTemplateList().then(notifyShell, function () { /* it reported that itself */ });
+        return followed;
+    }
+
+    function saveCurrent(opts) {
         if (!state.model) { return; }
         // Both blur the field being typed in so Save includes it; one memo puts focus and caret back after both.
         var typingIn = focusMemo();
@@ -21475,25 +23063,45 @@
         return fetchJson("/api/spore-studio/save", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: state.model })
+            body: JSON.stringify({
+                model: state.model, loaded_revision: state.loadedRevision || "", overwrite: !!(opts && opts.overwrite),
+                draft_owner: window.SporeUnsavedWork ? window.SporeUnsavedWork.owner : ""
+            })
         })
             .then(function (res) {
+                if (res.status === 409 && res.data && res.data.conflict) {
+                    state.saveQueued = false;
+                    return { conflict: res.data.conflict, newName: res.data.new_name };
+                }
                 if (!res.ok || (res.data && res.data.ok === false)) {
                     throw requestError(res, "POST /api/spore-studio/save (" + name + ")");
                 }
                 // Edits made while the save was running are not in it: keep them marked unsaved.
                 // (Undo/Redo back to exactly what was sent clears it later.)
                 if (state.model && state.model.template_name === name) {
+                    state.loadedRevision = String(res.data.loaded_revision || "");
+                    if (state.templates.edited) { state.templates.edited[name] = Date.now() / 1000; }
                     markSavedState(sentSignature);
                     if ((state.revision || 0) === sentRevision) { setDirty(false); }
                 }
                 var scenes = window.MycelianContainerEditor;
                 if (scenes && scenes.templateSaved) { scenes.templateSaved(sentInfo); }
                 notify({ type: "success", title: "Saved “" + name + "”" });
+                if (window.SporeObsOffer) { window.SporeObsOffer.saved(name, addTemplateToObs); }
                 warnAdvancedJsProblems(name);
                 refreshPreview(true);
+                return { reload: !!res.data.reload };
             })
-            .then(finishSave, function (err) {
+            .then(function (done) {
+                finishSave();
+                if (done.conflict) { return resolveSaveConflict(name, done.conflict, done.newName); }
+                // A legacy template with two boxes for one setting: show the saved value in both.
+                if (done.reload && isCurrentTemplate(name) && !state.dirty && !state.saving) {
+                    var selected = state.selectedId;
+                    return loadTemplate(name).then(function () { if (selected && isCurrentTemplate(name)) { selectElementById(selected); } });
+                }
+                return null;
+            }, function (err) {
                 finishSave();
                 return Promise.reject(err);
             })
@@ -21768,6 +23376,11 @@
         var iframe = $("#ss-preview-iframe");
         if (!viewport || !iframe) { return; }
         var size = previewDesignSize();
+        if (state.previewZoomAuto) {
+            var whole = previewFitZoomPct(size);
+            if (whole) { state.previewZoomFit = whole < 100; }
+            if (!state.previewZoomFit) { state.previewZoomPct = 100; }
+        }
         if (state.previewZoomFit) {
             var fitPct = previewFitZoomPct(size);
             if (fitPct) { state.previewZoomPct = fitPct; }
@@ -21837,6 +23450,25 @@
         if (resized && state.previewZoomFit) { applyPreviewLayout(); }
     }
 
+    /* The zoom someone picked is there again the next time, also after a restart. */
+    function choosePreviewZoom(fit, pct) {
+        state.previewZoomAuto = false;
+        state.previewZoomFit = fit;
+        if (!fit) { state.previewZoomPct = pct; }
+        /* Next to a rule window Preview has a zoom of its own. */
+        if (!feedPreviewUndock) { uiPrefSet(PREVIEW_ZOOM_KEY, fit ? "fit" : String(pct)); }
+        applyPreviewLayout();
+    }
+
+    function recallPreviewZoom() {
+        var kept = uiPrefGet(PREVIEW_ZOOM_KEY);
+        var pct = parseInt(kept, 10);
+        state.previewZoomAuto = kept !== "fit" && !(pct >= PREVIEW_ZOOM_MIN && pct <= PREVIEW_ZOOM_MAX);
+        if (state.previewZoomAuto) { return; }
+        state.previewZoomFit = kept === "fit";
+        if (!state.previewZoomFit) { state.previewZoomPct = pct; }
+    }
+
     function setupPreviewZoom() {
         var zoomRange = $("#ss-preview-zoom-range");
         var zoomReset = $("#ss-preview-zoom-reset");
@@ -21846,23 +23478,17 @@
         var sizeReset = $("#ss-preview-size-reset");
         if (zoomRange) {
             zoomRange.addEventListener("input", function () {
-                state.previewZoomFit = false;
-                state.previewZoomPct = parseInt(zoomRange.value, 10) || 100;
-                applyPreviewLayout();
+                choosePreviewZoom(false, parseInt(zoomRange.value, 10) || 100);
             });
         }
         if (zoomReset) {
             zoomReset.addEventListener("click", function () {
-                state.previewZoomFit = false;
-                state.previewZoomPct = 100;
-                applyPreviewLayout();
+                choosePreviewZoom(false, 100);
             });
         }
         if (zoomFit) {
             zoomFit.addEventListener("click", function () {
-                state.previewZoomFit = !state.previewZoomFit;
-                if (!state.previewZoomFit) { state.previewZoomPct = 100; }
-                applyPreviewLayout();
+                choosePreviewZoom(!state.previewZoomFit, 100);
             });
         }
         /*
@@ -21943,14 +23569,16 @@
         syncPreviewButton(true);
         /* A block with many test buttons gets room for them, and the whole template in view. */
         var roomy = ((state.model && state.model.preview_mocks) || []).some(function (a) { return !!a.group; });
+        if (!wasOpen && !feedPreviewUndock) { recallPreviewZoom(); }
         if (roomy && !dlg.classList.contains("ss-preview-dialog--roomy")) {
             dlg.classList.add("ss-preview-dialog--roomy");
-            state.previewZoomFit = true;
+            if (state.previewZoomAuto) { state.previewZoomFit = true; }
         }
         clampPreviewDialog();
         applyPreviewLayout();
         refreshPreview(true);
         fetchPreviewResolution();
+        window.SporeCanvasBackground.previewOpened();
     }
 
     function closePreviewDialog() {
@@ -22003,6 +23631,8 @@
         if (act.data && typeof act.data === "object") {
             body.data = act.data;
         }
+        /* Your own name, amount... (test_alert.js). */
+        if (act.alert) { body.alert = act.alert; }
         announceTest("sending", act.event, act.alert_type);
         fetchJson("/api/spore-studio/preview/emit", {
             method: "POST",
@@ -22087,6 +23717,62 @@
         return group;
     }
 
+    /* The form of a test alert with your own details (test_alert.js), or null while the catalog loads. */
+    function buildTestAlert(opts) {
+        var kinds = feedCatalog().test_alerts || [];
+        if (!window.SporeTestAlert || !kinds.length) { return null; }
+        return window.SporeTestAlert.build(Object.assign({
+            kinds: kinds, longest: feedCatalog().longest_name, prefs: window.SporeUiPrefs,
+            formRow: formRow, inputEl: inputEl, numberEl: numberEl, buildChoiceSelect: buildChoiceSelect
+        }, opts));
+    }
+
+    /* "Custom…" in Preview's alert buttons: the form opens under the buttons and stays as it is
+       when they are drawn again. */
+    var previewTestAlert = null;
+    function togglePreviewTestAlert(open) {
+        var panel = $("#ss-preview-custom");
+        if (!panel) { return; }
+        if (open && !previewTestAlert) {
+            previewTestAlert = buildTestAlert({
+                onSend: function (values, times) {
+                    for (var i = 0; i < times; i += 1) {
+                        _emitPreviewMock({ event: templateAlertEvent(), alert_type: values.kind, alert: values });
+                    }
+                }
+            });
+            if (previewTestAlert) { panel.appendChild(previewTestAlert.node); }
+        }
+        /* The window grows by the form, so the overlay stays in view; closing it gives the room back. */
+        var dlg = $("#ss-preview-dialog");
+        var sized = dlg && !dlg.classList.contains("is-docked") && panel.hidden === !!open;
+        var before = sized ? panel.offsetHeight : 0;
+        panel.hidden = !open || !previewTestAlert;
+        if (sized && previewDialogOpen()) {
+            dlg.style.height = Math.max(200, Math.min(window.innerHeight - 16, dlg.clientHeight + panel.offsetHeight - before)) + "px";
+            clampPreviewDialog();
+        }
+        var btn = $("#ss-preview-mocks [data-ta=open]");
+        if (btn) { btn.setAttribute("aria-expanded", panel.hidden ? "false" : "true"); btn.classList.toggle("is-on", !panel.hidden); }
+        if (previewDialogOpen()) { applyPreviewLayout(); }
+        if (open && !panel.hidden) { previewTestAlert.focus(); }
+    }
+
+    function appendCustomAlertButton(group) {
+        var panel = $("#ss-preview-custom");
+        if (!panel || !window.SporeTestAlert) { return; }
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ss-btn ss-btn--ghost" + (panel.hidden ? "" : " is-on");
+        btn.textContent = "Custom…";
+        btn.setAttribute("data-ta", "open");
+        btn.setAttribute("aria-controls", "ss-preview-custom");
+        btn.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+        bindTip(btn, "Send an alert with your own name, amount, tier, months and message");
+        btn.addEventListener("click", function () { togglePreviewTestAlert(panel.hidden); });
+        group.appendChild(btn);
+    }
+
     /**
      * Build mock emit buttons in the preview dialog from ``preview_mocks``
      * (Spore templates) or the full event registry (legacy templates).
@@ -22112,7 +23798,11 @@
                 return !a.group && !_isAlertPreviewMock(a) && !(a.data && keyEvents[a.event]);
             });
             if (alertMocks.length) {
-                _appendPreviewMockButtons(_previewMockGroup(host, "Alerts:"), alertMocks);
+                var alertGroup = _previewMockGroup(host, "Alerts:");
+                appendCustomAlertButton(alertGroup);
+                _appendPreviewMockButtons(alertGroup, alertMocks);
+            } else if ($("#ss-preview-custom")) {
+                $("#ss-preview-custom").hidden = true;
             }
             if (otherMocks.length) {
                 _appendPreviewMockButtons(_previewMockGroup(host, "Other:"), otherMocks);
@@ -22600,6 +24290,7 @@
                     if (!res.ok) { throw requestError(res, "POST /api/spore-studio/create (" + payload.name + ")"); }
                     created = true;
                     close();
+                    if (window.SporeObsOffer) { window.SporeObsOffer.created(payload.name); }
                     notify({ type: "success", title: "Created “" + payload.name + "”" });
                     return refreshTemplateList().then(function () {
                         $("#ss-template-select").value = payload.name;
@@ -22688,24 +24379,21 @@
     var outlineClickSelect = false;
 
     function selectFromOutline(el, viaKeyboard) {
-        state.selectedId = el.id;
+        MULTI.put([el.id]);
+        MULTI.anchor(el.id);
         outlineClickSelect = true;
         renderInspector();
         if (!viaKeyboard) { focusCanvas(); }
         renderOutline();
         outlineClickSelect = false;
-        $$(".ss-element", $("#ss-stage")).forEach(function (n) {
-            n.classList.toggle(
-                "selected", n.dataset.sporeId === el.id
-            );
-        });
+        paintSelection();
         // Bring the element into view on a zoomed or scrolled canvas.
         var node = $(".ss-element[data-spore-id=\"" + cssEscapeSs(el.id) + "\"]", $("#ss-stage"));
         if (node && node.scrollIntoView) {
             try { node.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (err) {}
         }
         if (viaKeyboard) {
-            var row = $(".ss-outline-row.selected", $("#ss-outline-list"));
+            var row = layerRowFor(el.id);
             if (row) {
                 try { row.focus({ preventScroll: true }); } catch (err2) { row.focus(); }
             }
@@ -22739,6 +24427,7 @@
         var legacy = isLegacyModel();
 
         var grouped = layersGrouped();
+        outsideShown = outsideCanvasIds().join("\n");
         host.classList.toggle("is-grouped", grouped);
         host.appendChild(buildLayersBar(legacy, grouped));
 
@@ -22792,7 +24481,7 @@
             host.appendChild(group);
         });
         // One Tab stop for the whole list (the selected row, else the first); arrows move inside it.
-        var selectedRow = $(".ss-outline-row.selected", host);
+        var selectedRow = layerRowFor(state.selectedId);
         syncLayerRovingTab(selectedRow || $(".ss-outline-row[data-layer-id]", host));
         // A selection made elsewhere (canvas, undo, a new block) scrolls its row into view.
         if (selectedRow && state.selectedId !== outlineScrolledId && !outlineClickSelect && selectedRow.scrollIntoView) {
@@ -22825,6 +24514,8 @@
     var LAYER_STATE_MAX_CHARS = 1990;
     var LAYER_IS_MAC = /Mac|iPhone|iPad/.test((window.navigator && navigator.platform) || "");
     var layerStateCache = { raw: undefined, data: {} };
+    // Marks of the blocks just deleted, for the undo step of that delete (pushHistory takes them).
+    var removedLayerFlags = null;
     var layerRename = null;
     // Rename… picked in a menu opened on a layer row: Enter / Esc go back to the row.
     var layerRenameFromRow = false;
@@ -22991,11 +24682,39 @@
             if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) { return; }
             if (ev.key === "ArrowRight" && kind === "hide") { focusLayerButton(el.id, "lock"); }
             else if (ev.key === "ArrowLeft" && kind === "lock") { focusLayerButton(el.id, "hide"); }
+            else if (ev.key === "ArrowLeft" && focusLayerButton(el.id, "outside")) { /* the warning sign */ }
             else if (ev.key === "ArrowLeft" || ev.key === "Escape") { focusLayerRow(el.id); }
             else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
                 var row = layerRowFor(el.id);
                 if (row) { moveLayerRowFocus(row, ev.key); }
             } else { return; }
+            ev.preventDefault();
+            ev.stopPropagation();
+        });
+        return btn;
+    }
+
+    /* The warning sign of a block outside the canvas: always visible, a click brings it back. */
+    function layerOutsideButton(el) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.tabIndex = -1;
+        btn.className = "ss-layer-btn ss-layer-btn--outside is-on";
+        btn.innerHTML = UI.icon("alert");
+        bindTip(btn, "Outside the canvas, so OBS doesn't show it. Click to bring it back.");
+        btn.setAttribute("aria-label", el.id + " is outside the canvas. Bring it back");
+        btn.addEventListener("mousedown", function (ev) { ev.stopPropagation(); });
+        btn.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            ev.preventDefault();
+            bringBackOntoCanvas(el.id);
+            focusLayerRow(el.id);
+        });
+        btn.addEventListener("keydown", function (ev) {
+            if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) { return; }
+            if (ev.key === "ArrowRight") { focusLayerButton(el.id, "hide"); }
+            else if (ev.key === "ArrowLeft" || ev.key === "Escape") { focusLayerRow(el.id); }
+            else { return; }
             ev.preventDefault();
             ev.stopPropagation();
         });
@@ -23024,7 +24743,8 @@
         }
         var hidden = isEditorHidden(el.id);
         var locked = isLocked(el.id);
-        if (el.id === state.selectedId) { row.classList.add("selected"); }
+        var isSelected = MULTI.has(el.id);
+        if (isSelected) { row.classList.add("selected"); }
         if (hidden) { row.classList.add("is-editor-hidden"); }
         else if (hiddenUp) { row.classList.add("is-hidden-inherited"); }
         if (locked) { row.classList.add("is-locked"); }
@@ -23059,18 +24779,22 @@
         }
         var actions = document.createElement("span");
         actions.className = "ss-outline-row__actions";
+        var outside = !legacy && outsideCanvas(el);
+        if (outside) { actions.appendChild(layerOutsideButton(el)); }
         actions.appendChild(layerToggleButton("hide", el, hidden));
         actions.appendChild(layerToggleButton("lock", el, locked));
         row.appendChild(actions);
-        var state2 = (hidden || hiddenUp ? " · hidden in the editor" : "") + (locked || lockedUp ? " · locked" : "");
+        var state2 = (hidden || hiddenUp ? " · hidden in the editor" : "") + (locked || lockedUp ? " · locked" : "") +
+            (outside ? " · outside the canvas" : "");
         row.title = el.id + " · " + (BLOCK_LABELS[el.type] || el.type) + " · layer group “" + group + "”" + state2 +
-            "\n↑ ↓ move · Enter selects · Shift+H hide · Shift+L lock · F2 rename";
+            "\n↑ ↓ move · Enter selects · Shift+↑ ↓ selects several · Shift+H hide · Shift+L lock · F2 rename";
         row.tabIndex = -1;
         row.setAttribute("role", "button");
-        row.setAttribute("aria-pressed", el.id === state.selectedId ? "true" : "false");
+        row.setAttribute("aria-pressed", isSelected ? "true" : "false");
         row.addEventListener("click", function (ev) {
             if (layerDragJustEnded) { return; }
             if (ev.target && ev.target.closest && ev.target.closest(".ss-outline-row__actions, .ss-layer-rename")) { return; }
+            if (layerRowPicks(ev, el.id)) { return; }
             if (ev.detail >= 2 && !legacy) {
                 beginRename(el.id);
                 return;
@@ -23081,15 +24805,25 @@
             if (ev.target !== row) { return; }
             if (ev.key === "Enter" || ev.key === " ") {
                 ev.preventDefault();
-                selectFromOutline(el, true);
+                if (!layerRowPicks(ev, el.id, true)) { selectFromOutline(el, true); }
                 return;
             }
             if (ev.ctrlKey || ev.metaKey || ev.altKey) { return; }
+            if (ev.shiftKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown") && !legacy) {
+                // The selection grows (or shrinks) to the next row.
+                ev.preventDefault();
+                if (!MULTI.has(el.id)) { MULTI.set([el.id], el.id); MULTI.anchor(el.id); }
+                moveLayerRowFocus(layerRowFor(el.id), ev.key);
+                var onRow = layerRowKeyTarget(document.activeElement);
+                if (onRow) { layerRowPicks(ev, onRow.getAttribute("data-layer-id"), true); }
+                return;
+            }
             var k = shortcutKey(ev);
             if (ev.shiftKey && (k === "h" || k === "l")) {
                 // Shift+H / Shift+L: the eye and lock, without the mouse.
                 ev.preventDefault();
-                if (k === "h") { setEditorHidden(el.id, !isEditorHidden(el.id)); }
+                if (MULTI.groupHas(el.id)) { MULTI.toggleMark(k); }
+                else if (k === "h") { setEditorHidden(el.id, !isEditorHidden(el.id)); }
                 else { setLocked(el.id, !isLocked(el.id)); }
                 return;
             }
@@ -23107,10 +24841,25 @@
             if (ev.target && ev.target.closest && ev.target.closest(".ss-layer-rename")) { return; }
             ev.preventDefault();
             if (Date.now() - layerMenuOpenedAt < 400) { return; }
-            if (state.selectedId !== el.id) { selectFromOutline(el, true); }
+            if (!MULTI.has(el.id)) { selectFromOutline(el, true); }
             openElementMenu(el.id, layerRowFor(el.id) || { x: ev.clientX, y: ev.clientY });
         });
         return row;
+    }
+
+    /* A click or key on a layer row with Ctrl/Cmd adds the block or takes it out; with Shift
+       everything from the last picked row to this one. False without either. */
+    function layerRowPicks(ev, id, viaKeyboard) {
+        if (isLegacyModel() || !(ev.shiftKey || ev.ctrlKey || ev.metaKey)) { return false; }
+        outlineClickSelect = true;
+        if (ev.shiftKey) {
+            MULTI.range(layerRowsInOrder().map(function (r) { return r.getAttribute("data-layer-id"); }), id);
+        } else {
+            MULTI.toggle(id);
+        }
+        outlineClickSelect = false;
+        if (viaKeyboard) { focusLayerRow(id); } else { focusCanvas(); }
+        return true;
     }
 
     function layerRowFor(id) {
@@ -23212,24 +24961,27 @@
         uiPrefSet(LAYER_STATE_KEY, Object.keys(all).length ? JSON.stringify(all) : null);
     }
 
+    /* id: one block, or a list of them (one undo step). */
     function setLayerFlag(kind, id, on, fromHistory) {
-        if (!state.model || !elementByIdFromModel(id)) { return false; }
+        var ids = state.model ? [].concat(id).filter(function (one) { return !!elementByIdFromModel(one); }) : [];
+        if (!ids.length) { return false; }
         on = !!on;
-        if (layerFlag(kind, id) === on) { return true; }
+        ids = ids.filter(function (one) { return layerFlag(kind, one) !== on; });
+        if (!ids.length) { return true; }
         // Undo / Redo step through hide and lock too; they still never make the template "Unsaved".
-        if (!fromHistory) { pushLayerFlagHistory(kind, id, on); }
+        if (!fromHistory) { pushLayerFlagHistory(kind, ids, on); }
         writeLayerState(function (entry) {
-            var list = entry[kind];
-            var at = list.indexOf(id);
-            if (on && at < 0) { list.push(id); }
-            if (!on && at >= 0) { list.splice(at, 1); }
+            entry[kind] = entry[kind].filter(function (x) { return ids.indexOf(x) < 0; }).concat(on ? ids : []);
         });
-        var refocusRow = !!(document.activeElement && document.activeElement.closest &&
-            document.activeElement.closest(".ss-outline-row[data-layer-id]"));
+        var onRow = document.activeElement && document.activeElement.closest &&
+            document.activeElement.closest(".ss-outline-row[data-layer-id]");
+        var rowId = onRow ? onRow.getAttribute("data-layer-id") : "";
         renderStage();
         renderOutline();
+        // What the inspector says about several blocks counts the locked ones.
+        if (MULTI.several()) { renderInspector(); }
         // A toggle from a focused row (its menu) keeps the keyboard on that row.
-        if (refocusRow) { focusLayerRow(id); }
+        if (rowId) { focusLayerRow(ids.length === 1 ? ids[0] : rowId); }
         notifyShell();
         return true;
     }
@@ -23238,6 +24990,34 @@
     function isEditorHidden(id) { return layerFlag("h", id); }
     function setLocked(id, on) { return setLayerFlag("l", id, on); }
     function setEditorHidden(id, on) { return setLayerFlag("h", id, on); }
+
+    /* The marks these ids carry: {h: [ids], l: [ids]}, or null when there are none. */
+    function layerFlagsOf(ids) {
+        var out = {
+            h: ids.filter(function (id) { return layerFlag("h", id); }),
+            l: ids.filter(function (id) { return layerFlag("l", id); })
+        };
+        return out.h.length || out.l.length ? out : null;
+    }
+
+    /* Put marks from layerFlagsOf() back, or take them away. No undo step of its own. */
+    function setLayerFlags(flags, on) {
+        if (!flags) { return; }
+        writeLayerState(function (entry) {
+            ["h", "l"].forEach(function (kind) {
+                entry[kind] = entry[kind].filter(function (x) { return flags[kind].indexOf(x) < 0; })
+                    .concat(on ? flags[kind] : []);
+            });
+        });
+    }
+
+    /* A template was deleted: a new one with its name starts with nothing hidden or locked. */
+    function forgetLayerState(name) {
+        var all = Object.assign({}, layerStateAll());
+        if (!all[name]) { return; }
+        delete all[name];
+        uiPrefSet(LAYER_STATE_KEY, Object.keys(all).length ? JSON.stringify(all) : null);
+    }
 
     /* An element id changed: its hide / lock flags follow it. */
     function renameLayerFlags(oldId, newId) {
@@ -23334,46 +25114,54 @@
      * Drop ``id`` next to another layer or into a container. target: { parent: id|null,
      * ref: sibling id|null, where: "front"|"behind", cat: category for a top-level drop }.
      * A new container keeps it where it is on the canvas (same math as a canvas drop).
+     * ``id`` may be a list (several selected): they land together, in the order they had.
      */
     function moveLayer(id, target) {
         if (!state.model || isLegacyModel() || !target) { return false; }
-        var el = elementByIdFromModel(id);
-        if (!el) { return false; }
+        var ids = [].concat(id);
+        var moved = ids.map(elementByIdFromModel).filter(Boolean);
+        if (!moved.length || moved.length !== ids.length) { return false; }
         var tree = layerTree();
-        var sub = collectSubtreeIds(id);
+        var sub = {};
+        ids.forEach(function (one) { Object.assign(sub, collectSubtreeIds(one)); sub[one] = true; });
         var parent = target.parent || null;
-        if (parent && (parent === id || sub[parent] || !validContainerParent(tree.byId, parent))) { return false; }
-        if (target.ref && (target.ref === id || sub[target.ref] || !tree.byId[target.ref])) { return false; }
+        if (parent && (sub[parent] || !validContainerParent(tree.byId, parent))) { return false; }
+        if (target.ref && (sub[target.ref] || !tree.byId[target.ref])) { return false; }
         var before = JSON.stringify(state.model.elements);
-        if (layerParentId(tree, el) !== parent) {
-            var node = domNodeForCanvasElement($("#ss-stage"), id);
-            if (node && !isLegacyElement(el)) {
-                repositionModelElementForDropTarget(el, node, parent);
-            } else if (parent) {
-                el.parent_id = parent;
-            } else {
-                delete el.parent_id;
+        var inPlace = moved.every(function (el) {
+            if (layerParentId(tree, el) !== parent) {
+                var node = domNodeForCanvasElement($("#ss-stage"), el.id);
+                if (node && !isLegacyElement(el)) {
+                    repositionModelElementForDropTarget(el, node, parent);
+                } else if (parent) {
+                    el.parent_id = parent;
+                } else {
+                    delete el.parent_id;
+                }
+                if (pidNorm(el.parent_id) !== parent) { return false; }
             }
-            if (pidNorm(el.parent_id) !== parent) { return false; }
-        }
-        if (!parent && target.cat != null) {
-            var cat = String(target.cat);
-            if (((el.category || "Elements").trim() || "Elements") !== cat) { el.category = cat; }
-        }
+            if (!parent && target.cat != null) {
+                var cat = String(target.cat);
+                if (((el.category || "Elements").trim() || "Elements") !== cat) { el.category = cat; }
+            }
+            return true;
+        });
+        if (!inPlace) { return false; }
         tree = layerTree();
-        var list = (parent ? (tree.kids[parent] || []) : tree.roots).filter(function (e) { return e !== el; });
-        var at = target.where === "behind" ? 0 : list.length;
+        var list = (parent ? (tree.kids[parent] || []) : tree.roots).filter(function (e) { return moved.indexOf(e) < 0; });
+        // Dropped on a container that lines its blocks up: last in the line.
+        var at = target.where === "behind" || (target.mode === "into" && Stacks.arranges(tree.byId[parent])) ? 0 : list.length;
         if (target.ref) {
             var ri = -1;
             list.forEach(function (e, i) { if (e.id === target.ref) { ri = i; } });
             if (ri >= 0) { at = target.where === "behind" ? ri : ri + 1; }
         }
-        list.splice(at, 0, el);
+        list.splice.apply(list, [at, 0].concat(moved));
         if (parent) { tree.kids[parent] = list; } else { tree.roots = list; }
         state.model.elements = flattenLayerTree(tree);
         normalizeParentLinksAndReorderLive();
         if (JSON.stringify(state.model.elements) === before) { return false; }
-        state.selectedId = id;
+        MULTI.put(ids, ids.indexOf(state.selectedId) >= 0 ? state.selectedId : null);
         pushHistory();
         renderAll();
         modelTouch();
@@ -23386,7 +25174,8 @@
         if (ev.button !== 0 || isLegacyModel() || layerDrag) { return; }
         var t = ev.target;
         if (t && t.closest && t.closest(".ss-outline-row__actions, .ss-layer-rename, button, input")) { return; }
-        layerDrag = { id: el.id, x: ev.clientX, y: ev.clientY, active: false, target: null, scrollTimer: null, hadButtons: !!ev.buttons };
+        // One of several selected rows brings the others along.
+        layerDrag = { id: el.id, ids: MULTI.groupHas(el.id) ? MULTI.ids() : [el.id], x: ev.clientX, y: ev.clientY, active: false, target: null, scrollTimer: null, hadButtons: !!ev.buttons };
         listenLayerDrag(true);
     }
 
@@ -23407,8 +25196,7 @@
             d.active = true;
             var host = $("#ss-outline-list");
             if (host) { host.classList.add("is-layer-dragging"); }
-            var row = layerRowFor(d.id);
-            if (row) { row.classList.add("is-dragging"); }
+            d.ids.map(layerRowFor).forEach(function (row) { if (row) { row.classList.add("is-dragging"); } });
         }
         ev.preventDefault();
         d.lastY = ev.clientY;
@@ -23474,7 +25262,7 @@
         // The click that ends a drag is not a selection.
         layerDragJustEnded = true;
         setTimeout(function () { layerDragJustEnded = false; }, 0);
-        if (target) { moveLayer(d.id, target); }
+        if (target) { moveLayer(d.ids, target); }
     }
 
     /* Where a drop at this point would put the dragged layer, or null. */
@@ -23485,8 +25273,8 @@
         var hr = host.getBoundingClientRect();
         if (clientX < hr.left - 40 || clientX > hr.right + 40) { return null; }
         var tree = layerTree();
-        var sub = collectSubtreeIds(d.id);
-        sub[d.id] = true;
+        var sub = {};
+        d.ids.forEach(function (one) { Object.assign(sub, collectSubtreeIds(one)); sub[one] = true; });
         var nodes = $$(".ss-outline-group__head, .ss-outline-row[data-layer-id]", host);
         if (!nodes.length) { return null; }
         var hit = null;
@@ -23775,13 +25563,11 @@
     }
 
     function selectLayerById(id) {
-        if (state.selectedId === id) { return; }
-        state.selectedId = id;
+        if (state.selectedId === id && !MULTI.several()) { return; }
+        MULTI.put([id]);
         renderInspector();
         renderOutline();
-        $$(".ss-element", $("#ss-stage")).forEach(function (n) {
-            n.classList.toggle("selected", n.dataset.sporeId === id);
-        });
+        paintSelection();
     }
 
     function deleteLayer(id) {
@@ -23803,6 +25589,8 @@
         var el = state.model && id ? elementByIdFromModel(id) : null;
         if (!el) { return []; }
         var legacy = isLegacyModel();
+        // On one of several selected blocks the menu is about all of them.
+        if (MULTI.groupHas(id)) { return MULTI.menuItems(CLIP.menuItems(MULTI.ids())); }
         var legacyWhy = "This template wasn't made in Spore Studio, so its blocks can't be changed here";
         var z = layerZInfo(id) || { index: 0, count: 1 };
         var atFront = z.index >= z.count - 1;
@@ -23826,10 +25614,17 @@
             {
                 label: "Duplicate", icon: "copy", shortcut: "Ctrl+D", disabled: legacy, title: legacy ? legacyWhy : "",
                 onSelect: function () { selectLayerById(id); duplicateSelected(); }
-            },
+            }
+        ].concat(legacy ? [] : CLIP.menuItems([id]), [
+            "-",
             {
                 label: "Scale…", icon: "fit_content", disabled: legacy, title: legacy ? legacyWhy : "",
                 onSelect: function () { selectLayerById(id); openScaleDialog(id); }
+            },
+            {
+                label: "Put in a container", icon: "box", disabled: legacy,
+                title: legacy ? legacyWhy : "A new container around it, the same size",
+                onSelect: function () { selectLayerById(id); MULTI.wrap(); }
             },
             "-",
             {
@@ -23868,7 +25663,13 @@
                 label: "Delete", icon: "trash", shortcut: LAYER_IS_MAC ? "⌫" : "Del", danger: true, disabled: legacy,
                 title: legacy ? legacyWhy : "", onSelect: function () { deleteLayer(id); }
             }
-        ];
+        ]);
+        if (!legacy && outsideCanvas(el)) {
+            items.unshift({
+                label: "Bring back onto the canvas", icon: "alert", title: "It is outside the canvas, so OBS doesn't show it.",
+                onSelect: function () { bringBackOntoCanvas(id); }
+            }, "-");
+        }
         // Made outside Spore Studio: only what applies (hide, lock), under a line saying why
         // the rest isn't there, instead of a list of greyed-out actions.
         if (legacy) {
@@ -23890,7 +25691,7 @@
         }));
         if (!items.length) { return false; }
         layerMenuOpenedAt = Date.now();
-        shell.menu(where, items, { label: "Actions for " + id });
+        shell.menu(where, items, { label: MULTI.groupHas(id) ? "Actions for the selected blocks" : "Actions for " + id });
         return true;
     }
 
@@ -23900,7 +25701,7 @@
         if (!shell || typeof shell.menu !== "function" || !state.model) { return false; }
         var legacy = isLegacyModel();
         layerMenuOpenedAt = Date.now();
-        shell.menu(where, [
+        shell.menu(where, (!legacy && CLIP.has("blocks") ? [CLIP.pasteItem()] : []).concat([
             {
                 label: "Add a block…", icon: "plus", disabled: legacy,
                 title: legacy ? "This template wasn't made in Spore Studio, so blocks can't be added to it" : "",
@@ -23923,7 +25724,7 @@
                 onSelect: function () { fitCanvasToView(); focusCanvas(); } },
             { label: "Zoom to 100%", icon: "search", shortcut: "Shift+0",
                 onSelect: function () { setCanvasZoom(1); focusCanvas(); } }
-        ], { label: "Canvas" });
+        ]), { label: "Canvas" });
         return true;
     }
 
@@ -23935,10 +25736,10 @@
      */
     function runElementMenuItem(label, id, run, fromRow) {
         var next = null;
-        if (label === "Delete" && fromRow) {
+        if ((label === "Delete" || label === "Cut") && fromRow) {
             var tree = layerTree();
             var el = tree.byId[id];
-            var sibs = el ? layerSiblings(tree, el) : [];
+            var sibs = (el ? layerSiblings(tree, el) : []).filter(function (e) { return e === el || !MULTI.groupHas(e.id); });
             var at = sibs.indexOf(el);
             next = sibs[at + 1] || sibs[at - 1] || (el ? tree.byId[layerParentId(tree, el)] : null) || null;
         }
@@ -23956,8 +25757,8 @@
             return;
         }
         var target = id;
-        if (label === "Duplicate") { target = state.selectedId; }
-        if (label === "Delete") {
+        if (label === "Duplicate" || label === "Paste" || label === "Put in a container") { target = state.selectedId; }
+        if (label === "Delete" || label === "Cut") {
             target = next && elementByIdFromModel(next.id) ? next.id : null;
             if (target) { selectLayerById(target); }
         }
@@ -23981,13 +25782,14 @@
     /*
      * Layer shortcuts, from the editor's keydown handler (after its modal / menu / tour checks):
      * Ctrl/Cmd+] and [ (with Alt: to front / back; by physical key, since Alt changes ev.key on
-     * a Mac), F2 rename, Shift+F10 / the menu key for the context menu. On a focused layer row
+     * a Mac), the same with Page Up / Page Down (on German, Spanish and Italian keyboards the
+     * ] key types + and zooms), F2 rename, Shift+F10 / the menu key for the context menu. On a focused layer row
      * Delete and Ctrl/Cmd+D work too. Never while typing.
      */
     function handleLayerKeys(ev, meta) {
         if (!state.model) { return false; }
         var code = String(ev.code || "");
-        var bracket = meta && (code === "BracketRight" || code === "BracketLeft");
+        var bracket = meta && (code === "BracketRight" || code === "BracketLeft" || ev.key === "PageUp" || ev.key === "PageDown");
         var menuKey = ev.key === "ContextMenu" || (ev.key === "F10" && ev.shiftKey && !meta && !ev.altKey);
         var f2 = ev.key === "F2" && !meta && !ev.altKey && !ev.shiftKey;
         var row = layerRowKeyTarget(ev.target);
@@ -23998,9 +25800,11 @@
         var id = row ? row.getAttribute("data-layer-id") : (canvasKeyTarget(ev.target) ? state.selectedId : null);
         if (!id || !elementByIdFromModel(id)) { return false; }
         ev.preventDefault();
+        var group = MULTI.groupHas(id);
         if (bracket) {
-            var up = code === "BracketRight";
-            if (ev.altKey) { moveLayerZ(id, up ? "front" : "back"); }
+            var up = code === "BracketRight" || ev.key === "PageUp";
+            if (group) { MULTI.order(ev.altKey ? (up ? "front" : "back") : (up ? "forward" : "backward")); }
+            else if (ev.altKey) { moveLayerZ(id, up ? "front" : "back"); }
             else { moveLayerZ(id, up ? "forward" : "backward"); }
             if (row) { focusLayerRow(id); }
             return true;
@@ -24011,7 +25815,7 @@
         }
         if (menuKey) {
             if (row) {
-                if (state.selectedId !== id) { selectLayerById(id); }
+                if (!group) { selectLayerById(id); }
                 var fresh = layerRowFor(id) || row;
                 focusLayerRow(id);
                 openElementMenu(id, fresh);
@@ -24023,10 +25827,10 @@
         if (rowDelete) {
             var tree = layerTree();
             var el = tree.byId[id];
-            var sibs = layerSiblings(tree, el);
+            var sibs = layerSiblings(tree, el).filter(function (e) { return e === el || !group || !MULTI.has(e.id); });
             var at = sibs.indexOf(el);
             var next = sibs[at + 1] || sibs[at - 1] || tree.byId[layerParentId(tree, el)] || null;
-            if (deleteLayer(id) && next && elementByIdFromModel(next.id)) {
+            if ((group ? MULTI.remove() : deleteLayer(id)) && next && elementByIdFromModel(next.id)) {
                 selectLayerById(next.id);
                 focusLayerRow(next.id);
             }
@@ -24034,7 +25838,7 @@
         }
         if (rowDup) {
             if (legacyBlocksKey("duplicate")) { return true; }
-            selectLayerById(id);
+            if (!group) { selectLayerById(id); }
             duplicateSelected();
             if (state.selectedId) { focusLayerRow(state.selectedId); }
             return true;
@@ -24064,6 +25868,14 @@
         });
         var stage = $("#ss-stage");
         var canvasWrap = $("#ss-canvas-wrap");
+        if (stage) {
+            // The first click selected the block: the second one starts editing what it says.
+            stage.addEventListener("dblclick", function (ev) {
+                var t = ev.target;
+                if (!t || !t.closest || !t.closest(".ss-element") || t.closest(".ss-element__handle")) { return; }
+                if (editBlockContent()) { ev.preventDefault(); }
+            });
+        }
         if (stage && canvasWrap) {
             // A block: its menu. Anywhere else on the canvas: a small canvas menu, never the browser's.
             canvasWrap.addEventListener("contextmenu", function (ev) {
@@ -24077,8 +25889,9 @@
                 ev.preventDefault();
                 if (Date.now() - layerMenuOpenedAt < 400) { return; }
                 if (id && elementByIdFromModel(id)) {
-                    selectLayerById(id);
-                    openElementMenu(id, { x: ev.clientX, y: ev.clientY }, pickUnderneathMenuItems(id, ev.clientX, ev.clientY));
+                    var group = MULTI.groupHas(id);
+                    if (!group) { selectLayerById(id); }
+                    openElementMenu(id, { x: ev.clientX, y: ev.clientY }, group ? [] : pickUnderneathMenuItems(id, ev.clientX, ev.clientY));
                     return;
                 }
                 openCanvasMenu({ x: ev.clientX, y: ev.clientY });
@@ -24234,10 +26047,12 @@
         $("#ss-canvas-w").value = String(nw);
         $("#ss-canvas-h").value = String(nh);
         if (nw === d.width && nh === d.height) { return false; }
+        var wasOutside = outsideCanvasIds();
         d.width = nw;
         d.height = nh;
         renderStage();
         pushHistory();
+        noticeLeftOutside(wasOutside);
         modelTouch();
         if (previewDialogOpen()) { applyPreviewLayout(); }
         return true;
@@ -24298,13 +26113,17 @@
                 var root = roots[0];
                 var sz = root.size || { w: 800, h: 200 };
                 // The root moves to the top-left corner so the canvas fits it exactly.
+                var wasOutside = outsideCanvasIds();
                 root.position = Object.assign({}, root.position || {}, { x: 0, y: 0 });
-                state.model.design.width = clampDesignSize(sz.w, state.model.design.width, DESIGN_CANVAS_MAX_W);
-                state.model.design.height = clampDesignSize(sz.h, state.model.design.height, DESIGN_CANVAS_MAX_H);
+                // An older container draws its border around W and H: the canvas takes that in too.
+                var around = root.border_inside === true ? 0 : drawnBorderPx(root) * 2;
+                state.model.design.width = clampDesignSize(parseFloat(sz.w) + around, state.model.design.width, DESIGN_CANVAS_MAX_W);
+                state.model.design.height = clampDesignSize(parseFloat(sz.h) + around, state.model.design.height, DESIGN_CANVAS_MAX_H);
                 renderCanvasPanel();
                 renderStage();
                 if (state.selectedId === root.id) { renderInspector(); }
                 pushHistory();
+                noticeLeftOutside(wasOutside);
                 modelTouch();
                 if (previewDialogOpen()) { applyPreviewLayout(); }
             });
@@ -24567,12 +26386,21 @@
                 watchAssetsForCurrent();
             });
             state.socket.on("theme_update", applyMycelianTheme);
+            ["spore_template_renamed", "spore_template_deleted"].forEach(function (kind) {
+                state.socket.on(kind, function (data) { onTemplateNews(kind, data); });
+            });
             state.socket.on("spore_studio_assets_changed", function (data) {
                 if (!state.model) { return; }
                 var t = data && data.template;
                 if (t && String(t).toLowerCase() === String(state.model.template_name).toLowerCase()) {
                     renderAssets(data.snapshot);
                 }
+            });
+            // The scenes editor uses templates too: pass these on to it (container_editor.js).
+            ["template_renamed", "template_deleted"].forEach(function (what) {
+                state.socket.on("spore_" + what, function (data) {
+                    document.dispatchEvent(new CustomEvent("spore-studio:" + what.replace("_", "-"), { detail: data || {} }));
+                });
             });
         } catch (err) {
             console.warn("Socket setup failed", err);
@@ -24662,36 +26490,61 @@
         deleteTemplateByName(state.model.template_name);
     }
 
-    /* Asks first (naming the scenes that use it), then deletes. The home screen deletes any Spore template. */
+    /* What uses a template or file, as text for the question ("" when nothing does, see template_uses.js). */
+    function usesText(kind, what) {
+        return window.SporeTemplateUses ? window.SporeTemplateUses.text(kind, what) : Promise.resolve("");
+    }
+
+    /* Rename any Spore template; the open one follows with its unsaved changes. Resolves to the new name, or "". */
+    function renameTemplate(name) {
+        if (!window.SporeTemplateRename || !name || (state.templates.legacy || []).indexOf(name) >= 0) { return Promise.resolve(""); }
+        var keys = isCurrentTemplate(name) && state.model.streamdeck_options ? state.model.streamdeck_options.actions : null;
+        return waitForSaves().then(function () {
+            return window.SporeTemplateRename.open({
+                name: name,
+                hasKeys: !!(keys && Object.keys(keys).length),
+                problem: templateNameProblem,
+                renamed: function (from, to) {
+                    if (window.SporeObsOffer) { window.SporeObsOffer.renamed(from, to); }
+                    // The server tells every window; this one doesn't wait for it (its connection can be down).
+                    return onTemplateNews("spore_template_renamed", { old: from, "new": to });
+                }
+            });
+        });
+    }
+
+    function addTemplateToObs() {
+        if (!state.model || !window.SporeObsDialog) { return; }
+        commitFocusedField();
+        var d = state.model.design || {};
+        window.SporeObsDialog.open({
+            title: state.model.template_name,
+            name: function () { return state.model ? state.model.template_name : ""; },
+            width: d.width, height: d.height,
+            dirty: function () { return !!state.dirty; },
+            save: function () { return Promise.resolve(saveCurrent()).then(waitForSaves).then(function () { return !state.dirty; }); }
+        });
+    }
+
+    /* Asks first (naming what uses it), then deletes. The home screen deletes any Spore template. */
     function deleteTemplateByName(name) {
         if (!name || (state.templates.legacy || []).indexOf(name) >= 0 || (isCurrentTemplate(name) && isLegacyModel())) { return; }
-        fetchJson("/api/spore-studio/containers")
-            .then(function (res) {
-                var list = (res.ok && res.data && res.data.containers) || [];
-                return list.filter(function (c) { return (c.templates || []).indexOf(name) >= 0; });
-            }, function () { return []; })
-            .then(function (users) {
-                return UI.confirm({
-                    danger: true,
-                    title: "Delete “" + name + "”?",
-                    message: "This removes the overlay, its settings and its media folder. It can't be undone.",
-                    detail: users.length
-                        ? "Used by " + (users.length === 1 ? "the scene " : users.length + " scenes: ") +
-                            users.map(function (c) { return "/" + c.route; }).join(", ") +
-                            ". Its spot there will be empty until you remove it."
-                        : "",
-                    ok: "Delete template"
-                });
-            })
-            .then(function (ok) {
-                if (ok) { deleteTemplateNow(name); }
-            });
+        UI.confirm({
+            danger: true,
+            title: "Delete “" + name + "”?",
+            message: "It goes to the bin with its settings, saved counters and media. You can restore it from All templates for 30 days.",
+            detail: usesText("template", { name: name }),
+            ok: "Delete template"
+        }).then(function (ok) {
+            if (ok) { deleteTemplateNow(name); }
+        });
     }
 
     function deleteTemplateNow(name) {
         var deleted = false;
         // Deleting another template (from the home screen) leaves the open one alone.
         var wasOpen = !state.model || isCurrentTemplate(name);
+        state.deleting = name; // the server tells every window, this one too
         fetchJson("/api/spore-studio/delete", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -24702,7 +26555,10 @@
                     throw requestError(res, "POST /api/spore-studio/delete (" + name + ")");
                 }
                 deleted = true;
-                notify({ type: "success", title: "Deleted “" + name + "”" });
+                setTimeout(function () { if (state.deleting === name) { state.deleting = ""; } }, 2000);
+                forgetLayerState(name);
+                notify({ type: "success", title: "Deleted “" + name + "”", message: "It's in the bin on All templates for 30 days." });
+                if (window.SporeHomeBin) { window.SporeHomeBin.refresh(); }
                 if (wasOpen) { setDirty(false); }
                 return refreshTemplateList();
             })
@@ -24729,6 +26585,7 @@
                     if (!(err && err.notified)) { console.error("Refresh after delete failed", err); }
                     return;
                 }
+                state.deleting = "";
                 console.error("Delete failed", err);
                 // Only a file-in-use error is helped by closing OBS or a file browser.
                 var serverText = err && err.status ? String(err.message || "") : "";
@@ -24755,13 +26612,15 @@
 
     function deleteAsset(file) {
         if (!state.model || !file) { return; }
+        var tplName = state.model.template_name;
         UI.confirm({
             danger: true,
             title: "Delete " + file.name + "?",
-            message: "It's removed from this template's assets folder.",
+            message: "It's removed from this template's assets folder. This can't be undone.",
+            detail: usesText("media", { name: tplName, rel_path: file.rel_path || file.name, model: state.model }),
             ok: "Delete file"
         }).then(function (ok) {
-            if (ok) { deleteAssetNow(file); }
+            if (ok && isCurrentTemplate(tplName)) { deleteAssetNow(file); }
         });
     }
 
@@ -25137,14 +26996,16 @@
         var dx = key === "ArrowLeft" ? -step : (key === "ArrowRight" ? step : 0);
         var dy = key === "ArrowUp" ? -step : (key === "ArrowDown" ? step : 0);
         if (!dx && !dy) { return false; }
+        if (MULTI.several()) { return MULTI.nudge(dx, dy); }
         if (layerFlagEffective("l", state.selectedId)) { notifyLayerLocked(state.selectedId); return true; }
         nudgeSelected(dx, dy);
         return true;
     }
 
     function nudgeSelected(dx, dy) {
-        var el = selectedElement();
+        var el = Stacks.carrier(selectedElement());
         if (!el) { return; }
+        if (Stacks.nudge(el, dx, dy)) { return; }
         var parent = pidNorm(el.parent_id) ? elementByIdFromModel(el.parent_id) : null;
         if (parent && (parent.type || "container") === "container") {
             // Nested elements are redrawn from placement offsets, so the
@@ -25155,8 +27016,9 @@
             applyPlacementToPosition(el, parent);
         } else {
             el.position = el.position || { x: 0, y: 0 };
-            el.position.x = Math.max(0, (parseInt(el.position.x, 10) || 0) + dx);
-            el.position.y = Math.max(0, (parseInt(el.position.y, 10) || 0) + dy);
+            var least = ROTATE.minPosition(el);
+            el.position.x = Math.max(least.x, (parseInt(el.position.x, 10) || 0) + dx);
+            el.position.y = Math.max(least.y, (parseInt(el.position.y, 10) || 0) + dy);
         }
         renderStage();
         renderInspector();
@@ -25177,28 +27039,62 @@
             return;
         }
         state.model.elements = state.model.elements || [];
-        // A container is copied with everything inside it, in model order.
-        var inside = collectSubtreeIds(el.id);
-        var originals = [el].concat(state.model.elements.filter(function (e) {
-            return e !== el && inside[e.id];
-        }));
+        // Every selected block, and a container with everything inside it, in model order.
+        var picked = MULTI.ids();
+        rememberSelection();
+        var made = addBlockCopies(blocksWithContents(picked));
+        var copies = picked.map(function (id) { return elementByIdFromModel(made.ids[id]); });
+        copies.forEach(function (copy, i) {
+            shiftBlock(copy, 16);
+            Stacks.insertAfter(copy, elementByIdFromModel(picked[i]));
+        });
+        MULTI.put(copies.map(function (c) { return c.id; }), made.ids[state.selectedId]);
+        pushHistory();
+        renderAll();
+        modelTouch();
+    }
+
+    /* These blocks and everything inside them, back to front. */
+    function blocksWithContents(ids) {
+        var take = {};
+        ids.forEach(function (id) { Object.assign(take, collectSubtreeIds(id)); take[id] = true; });
+        return ((state.model && state.model.elements) || []).filter(function (e) { return take[e.id]; });
+    }
+
+    function shiftBlock(el, by) {
+        el.position = el.position || { x: 0, y: 0 };
+        el.position.x = (parseInt(el.position.x, 10) || 0) + by;
+        el.position.y = (parseInt(el.position.y, 10) || 0) + by;
+        if (el.placement) {
+            // Nested blocks are placed from the anchor offset, so shift that as well.
+            el.placement.offset_x = (parseInt(el.placement.offset_x, 10) || 0) + by;
+            el.placement.offset_y = (parseInt(el.placement.offset_y, 10) || 0) + by;
+        }
+    }
+
+    /*
+     * Put copies of these blocks in the model (Duplicate and Paste), on top. Links between them
+     * point at the copies. Returns {copies, ids: {old: new}, counters: {old: new}}.
+     * keepNames: a block keeps its name where that is free, and its count with keepCounts
+     * (a cut block that comes back is the same counter).
+     */
+    function addBlockCopies(originals, opts) {
+        opts = opts || {};
         var idMap = {};
         var copies = originals.map(function (orig) {
             var c = JSON.parse(JSON.stringify(orig));
-            c.id = duplicateElementId(orig.id, orig.type);
+            if (!opts.keepNames || elementByIdFromModel(orig.id)) { c.id = duplicateElementId(orig.id, orig.type); }
             idMap[orig.id] = c.id;
             // uniqueElementId only checks the model: add each copy as it is made.
             state.model.elements.push(c);
             return c;
         });
-        var copy = copies[0];
-        copy.position = copy.position || { x: 0, y: 0 };
-        copy.position.x = (parseInt(copy.position.x, 10) || 0) + 16;
-        copy.position.y = (parseInt(copy.position.y, 10) || 0) + 16;
-        if (copy.placement) {
-            // Nested copies are placed from the anchor offset, so shift that as well.
-            copy.placement.offset_x = (parseInt(copy.placement.offset_x, 10) || 0) + 16;
-            copy.placement.offset_y = (parseInt(copy.placement.offset_y, 10) || 0) + 16;
+        setLayerFlags(layerFlagsOf(copies.map(function (c) { return c.id; })), false);
+        var countsInUse = {};
+        if (opts.keepNames) {
+            state.model.elements.forEach(function (e) {
+                if (copies.indexOf(e) < 0 && isCounterElement(e)) { countsInUse[counterIdOf(e)] = true; }
+            });
         }
         // A copied counter counts on its own; sharing the id would merge the two counters.
         var counterMap = {};
@@ -25206,7 +27102,7 @@
         var counterCopies = copies.filter(function (c) { return !!(c.counter && c.counter.counter_id); });
         var counterIds = counterCopies.map(function (c) {
             var oldCid = c.counter.counter_id;
-            var cid = freeCounterId(c, newCounterIds);
+            var cid = opts.keepNames && !countsInUse[oldCid] && !newCounterIds[oldCid] ? oldCid : freeCounterId(c, newCounterIds);
             newCounterIds[cid] = true;
             if (isCounterElement(c) && !counterMap.hasOwnProperty(oldCid)) { counterMap[oldCid] = cid; }
             return cid;
@@ -25230,6 +27126,7 @@
             })(c);
         });
         counterCopies.forEach(function (c, i) {
+            if (opts.keepCounts && c.counter.counter_id === counterIds[i]) { return; }
             c.counter.counter_id = counterIds[i];
             c.counter.database_key = counterIds[i];
         });
@@ -25237,10 +27134,7 @@
         copies.forEach(function (c) {
             if (c.type === "timer" || c.type === "subathon_timer") { ensureTimerDynamicControl(c); }
         });
-        state.selectedId = copy.id;
-        pushHistory();
-        renderAll();
-        modelTouch();
+        return { copies: copies, ids: idMap, counters: counterMap };
     }
 
     /* Inputs whose keys (arrows, Backspace, Ctrl+Z) edit their own text. */
@@ -25331,12 +27225,30 @@
         return SHORTCUT_CODES[code] || key;
     }
 
+    /* Copy, cut and paste: on the canvas for the selection, in Layers for the focused row. */
+    function clipboardKey(ev) {
+        var row = layerRowKeyTarget(ev.target);
+        if (typingTarget(ev.target) || !(row || canvasKeyTarget(ev.target))) { return false; }
+        if (isLegacyModel()) {
+            if (shortcutKey(ev) !== "v" || ev.altKey || ev.shiftKey || !CLIP.has("blocks")) { return false; }
+            ev.preventDefault();
+            return legacyBlocksKey("paste");
+        }
+        var id = row && row.getAttribute("data-layer-id");
+        if (!CLIP.handleKey(ev, id && !MULTI.has(id) ? [id] : MULTI.ids())) { return false; }
+        ev.preventDefault();
+        // The redraw took the focused row away: the selected block's row, else the canvas.
+        if (row && !(state.selectedId && focusLayerRow(state.selectedId)) && !row.isConnected) { focusCanvas(); }
+        return true;
+    }
+
     /* Legacy templates' elements come from their own HTML; Delete / duplicate can't change them. */
     function legacyBlocksKey(action) {
         if (!isLegacyModel()) { return false; }
         notify({
             type: "info",
-            title: action === "duplicate" ? "Legacy elements can't be duplicated" : "Legacy elements can't be deleted",
+            title: action === "paste" ? "Legacy templates can't take new blocks"
+                : (action === "duplicate" ? "Legacy elements can't be duplicated" : "Legacy elements can't be deleted"),
             message: "This template wasn't made in Spore Studio, so its elements come from its own HTML.",
             hint: "Choose New template in the ⋯ menu to make a Spore template you can edit visually.",
             dedupe: "legacy_key_" + action
@@ -25354,7 +27266,7 @@
         keysHelp.hidden = true;
         keysHelp.textContent = "Arrow keys move the selected block, Shift with an arrow moves it 10 pixels. " +
             "Delete removes it, " + mod + "+D duplicates it, Escape deselects it, Shift+F10 opens its menu. " +
-            "The Layers panel lists every block.";
+            mod + "+A selects every block. The Layers panel lists every block; Shift with an arrow selects several there.";
         stage.parentNode.insertBefore(keysHelp, stage);
         stage.setAttribute("role", "application");
         stage.setAttribute("aria-roledescription", "canvas");
@@ -25364,13 +27276,15 @@
 
     function setupKeyboard() {
         nameCanvasForScreenReaders();
+        // Every click starts a new action: what was typed just before keeps its own undo step.
+        window.addEventListener("click", flushHistory, true);
         // The app passes on arrow keys that land on its own window after a click in the editor.
         window.addEventListener("message", function (ev) {
             var data = ev.data || {};
             if (data.source !== "mycelian-host" || data.type !== "spore-nudge") { return; }
             var root = document.getElementById("ss-root");
             if (root && root.classList.contains("ss-root--containers")) { return; }
-            if (editorKeysBlocked()) { return; }
+            if (editorKeysBlocked() || canvasPressed) { return; }
             if (!state.selectedId) { return; }
             focusCanvas();
             nudgeFromKey(data.key, !!data.shiftKey);
@@ -25380,6 +27294,12 @@
             var data = ev.data || {};
             if (data.source !== "mycelian-host" || data.type !== "spore-templates" || ev.source !== window.parent) { return; }
             refreshTemplateList().catch(function () { /* it reported that itself */ });
+        });
+        // A template was renamed or deleted in Source Settings (the overlay server tells it too).
+        window.addEventListener("message", function (ev) {
+            var data = ev.data || {};
+            if (data.source !== "mycelian-host" || ev.source !== window.parent) { return; }
+            onTemplateNews(data.type, data);
         });
         // Tell the app the user is working in the editor, so it knows those arrows are meant for it.
         if (window.parent && window.parent !== window) {
@@ -25413,6 +27333,14 @@
                 return;
             }
             if (editorKeysBlocked()) { return; }
+            // The mouse holds a block: only Esc (calls the drag off) works until it lets go. A key
+            // that redraws the canvas would leave the drag moving a block that is no longer there.
+            if (canvasPressed && !(ev.key === "Escape" && canvasGesture)) {
+                ev.preventDefault();
+                return;
+            }
+            // Arrow keys in a row are one step; any other key starts a new action.
+            if (!typingTarget(ev.target) && !/^(Arrow.*|Shift|Control|Alt|Meta)$/.test(ev.key)) { flushHistory(); }
             if (handleCanvasZoomKey(ev)) { return; }
             if (meta && !ev.altKey && (key === "z" || key === "y")) {
                 if (typingTarget(ev.target)) { return; }
@@ -25421,11 +27349,19 @@
                 return;
             }
             if (handleLayerKeys(ev, meta)) { return; }
+            if (meta && clipboardKey(ev)) { return; }
             if (meta && !ev.altKey && key === "d") {
                 if (!canvasKeyTarget(ev.target)) { return; }
                 ev.preventDefault();
                 if (!state.selectedId || legacyBlocksKey("duplicate")) { return; }
                 duplicateSelected();
+                return;
+            }
+            if (meta && !ev.altKey && !ev.shiftKey && key === "a") {
+                // Never the whole page's text; a field keeps its own Select all.
+                if (!canvasKeyTarget(ev.target)) { return; }
+                ev.preventDefault();
+                MULTI.selectAll();
                 return;
             }
             if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "ArrowUp" || ev.key === "ArrowDown") {
@@ -25437,14 +27373,7 @@
             else if (ev.key === "Delete" || ev.key === "Backspace") {
                 if (!canvasKeyTarget(ev.target) || !state.selectedId) { return; }
                 ev.preventDefault();
-                if (legacyBlocksKey("delete")) { return; }
-                var deletedId = state.selectedId;
-                removeElementAndDescendants(deletedId);
-                normalizeParentLinksAndReorderLive();
-                state.selectedId = null;
-                pushHistory(deletedId);
-                renderAll();
-                modelTouch();
+                deleteSelectedFromStudio();
             }
             else if (ev.key === "Escape" && canvasGesture) {
                 // A drag or resize in progress is called off (and its guides go).
@@ -25534,7 +27463,10 @@
             // Only the scene has unsaved changes: ask the scene's own question (it names the scene).
             var ask = !state.dirty && containers.confirmDiscard ? containers.confirmDiscard()
                 : confirmDiscard(state.dirty && state.model ? state.model.template_name : "");
-            ask.then(function (ok) { if (ok) { go(); } });
+            ask.then(function (ok) {
+                if (!ok) { return; }
+                if (window.SporeUnsavedWork) { window.SporeUnsavedWork.dropAll().then(go); } else { go(); }
+            });
         });
         var openExternal = $("#ss-btn-open-external");
         // Already in a browser tab: opening another one would add nothing.
@@ -25586,6 +27518,8 @@
        clear it straight away. */
     function deselectOnStillClick(ev) {
         if (!ev || ev.button) { deselectAll(); return; }
+        // Shift starts a selection box, and adds: it never clears what is selected.
+        if (ev.shiftKey && !isLegacyModel()) { return; }
         var x = ev.clientX || 0;
         var y = ev.clientY || 0;
         var moved = false;
@@ -25616,10 +27550,7 @@
 
     /* Nothing selected: the inspector shows the template settings. (Esc can call this.) */
     function deselectAll() {
-        state.selectedId = null;
-        $$(".ss-element").forEach(function (n) { n.classList.remove("selected"); });
-        renderInspector();
-        renderOutline();
+        MULTI.set([], null);
     }
 
     function setupCanvasTips() {
@@ -25747,6 +27678,13 @@
                         if (!el) { return; }
                         if (spec.w && spec.h) { el.size = { w: spec.w, h: spec.h }; }
                         if (spec.x != null && spec.y != null) { el.position = { x: spec.x, y: spec.y }; }
+                        // Ready-made rules ({ label, feed }, like a recipe).
+                        (spec.rules || []).forEach(function (rule) {
+                            var feed = newFeedFor(el, {});
+                            applyFeedRecipe(feed, rule, true);
+                            el.data_feed = Array.isArray(el.data_feed) ? el.data_feed : [];
+                            el.data_feed.push(feed);
+                        });
                         added.push(el);
                     });
             });
@@ -25777,6 +27715,8 @@
         var el = state.model ? elementByIdFromModel(id) : null;
         if (!el || isLegacyElement(el) || isReadOnlyLegacyElement(el)) { return false; }
         el.props = el.props || {};
+        // Nothing changed (the size box writes its number again when it loses focus): no undo step.
+        if (el.props[key] === value || (el.props[key] == null && value == null)) { return true; }
         if (value === undefined) { delete el.props[key]; } else { el.props[key] = value; }
         if (key === "font_family") { normalizeElementFontFamily(el); }
         if (fromPicker) { return true; }
@@ -25790,13 +27730,7 @@
     /* The Delete key's path, for the floating toolbar's ⋯ menu. */
     function deleteSelectedFromStudio() {
         if (!state.selectedId || legacyBlocksKey("delete")) { return; }
-        var deletedId = state.selectedId;
-        removeElementAndDescendants(deletedId);
-        normalizeParentLinksAndReorderLive();
-        state.selectedId = null;
-        pushHistory(deletedId);
-        renderAll();
-        modelTouch();
+        MULTI.remove();
     }
 
     /*
@@ -25808,8 +27742,8 @@
      */
     function addTourSample(type) {
         if (!state.model || isLegacyModel() || !ELEMENT_PROP_SCHEMA[type]) { return null; }
-        // An edit still waiting for its debounced snapshot gets it now, so it isn't lost below.
-        if (historyTimer !== null) { clearHistoryDebounce(); pushHistory(); }
+        // An edit still waiting for its step gets it now, so it isn't lost below.
+        flushHistory();
         var saved = {
             name: state.model.template_name,
             json: JSON.stringify(state.model),
@@ -25952,8 +27886,24 @@
         /* Opens the app's template packs window; false in a browser tab, which has no app around it. */
         inApp: function () { return EMBEDDED_IN_APP; },
         openPacks: function () { return postToHost("packs"); },
+        importTemplate: function () { return postToHost("import"); },
+        putLayout: function (model) { putLayout(model); },
+        refreshTemplates: function () { return refreshTemplateList().then(notifyShell, function () { /* it reported that itself */ }); },
+        renameTemplate: renameTemplate,
+        addToObs: addTemplateToObs,
+        pref: function (key, value) { if (value !== undefined) { uiPrefSet(key, value); } return uiPrefGet(key); },
         model: function () { return state.model; },
         selectedElement: function () { return selectedElement(); },
+        /* Every selected block's id, back to front. selectedElement() is the main one. */
+        selectedIds: function () { return state.model ? MULTI.ids() : []; },
+        selectAll: function () { return MULTI.selectAll(); },
+        align: function (how) { return MULTI.align(how); },
+        canAlign: function () { return MULTI.canAlign(); },
+        distribute: function (axis) { return MULTI.distribute(axis); },
+        canDistribute: function () { return MULTI.canDistribute(); },
+        putInContainer: function () { return MULTI.wrap(); },
+        canPaste: function () { return !isLegacyModel() && CLIP.has("blocks"); },
+        pasteBlocks: function () { return CLIP.paste(); },
         dirty: function () { return !!state.dirty; },
         isLegacy: function () { return isLegacyModel(); },
         canvasSnap: function (on) { if (on !== undefined) { setCanvasSnap(!!on); } return canvasSnapOn(); },
@@ -25965,7 +27915,11 @@
         deleteTemplate: deleteCurrentTemplate,
         openPropertySection: openPropertySection,
         propSchema: function (type) { return (ELEMENT_PROP_SCHEMA[type] || []).slice(); },
-        fontList: function () { return (state.defaultFonts || []).slice(); },
+        /* False for a setting the Design tab hides now because another one makes it pointless. */
+        propShown: schemaEntryShown,
+        fontList: fontChoices,
+        appendFontOptions: appendFontOptions,
+        fontDisplayName: fontDisplayName,
         setElementProp: setElementPropFromStudio,
         refreshInspector: function () { if (state.model) { renderProperties(); } },
         buildColorPicker: function (current, onChange, opts) { return buildColorPicker(current, onChange, opts); },
@@ -26002,10 +27956,11 @@
         openTemplate: openTemplateChecked,
         confirmLeave: confirmLeaveTemplate,
         openCreateDialog: function (opts) { openCreateDialog(opts); },
-        templates: function () { return { spore: (state.templates.spore || []).slice(), legacy: (state.templates.legacy || []).slice() }; },
+        templates: function () { return { spore: (state.templates.spore || []).slice(), legacy: (state.templates.legacy || []).slice(), edited: Object.assign({}, state.templates.edited) }; },
         addBlocks: addBlocksQuietly,
         addBlockAtCenter: addBlockAtCanvasCenter,
         paletteBlocks: function () { return BLOCK_PALETTE.map(function (g) { return { group: g.group, types: g.types.filter(function (t) { return !!ELEMENT_PROP_SCHEMA[t]; }) }; }); },
+        counterLabel: function (id) { return (state.model ? listCountersInModel() : []).filter(function (c) { return c.id === id; }).map(function (c) { return c.label; })[0] || ""; },
         blockLabel: function (type) { return BLOCK_LABELS[type] || type; },
         selectElement: selectElementById,
         deselect: function () { if (state.model && state.selectedId) { deselectAll(); } },
@@ -26033,6 +27988,141 @@
         notify: function (opts) { notify(opts); }
     };
 
+    /* What multi_select.js works with. */
+    function bindMultiSelect() {
+        MULTI.bind({
+            state: state, UI: UI, isMac: LAYER_IS_MAC, BLOCK_LABELS: BLOCK_LABELS,
+            isLegacyModel: isLegacyModel, isLegacyElement: isLegacyElement,
+            elementByIdFromModel: elementByIdFromModel, collectSubtreeIds: collectSubtreeIds, pidNorm: pidNorm,
+            layoutPointOnStage: layoutPointOnStage, containerContentInset: containerContentInset,
+            ensurePlacementDefaults: ensurePlacementDefaults, syncPlacementFromPosition: syncPlacementFromPosition,
+            applyPlacementToPosition: applyPlacementToPosition, canvasDesignSize: canvasDesignSize,
+            clientToStageLocal: clientToStageLocal, clientPointInNode: clientPointInNode, domNodeForCanvasElement: domNodeForCanvasElement,
+            layerTree: layerTree, layerParentId: layerParentId, layerZStep: layerZStep, flattenLayerTree: flattenLayerTree,
+            layerFlagEffective: layerFlagEffective, isLocked: isLocked, isEditorHidden: isEditorHidden,
+            setLayerFlag: setLayerFlag, notifyLayerLocked: notifyLayerLocked, layerAltShortcut: layerAltShortcut,
+            /* Its container decides where it is (stack_editor.js). */
+            isPlaced: function (el) { return Stacks.flows(el) || Stacks.carrier(el) !== el; },
+            insertAtPointer: function (el, x, y) { Stacks.insertAtPointer(el, x, y); }, notify: notify,
+            rotate: ROTATE, turnAround: turnAround, onlyTurned: onlyTurned,
+            renderInspector: renderInspector, renderStage: renderStage, renderAll: renderAll, paintSelection: paintSelection,
+            selectionChanged: function () { renderInspector(); renderOutline(); paintSelection(); },
+            pushHistory: pushHistory, pushHistoryDebounced: pushHistoryDebounced, flushHistory: flushHistory, rememberSelection: rememberSelection, modelTouch: modelTouch,
+            focusCanvas: focusCanvas, setPressed: function (on) { canvasPressed = on; }, setCanvasGesture: setCanvasGesture,
+            canvasSnapContext: canvasSnapContext, canvasSnapActive: canvasSnapActive, canvasSnapThreshold: canvasSnapThreshold,
+            clearCanvasGuides: clearCanvasGuides, canvasDropPicker: canvasDropPicker, paintCanvasDropHighlight: paintCanvasDropHighlight,
+            clearCanvasDropHighlight: clearCanvasDropHighlight, repositionModelElementForDropTarget: repositionModelElementForDropTarget,
+            normalizeParentLinksAndReorderLive: normalizeParentLinksAndReorderLive, canvasScrollMark: canvasScrollMark,
+            scrolledPoint: scrolledPoint, canvasEdgeScroller: canvasEdgeScroller,
+            removeElementAndDescendants: removeElementAndDescendants, duplicateSelected: duplicateSelected,
+            newContainer: newWrapContainer, openHeaderElementMenu: openHeaderElementMenu, startHiddenMode: startHiddenMode,
+            propSchema: function (type) { return ELEMENT_PROP_SCHEMA[type] || []; },
+            formRow: formRow, bindTip: bindTip, shortcut: function (text) { return LAYER_IS_MAC ? macShortcutText(text) : text; }
+        });
+    }
+
+    /* What block_clipboard.js works with. */
+    function bindBlockClipboard() {
+        CLIP.bind({
+            state: state, UI: UI, notify: notify, shortcutKey: shortcutKey, layerAltShortcut: layerAltShortcut,
+            isLegacyModel: isLegacyModel, isLegacyElement: isLegacyElement, isLocked: isLocked,
+            elementByIdFromModel: elementByIdFromModel, pidNorm: pidNorm,
+            knownType: function (type) { return Object.prototype.hasOwnProperty.call(ELEMENT_PROP_SCHEMA, type); },
+            blocksWithContents: blocksWithContents, addBlockCopies: addBlockCopies, shiftBlock: shiftBlock,
+            isArranged: function (el) { return Stacks.flows(el); }, insertAt: function (el, x, y) { Stacks.insertAt(el, x, y); },
+            insertAfter: function (copy, original) { Stacks.insertAfter(copy, original); },
+            normalizeParentLinksAndReorderLive: normalizeParentLinksAndReorderLive, migrateAlertRules: migrateAlertRules,
+            ensurePlacementDefaults: ensurePlacementDefaults, syncPlacementFromPosition: syncPlacementFromPosition,
+            containerInnerSize: containerInnerSize, canvasDesignSize: canvasDesignSize,
+            /* Where a container's blocks start, on the canvas. */
+            contentPoint: function (el) {
+                var at = layoutPointOnStage(el), inset = containerContentInset(el.id);
+                return { x: at.x + inset.x, y: at.y + inset.y };
+            },
+            flushHistory: flushHistory, rememberSelection: rememberSelection, pushHistory: pushHistory,
+            renderAll: renderAll, modelTouch: modelTouch, refreshAssets: refreshAssetsForCurrent,
+            bringMedia: function (name, nodes) {
+                var url = "/api/spore-studio/assets/" + encodeURIComponent(name) + "/bring";
+                return fetchJson(url, {
+                    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ elements: nodes })
+                }).then(function (res) {
+                    if (!res.ok || !Array.isArray(res.data.elements)) { throw requestError(res, "POST " + url); }
+                    return res.data;
+                });
+            },
+            /* What belongs to this template, as [{id, label}]. */
+            counters: listCountersInModel, settings: listConfigFieldIds,
+            streamdeckKeys: function () {
+                var keys = feedStreamdeckActions();
+                return Object.keys(keys).map(function (id) { return { id: id, label: (keys[id] && (keys[id].label || keys[id].name)) || id }; });
+            },
+            isCounterRef: isCounterRef, isSettingRef: function (node) { return sourceDetailKind(node.source) === "config"; },
+            rotate: ROTATE, turnAround: turnAround,
+            /* Style: the Style fields, and how numbers are written (that one is a Content setting). */
+            styleEntries: function (type) {
+                var numbers = STYLE.NUMBERS.map(function (e) { return e.key; });
+                return propGroupsFor(type, false).reduce(function (all, g) { return all.concat(g.entries); }, [])
+                    .concat((ELEMENT_PROP_SCHEMA[type] || []).filter(function (e) { return isContentEntry(e) && numbers.indexOf(e.key) >= 0; }));
+            },
+            beforeStyle: STYLE.beforeSet,
+            defaults: function (type) { return DEFAULT_PROPS[type] || {}; },
+            optionValues: function (entry) { return (entry.options || []).map(schemaOptionValue); },
+            clampSchemaNumber: clampSchemaNumber,
+            /* Rules */
+            hasAction: function (type, target) { return !!findFeedTarget(type, target); },
+            actionLabel: function (type, target) {
+                var t = findFeedTarget(type, target);
+                return t && t.label ? t.label : String(target || "");
+            },
+            addFeed: function (el, feed) {
+                if (!Array.isArray(el.data_feed)) { el.data_feed = []; }
+                normalizeFeed(feed);
+                feed.id = nextFeedId(el);
+                if (feed.label && el.data_feed.some(function (f) { return f && f.label === feed.label; })) { feed.label = feedCopyLabel(feed, 0); }
+                el.data_feed.push(feed);
+                return feed;
+            },
+            feedsChanged: function (els) {
+                els.forEach(syncListRowTemplate);
+                pushHistory();
+                renderAll();
+                modelTouch();
+            },
+            focusFeedMenu: focusFeedMenu
+        });
+    }
+
+    /* "Put in a container": an empty, see-through container with this box. Not in the model yet. */
+    function newWrapContainer(box, parent, likeAll) {
+        var byId = {};
+        state.model.elements.forEach(function (e) { byId[e.id] = e; });
+        var group = outlineEffectiveCategory(byId, likeAll[0]);
+        var el = {
+            id: uniqueElementId("container"), type: "container",
+            // The layer group they all had, else the one a container gets.
+            category: likeAll.every(function (e) { return outlineEffectiveCategory(byId, e) === group; })
+                ? group : newElementCategory(parent, "container"),
+            position: { x: box.x, y: box.y }, size: { w: box.w, h: box.h },
+            props: { background_color: "transparent" }, border_inside: true, bindings: [], data_feed: []
+        };
+        setLayerFlags(layerFlagsOf([el.id]), false);
+        ensureElementExposeDefaults(el);
+        ensureElementAnimations(el);
+        if (parent) {
+            el.parent_id = parent.id;
+            ensurePlacementDefaults(el);
+            syncPlacementFromPosition(el, parent);
+        }
+        return el;
+    }
+
+    bindMultiSelect();
+    bindBlockClipboard();
+    PHONE.bind({
+        size: function () { return state.model ? canvasDesignSize() : null; },
+        prefGet: function (key) { return uiPrefGet(key); }, prefSet: function (key, value) { uiPrefSet(key, value); }
+    });
+
     function init() {
         // The app shows a "didn't load" notice with Retry if this never arrives.
         postToHost("ready");
@@ -26055,6 +28145,7 @@
         uiPrefHandlers[RECENT_BLOCKS_KEY] = function () { renderRecentBlocks(); };
         uiPrefHandlers[CANVAS_OUTLINES_KEY] = function (v) { setCanvasOutlines(v !== "0"); };
         uiPrefHandlers[CANVAS_ZOOM_KEY] = function () { if (state.model) { restoreCanvasZoom(); } };
+        uiPrefHandlers["mycelian-spore-phone-areas"] = PHONE.refresh;
         window.addEventListener("pagehide", flushUiPrefs);
         restoreInspectorWidth();
         setupTabs();
@@ -26086,9 +28177,11 @@
         window.addEventListener("beforeunload", function (ev) {
             flushUiPrefs();
             if (state.leaving) { return; }
+            var typing = typingUnsaved();
+            if (typing) { commitFocusedField(); }
             var containers = window.MycelianContainerEditor;
             var containerDirty = !!(containers && containers.isDirty());
-            if (!state.dirty && !containerDirty) { return; }
+            if (!state.dirty && !typing && !containerDirty) { return; }
             ev.preventDefault();
             ev.returnValue = "";
         });
@@ -26121,20 +28214,28 @@
                 state.defaultFonts = (results[3] && results[3].fonts) || [];
                 state.catalog = results[4] || {};
                 state.styleRules = buildStyleRules(results[5]);
+                dropInertProps(results[5] && results[5].inert_keys);
                 renderPreviewMockToolbar();
                 if (registryFailures.length) {
                     notify({
                         type: "warning",
                         title: "Some Spore Studio lists didn't load",
                         message: "Event, data source or font pickers may be empty.",
-                        hint: "Choose Reload from disk in the ⋯ menu. If it keeps happening, restart Mycelian.",
+                        hint: "Click Reload at the top. If it keeps happening, restart Mycelian.",
                         details: registryFailures.join("\n"),
                         dedupe: "registry_failed"
                     });
                 }
             })
+            .then(function () {
+                /* Nice to have: without them a rule's test event is made up from its fields. */
+                fetchJson("/api/spore-studio/event-samples").then(function (res) {
+                    if (res && res.ok && res.data && res.data.samples) { state.eventSamples = res.data; }
+                }).catch(function () {});
+            })
             .then(refreshTemplateList)
             .then(function () { return uiPrefsReady; })
+            .then(function () { window.SporeCanvasBackground.init(); })
             .then(function () { openInitialTemplate(); })
             .catch(function (err) {
                 console.error("Init failed", err);
@@ -26143,7 +28244,7 @@
                     type: "error",
                     title: "Spore Studio couldn't load",
                     message: "The editor couldn't get what it needs from Mycelian.",
-                    hint: "Choose Reload from disk in the ⋯ menu. If it keeps failing, restart Mycelian.",
+                    hint: "Click Reload at the top. If it keeps failing, restart Mycelian.",
                     details: errorDetails(err, "Spore Studio editor start-up"),
                     dedupe: "init_failed"
                 });

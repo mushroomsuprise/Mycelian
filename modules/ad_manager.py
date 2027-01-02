@@ -226,6 +226,7 @@ class AdManager(StoredState):
                 "ad_seconds": self.ad_seconds, "snoozes": self.snoozes,
                 "break_ends_at": self.break_ends_at if self.state == BREAK else 0,
                 "break_left": max(0, int(round(self.break_ends_at - now))) if self.state == BREAK else 0,
+                "break_seconds": int(round(self.break_ends_at - self._break_started_at)) if self.state == BREAK else 0,
                 "warn_seconds": max(5, int(self.settings.warn_seconds or 60)),
                 "message": self.message,
             }

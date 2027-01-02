@@ -69,7 +69,7 @@ def test_overlay_renders_with_its_source_settings():
     config = _config()
     values = {e["id"]: e.get("value") for e in config["elements"] if isinstance(e, dict) and "id" in e}
     labels = {e["id"]: e.get("label") for e in config["elements"] if isinstance(e, dict) and "id" in e}
-    assert labels["console_ap_newest"] == "console newest"
+    assert labels["console_ap_newest"] == "console: Newest message at"
     out = Environment().from_string(html).render(**values)
     tag = re.search(r'<div id="console"[^>]*>', out).group(0)
     assert 'data-spore-ap-newest="bottom"' in tag and 'data-spore-ap-show-chat="false"' in tag

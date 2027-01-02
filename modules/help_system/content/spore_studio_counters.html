@@ -123,6 +123,8 @@
 
 <p>With it off, the counter starts again from <strong>Initial value</strong> every time the overlay loads.</p>
 
+<div class="hx-callout hx-note"><p><strong>OBS on another computer?</strong> An overlay opened there still shows alerts and live values, but only overlays on the computer Mycelian runs on may save. There a counter starts over after a reload, and its results don't reach other overlays. Mycelian tells you with the notification <em>An overlay can't save from another computer</em>.</p></div>
+
 <div class="hx-callout hx-tip"><p>Remember marathon or all-time totals. Leave it off for per-stream counters, or reset them from <a href="help:spore_studio_dynamic_controls">Source Controls</a>.</p></div>
 
 <h2>Progressive goals</h2>
@@ -149,13 +151,13 @@
 <tr><td><strong>Enable on value update</strong></td><td>Run an animation when the shown value changes</td></tr>
 <tr><td><strong>Animation type</strong></td><td><strong>Tick up (count)</strong> counts from the old value to the new one. <strong>Fade in</strong>, <strong>Slide in</strong> and <strong>Bounce</strong> are visual effects.</td></tr>
 <tr><td><strong>Duration (ms)</strong> / <strong>Easing</strong></td><td>Timing. Default 500 ms, <strong>Slow finish</strong>.</td></tr>
-<tr><td><strong>Continuous pulse</strong></td><td>Keep pulsing while the value shows. Can be distracting during cheer trains.</td></tr>
+<tr><td><strong>Continuous pulse</strong></td><td>Pulses all the time the number shows; the animation for a new value plays over it. Can be distracting during cheer trains.</td></tr>
 </tbody>
 </table></div>
 
 <h2>A progress bar that follows a counter</h2>
 
-<p>A <strong>Progress bar</strong> block can fill as a counter goes up. In its <strong>Progress source</strong> section, pick the <strong>Counter that fills the bar</strong>, then <strong>Where 100% comes from</strong>:</p>
+<p>A <strong>Progress bar</strong> block can fill as a counter goes up. No counter yet? Press <strong>Add a counter for this bar</strong> in its <strong>Progress source</strong> section: it makes the counter, its rule and the link in one click. Or do it yourself: in its <strong>Progress source</strong> section, pick the <strong>Counter that fills the bar</strong>, then <strong>Where 100% comes from</strong>:</p>
 
 <ul>
   <li><strong>A number I set</strong>: the bar is full at <strong>Max value</strong>.</li>
@@ -163,6 +165,8 @@
 </ul>
 
 <p>If the counter uses progressive goals, the bar fills toward the current goal and <strong>Max value</strong> isn't used.</p>
+
+<p>Pick how it looks with <strong>Shape</strong> under <strong>Style</strong>: left to right, right to left, bottom to top, top to bottom, or a <strong>Ring</strong> with its own <strong>Ring thickness</strong>. The block gets a box that suits the shape and its middle stays in place. The near-goal effects run the way the bar fills.</p>
 
 <h2>Pictures that change with the count</h2>
 

@@ -128,6 +128,7 @@ def test_saves_are_ignored_until_the_page_reloaded(env):
     finish(env.sim)
     # Neither reloaded: still held, and the user is told. A page opened later saves again.
     assert env.sim.ignores_save("a") and env.sim.ignores_save("mine") and not env.sim.ignores_save("new")
+    assert env.sim.pretend_pages() == {"a", "mine"}
     text, title = env.notes[0]
     assert "bitcounter" in text and "overlays you made yourself" in text and "reload" in title
     env.sim.page_gone("a")
@@ -196,7 +197,7 @@ def test_stop_takes_its_alerts_off_the_queue(env, monkeypatch):
     monkeypatch.setattr(web_engine, "skip_current_alert", lambda source="": skips.append(source) or left.__setitem__(0, False))
     env.sim.start(script({"kind": "raid"}))
     time.sleep(0.6)
-    assert env.sim.phase == "alerts" and env.sim.ignores_save("a")
+    assert env.sim.phase == "alerts" and env.sim.ignores_save("a") and env.sim.pretend_pages() is None
     env.sim.stop()
     finish(env.sim)
     assert skips == ["event_simulator"]

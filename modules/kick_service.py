@@ -38,6 +38,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from . import live_platforms as lp
+from .chat_emotes import kick_parts, kick_text
 from .coerce import count_or_zero, dataclass_from
 from .events import Event
 from .events import publish as publish_event
@@ -119,8 +120,7 @@ def _loads(value: Any) -> Dict[str, Any]:
 
 def readable_text(text: Any) -> str:
     """Chat text as people read it: Kick writes an emote as ``[emote:37226:KEKW]``, this gives ``KEKW``."""
-    text = re.sub(r"(?<=\])(?=\[emote:)", " ", str(text or ""))  # emotes in a row have no space between them
-    return re.sub(r"\[emote:\d+:([^\]\s]+)\]", r"\1", text)
+    return re.sub(r"\[emote:\d+:([^\]\s]+)\]", r"\1", kick_text(text))
 
 
 def badges_text(identity: Dict[str, Any]) -> Tuple[str, int]:
@@ -168,6 +168,7 @@ def parse_event(event: str, data: Any) -> Optional[Tuple[str, Dict[str, Any]]]:
             "username": str(sender.get("username") or ""), "user_id": str(sender.get("id") or ""),
             "slug": str(sender.get("slug") or ""), "color": str(identity.get("color") or ""),
             "badges": badges, "sub_months": months, "message_type": str(d.get("type") or "message"),
+            "emote_parts": kick_parts(d.get("content")),
         }
     if name == "MessageDeletedEvent":
         message_id = str(_loads(d.get("message")).get("id") or "")
@@ -573,7 +574,8 @@ class KickService(StoredState):
 
         if kind == "chat":
             msg = lp.chat_message(PLATFORM, msg_id=info["id"], username=user, user_id=info["user_id"],
-                                  message=info["message"], color=info.get("color", ""), badges=info.get("badges", ""))
+                                  message=info["message"], color=info.get("color", ""), badges=info.get("badges", ""),
+                                  **({"emote_parts": info["emote_parts"]} if info.get("emote_parts") else {}))
             text = info["message"].strip()
             ev.source_id, ev.user_id, ev.message = info["id"], str(info["user_id"]), text
             payloads["gate"] = {"msg": msg, "mode": "check"}
@@ -786,6 +788,7 @@ class KickService(StoredState):
         stream, category = row.get("stream") or {}, row.get("category") or {}
         return {"live": bool(stream.get("is_live")), "viewers": int(stream.get("viewer_count") or 0),
                 "category_id": str(category.get("id") or ""), "category": str(category.get("name") or ""),
+                "title": str(row.get("stream_title") or ""),
                 "subs": row.get("active_subscribers_count")}
 
     def disconnect_account(self, bot: bool = False) -> None:

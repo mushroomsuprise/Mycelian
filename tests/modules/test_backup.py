@@ -302,6 +302,21 @@ def test_names_windows_cannot_store_are_reported(pc, out, monkeypatch):
     assert "why?.mp3" in backup.take_result()["problems"][0]
 
 
+def test_earlier_versions_are_in_it_but_not_unsaved_work_and_the_bin(pc, out):
+    base = pc.home / "data" / "spore_studio"
+    version = write(base / "versions" / "my ä" / "1750000000000.json", {"model": {}})
+    write(base / "renames.json", {"renames": []})
+    for other in ("drafts/template_goal.json", "bin/1750000000000/item.json", "versions/goal/1750000000000.json.tmp",
+                  "versions/goal/notes.json"):
+        write(base / other, {})
+    path = backup.create(out)
+    kept = "files/data/spore_studio/versions/my ä/1750000000000.json"
+    assert {n for n in names(path) if "spore_studio/" in n} == {kept, "files/data/spore_studio/renames.json"}
+    version.unlink()
+    backup.stage_restore(path)
+    assert backup.apply_pending() and version.is_file()
+
+
 # ----- untrusted files ---------------------------------------------------------------------
 
 
@@ -309,7 +324,9 @@ def test_names_windows_cannot_store_are_reported(pc, out, monkeypatch):
     "assets/../../evil.png", "/etc/passwd", "files/config.json", "files/.encryption_key", "assets/alerts/a.exe",
     "assets/default_assets/x.js", "templates/_other/x.html", "db/other.db", "assets\\a\\b.png", "files/themes/a/b.json",
     "assets/a//b.png", "main.py", "assets/x.js", "assets/x.json", "assets/default_assets/spore_studio/x.css",
-    "assets/default_assets/x.html", "templates/x.py"])
+    "assets/default_assets/x.html", "templates/x.py",
+    "files/data/spore_studio/drafts/a.json", "files/data/spore_studio/versions/a/b/1750000000000.json",
+    "files/data/spore_studio/versions/1750000000000.json"])
 def test_files_that_do_not_belong_are_refused(pc, out, name):
     assert not backup.allowed(name)
     path = rebuild(backup.create(out), out / "bad.zip", lambda e: e.update({name: b"x"}))

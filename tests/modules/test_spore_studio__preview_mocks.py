@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 import pytest
 
 import modules
+from modules import alert_payloads
 from modules.spore_studio import event_registry, template_outputs
 from modules.spore_studio import preview_mocks as pm
 from modules.uiwindows import activity_feed
@@ -143,7 +144,7 @@ def test_typed_alert_fields(atype, keys):
 
 
 def test_random_tier():
-    assert pm._random_tier() in ("1000", "2000", "3000")
+    assert pm._random_tier() in (1, 2, 3)
 
 
 def test_build_typed_alert_payload_queue_and_instant():
@@ -158,7 +159,7 @@ def test_next_alert_queue_payload_skips_follows(monkeypatch):
     calls = iter([{"alert_type": "follow"}, {"alert_type": "follow"}, {"alert_type": "raid"}])
     monkeypatch.setattr(pm, "_alert_payload", lambda pools: dict(next(calls)))
     p = pm._next_alert_queue_payload(POOLS)
-    assert p == {"alert_type": "raid", "queue_seq": -1}
+    assert (p["alert_type"], p["queue_seq"]) == ("raid", -1)
 
 
 def test_next_alert_queue_payload_gives_up_after_ten(monkeypatch):
@@ -189,9 +190,11 @@ def test_giveaway_payloads(monkeypatch):
 def test_giveaway_winner_payload(monkeypatch):
     _rng(monkeypatch)
     w = pm._giveaway_winner_payload(POOLS)
-    assert w["pool_size"] == 5 and w["winners"] == ["Alice"]
+    # Like a real draw: the winner has left the pool.
+    assert w["pool_size"] == 4 == len(w["pool_entries"])
+    assert len(w["winners"]) == 1 and w["winners"][0] not in w["pool_entries"]
     small = pm._giveaway_winner_payload({"usernames": ("Solo",)})
-    assert small["pool_entries"] == ["Solo", "PreviewUser", "MockViewer", "SampleChat"]
+    assert sorted(small["pool_entries"] + small["winners"]) == ["MockViewer", "PreviewUser", "SampleChat", "Solo"]
 
 
 def test_poll_payload_open_and_ended(monkeypatch):
@@ -256,6 +259,10 @@ def test_build_mock_payload_typed_variants(monkeypatch):
         "activity_feed_alert", {"typed": "raid"})
     ev, body = pm.build_mock_payload(" new-message ", alert_type="reply")
     assert ev == "new-message" and body["reply"]["parent_user_login"] == "utbsb"
+    seen = [pm.build_mock_payload("new-message")[1] for _ in range(300)]
+    assert {"twitch", "kick", "youtube"} <= {m["platform"] for m in seen} and any(m.get("badges") for m in seen)
+    for m in seen:
+        assert "".join(p["text"] for p in m.get("emote_parts") or [{"text": m["message"]}]) == m["message"]
     ev, body = pm.build_mock_payload("next_alert", alert_type="bit")
     assert ev == "next_alert" and "amt_cheered" in body and body["queue_seq"] < 0
     ev, body = pm.build_mock_payload("instant_alert", alert_type="sub")
@@ -352,3 +359,83 @@ def test_every_registry_event_has_sample_data_with_its_fields():
     event = pm.build_mock_payload("game_tracker_event")[1]
     assert (event["kind"], event["unlock_name"], event["goals_total"]) == ("unlock", "Into the Undergrowth", 2)
     assert pm.build_mock_payload("twitch_goal_end")[1]["status"] == "ended"
+
+
+def test_event_samples_cover_the_events_a_field_list_cannot_fake():
+    before = pm._MINIGAME_MOCK_TURN[0]
+    made = pm.event_samples()
+    assert set(made["samples"]) == set(pm.SAMPLE_EVENTS)
+    assert made["samples"]["poll_state"]["options"][0].get("name") or made["samples"]["poll_state"]["options"][0].get("title")
+    assert made["samples"]["giveaway_winner"]["winners"]
+    games = made["kinds"]["minigame_update"]
+    assert {kind: payload["kind"] for kind, payload in games.items()} == {k: k for k in pm.MINIGAME_KINDS}
+    assert pm._MINIGAME_MOCK_TURN[0] == before, "the toolbar's turn is not used up"
+    json.dumps(made)
+    registry = {row["event"] for row in event_registry.get_event_registry()["events"]}
+    assert set(pm.SAMPLE_EVENTS) <= registry
+
+
+_CUSTOM = {"name": "  Ann  ", "amount": "12,5", "tier": "3", "months": "30", "message": "hi", "reward": "Jump"}
+
+
+@pytest.mark.parametrize("kind,want", [
+    ("follow", {"username": "Ann"}),
+    ("sub", {"tier": 3, "is_prime": False, "message": "hi"}),
+    ("resub", {"tier": 3, "cumulative_months": 30, "message": "hi"}),
+    ("giftsub", {"tier": 3, "gift_qty": 12, "quantity": 12}),
+    ("bit", {"amt_cheered": 12, "message": "hi"}),
+    ("raid", {"raider_count": 12}),
+    ("donation", {"amount": 12.5, "message": "hi", "currency": "USD"}),
+    ("point", {"alert_name": "Jump", "point_cost": 12, "message": "hi"}),
+    ("streak", {"streak_count": 12, "message": "hi"}),
+    ("hype_train", {"level": 12, "total": 12000}),
+])
+@pytest.mark.parametrize("system", ["queue", "instant"])
+def test_a_test_alert_with_your_own_details_looks_like_a_real_one(system, kind, want):
+    made = pm.build_custom_alert_payload(system, {"kind": kind, **_CUSTOM})
+    assert {k: made.get(k) for k in want} == want
+    assert alert_payloads.alert_kind(made) == kind and made["alert_id"] and made["event_id"]
+    assert ("queue_seq" in made) is (system == "queue")
+    json.dumps(made)
+    typed = pm.build_typed_alert_payload(system, kind)
+    assert set(made) >= set(typed) - {"message"}, "the same fields as the other test buttons"
+
+
+def test_a_test_alert_survives_odd_details():
+    for junk in (None, "x", {}, {"kind": "nope", "amount": "nan", "tier": [], "months": {}, "name": None}):
+        assert pm.build_custom_alert_payload("queue", junk)["username"]
+    made = pm.build_custom_alert_payload("instant", {"kind": "resub", "months": "-4", "tier": "prime", "name": "x" * 999, "message": "y" * 999})
+    assert (made["cumulative_months"], made["tier"], len(made["username"]), len(made["message"])) == (1, 1, 100, 500)
+    assert pm.build_custom_alert_payload("instant", {"kind": "sub", "tier": "prime"})["is_prime"] is True
+    form = {row["id"]: row for row in pm.custom_alert_kinds()}
+    assert list(form) == [k for k, _ in pm._PREVIEW_ALERT_TYPES]
+    assert all(("amount" in row["fields"]) is bool(row["amount_label"]) for row in form.values())
+
+
+def test_rules_on_the_stream_and_obs_get_buttons():
+    def rule(source, which="", enabled=True):
+        return {"enabled": enabled, "source": {"kind": "value", "value": {"source": source, "source_id": which}}}
+
+    def buttons(*feeds):
+        rows = pm.derive_preview_mocks({"elements": [{"id": "a", "data_feed": list(feeds)}]})
+        return {r["label"]: r["data"] for r in rows if r["event"] == "stream_state"}
+
+    assert list(buttons(rule("channel.is_live"), rule("channel.uptime"))) == ["You are live", "You are offline"]
+    assert buttons(rule("obs.in_scene", "Break"))["OBS scene: Break"] == {"obs": {"connected": True, "scene": "Break"}}
+    assert buttons(rule("obs.muted", "Mic"), rule("obs.muted")) == {
+        "Mic muted": {"obs": {"muted": {"Mic": True}}}, "Mic unmuted": {"obs": {"muted": {"Mic": False}}}}
+    assert list(buttons(rule("obs.recording"))) == ["OBS records", "OBS doesn't record"]
+    assert buttons(rule("channel.is_live", enabled=False), rule("channel.followers")) == {}
+
+
+@pytest.mark.parametrize("system", ["queue", "instant"])
+def test_test_alerts_bring_the_pictures_a_real_one_can_have(system):
+    from modules import alert_images
+
+    for kind in pm.custom_alert_kinds():
+        pictures = pm.build_custom_alert_payload(system, {"kind": kind["id"]}).get("images") or {}
+        assert set(pictures) <= set(alert_images.KINDS)
+        assert ("avatar" in pictures) == (kind["id"] not in ("donation", "hype_train"))
+        assert ("cheermote" in pictures) == (kind["id"] == "bit")
+        assert ("reward" in pictures) == (kind["id"] == "point")
+        assert all(url.startswith("/assets/default_assets/") for url in pictures.values())

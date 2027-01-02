@@ -261,27 +261,6 @@ def test_design_size(sb):
     assert pb.design_size("zero") is None
 
 
-def test_save_sidecar(sb):
-    assert pb.save_sidecar("a", {"name": "é"}) is True
-    assert json.loads(sb.sidecar("a").read_text(encoding="utf-8")) == {"name": "é"}
-    assert not Path(str(sb.sidecar("a")) + ".tmp").exists()
-
-
-def test_save_sidecar_failure_cleans_tmp(sb, monkeypatch, caplog):
-    def boom(*_a):
-        raise OSError("full")
-
-    monkeypatch.setattr(pb.os, "replace", boom)
-    assert pb.save_sidecar("a", {"x": 1}) is False
-    assert not Path(str(sb.sidecar("a")) + ".tmp").exists()
-    assert "Failed to save spore sidecar" in caplog.text
-
-
-def test_save_sidecar_failure_tmp_unlink_error(sb, monkeypatch):
-    monkeypatch.setattr(pb.os, "makedirs", lambda *a, **k: (_ for _ in ()).throw(OSError("ro")))
-    assert pb.save_sidecar("a", {}) is False
-
-
 def test_remove_sidecar(sb, monkeypatch, caplog):
     sb.write_sidecar("a", {})
     sb.write_sidecar("a", {}, legacy=True)

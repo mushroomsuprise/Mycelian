@@ -207,4 +207,8 @@ def saved_data_paths(model: Optional[Mapping[str, Any]], old: str, new: str) -> 
             paths[f"spore_hype_cup/{slug(old)}__{el_id}"] = f"spore_hype_cup/{slug(new)}__{el_id}"
         elif kind == "subathon_timer":
             paths[f"{old}/subathon/{el_id}"] = f"{new}/subathon/{el_id}"
+        elif kind == "timer":
+            paths[f"{old}/timers/{el_id}"] = f"{new}/timers/{el_id}"
+        elif kind == "list":
+            paths[f"{old}/lists/{el_id}"] = f"{new}/lists/{el_id}"
     return {a: b for a, b in paths.items() if a != b}

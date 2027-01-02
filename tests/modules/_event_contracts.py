@@ -22,7 +22,8 @@ from typing import Any, Dict, List
 
 CONTRACT_DIR = Path(__file__).resolve().parent.parent / "fixtures" / "event_contracts"
 VOLATILE_KEYS = frozenset({"timestamp", "alert_id", "event_id"})
-ADDITIVE_KEYS = frozenset({"event_id", "platform", "blocked", "is_simulation"})
+# is_prime and total: names the overlay rules offer, added to the payloads that missed them.
+ADDITIVE_KEYS = frozenset({"event_id", "platform", "blocked", "is_simulation", "is_prime", "total"})
 
 
 def _normalize(value: Any) -> Any:

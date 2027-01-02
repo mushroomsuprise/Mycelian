@@ -179,7 +179,7 @@ test("the ⋯ menu: aria-expanded, arrow keys skip disabled items, Esc returns f
     assert.ok(shell(s).menuOpen());
     assert.equal(more.getAttribute("aria-expanded"), "true");
     // Reload and Open in browser sit in the top bar itself, not in ⋯.
-    assert.deepEqual(menuLabels(s), ["New template", "Duplicate template", "Template settings",
+    assert.deepEqual(menuLabels(s), ["New template", "Duplicate template", "Rename template…", "Add to OBS", "Template settings",
         "How do I…?", "Take the tour", "Delete template"]);
     const items = s.$$(".ss-menu .ss-menu__item");
     assert.equal(s.doc.activeElement, items[0]);
@@ -333,7 +333,7 @@ test("Scenes from the rail switches mode; a panel or settings asked for from Sce
     assert.equal(shell(s).activePanel(), null);
     assert.equal(s.$("#ss-template-summary").hidden, true, "no template summary in Scenes");
     s.$("#ss-btn-more").click();
-    assert.deepEqual(menuLabels(s), ["New scene", "Duplicate scene", "How do I…?", "Take the tour", "Delete scene"]);
+    assert.deepEqual(menuLabels(s), ["New scene", "Duplicate scene", "Add to OBS", "How do I…?", "Take the tour", "Delete scene"]);
     shell(s).closeMenu();
     // a second click on Scenes toggles its library panel
     rail(s, "scenes").click();
@@ -593,7 +593,7 @@ test("A14: sheet nav items are named without the count glued on", async () => {
 test("Keep editing in Scenes forgets the panel or settings that were asked for", async () => {
     const scene = { name: "Main", route: "main", width: 1920, height: 1080, background: "transparent", spacing: 0, snap: 0, enabled: true, slots: [] };
     const s = await blank({
-        scripts: ["container_measure.js", "container_editor.js"],
+        scripts: ["container_measure.js", "container_tools.js", "container_editor.js"],
         routes: [["/api/spore-studio/container-templates", { spore: [], builtin: [], legacy: [] }],
             [/\/api\/spore-studio\/containers\/[^/]+$/, scene],
             ["/api/spore-studio/containers", { containers: [{ name: "Main", route: "main" }] }]],

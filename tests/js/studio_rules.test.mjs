@@ -181,8 +181,9 @@ test("presets build normal rules from registry events and actions", () => {
     }
     assert.deepEqual(plain(text[0].build()), { event: "next_alert", filter: { alert_type: "follow" }, action: "show_for", args: { seconds: 5 }, chain: [] });
     const audio = R.presets({ alertEvent: "instant_alert", elementType: "audio" });
-    assert.deepEqual(plain(audio.map((p) => p.id)), ["play_follow", "play_cheer", "play_raid"]);
-    assert.deepEqual(plain(audio[1].build()), { event: "instant_alert", filter: { alert_type: "bit" }, action: "play_audio", args: {}, chain: [] });
+    assert.deepEqual(plain(audio.map((p) => p.id)), ["play_follow", "play_sub", "play_cheer", "play_raid"]);
+    assert.deepEqual(plain(audio[1].build().filter.alert_type), ["sub", "resub", "giftsub"]);
+    assert.deepEqual(plain(audio[2].build()), { event: "instant_alert", filter: { alert_type: "bit" }, action: "play_audio", args: {}, chain: [] });
     assert.equal(R.presets({ elementType: "image" }).length, 5);
     // L10: a Stream Deck key bursts confetti, plays sound or video, and shows/hides anything else.
     const keyIds = (type) => plain(R.presets({ elementType: type, hasStreamdeck: true }).filter((p) => p.build().trigger === "streamdeck")
@@ -203,7 +204,7 @@ test("recipes: the starter rules as ready-made rules (Source, Filter, Value, Act
     const text = plain(R.recipes({ elementType: "text" }));
     assert.deepEqual(text[1].feed, {
         label: "Show on sub", source: { kind: "event", events: ["instant_alert", "next_alert"] },
-        filters: { alert_types: ["sub"], rules: [] }, value: { number: "", text: "" },
+        filters: { alert_types: ["sub", "resub", "giftsub"], rules: [] }, value: { number: "", text: "" },
         actions: [{ target: "show_for", options: { seconds: 5 } }],
     }, "alert recipes listen to both alert events");
     assert.deepEqual(text[4].feed.actions, [{ target: "flash_class", options: { class_name: "sporeShake", duration_ms: 420 } }]);
@@ -236,7 +237,7 @@ test("editor recipes: the catalog's recipes first, then starter rules that don't
     const c = await s.add("counter");
     const list = s.E.ruleRecipesFor(c);
     // Count follows / Count subs come from the catalog; the starter rules doing the same are left out.
-    assert.deepEqual(plain(list.map((r) => r.id)), ["count_follows", "count_subs", "count_bits", "show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer"]);
+    assert.deepEqual(plain(list.map((r) => r.id)), ["count_follows", "count_subs", "count_bits", "count_tips", "count_new_stream", "show_while_live", "show_in_scene", "show_timer", "show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer"]);
     assert.ok(list[0].description, "every recipe has a line under its name");
     assert.equal(list[0].icon, "hash");
     assert.ok(list.every((r) => r.description && r.icon));
@@ -395,7 +396,7 @@ test("actions fit the block type; presets per block type (BH8, BH12)", () => {
         { event: "next_alert", filter: { alert_type: "follow" }, action: "counter_adjust",
             args: { counter_id: "subs", operation: "increment", delta_kind: "fixed", delta_value: 1 }, chain: [] });
     assert.ok(ids("marquee").includes("name_text"));
-    assert.equal(R.presets({ elementType: "audio" })[1].label, "Play on cheer");
+    assert.equal(R.presets({ elementType: "audio" })[2].label, "Play on cheer");
 });
 
 test("Confetti: a rule bursts it; its starters burst instead of showing (VI1)", () => {

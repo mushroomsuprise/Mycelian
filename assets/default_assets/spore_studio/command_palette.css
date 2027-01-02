@@ -91,7 +91,7 @@
     background: var(--ss-soft-2);
     color: var(--ss-text-2);
 }
-.ss-pal__item.is-active .ss-pal__icon { background: var(--ss-accent); color: #fff; }
+.ss-pal__item.is-active .ss-pal__icon { background: var(--ss-accent); color: var(--ss-on-accent); }
 .ss-pal__text { display: flex; align-items: baseline; gap: 10px; flex: 1 1 auto; min-width: 0; }
 .ss-pal__label {
     flex: 0 1 auto;
@@ -102,7 +102,7 @@
     font-size: 13.5px;
     font-weight: 600;
 }
-.ss-pal__item.is-danger .ss-pal__label { color: var(--ss-error); }
+.ss-pal__item.is-danger .ss-pal__label { color: var(--ss-error-text); }
 .ss-pal__detail {
     flex: 0 1 auto;
     min-width: 0;

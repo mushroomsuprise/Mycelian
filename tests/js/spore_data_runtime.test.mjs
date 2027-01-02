@@ -370,13 +370,11 @@ test("easing curves", () => {
     I.sporeClearValueAnimationClasses(null);
 });
 
-test("sporeAnimateValueTick counts up frame by frame with an optional pulse", () => {
+test("sporeAnimateValueTick counts up frame by frame", () => {
     const s = setup({ html: '<span id="v"></span>' });
     let done = 0;
-    s.I.sporeAnimateValueTick("v", 0, 100, "{value}/{max}", { duration_ms: 160, easing: "linear", pulse: true }, () => done++, { min: 0, max: 200 });
+    s.I.sporeAnimateValueTick("v", 0, 100, "{value}/{max}", { duration_ms: 160, easing: "linear" }, () => done++, { min: 0, max: 200 });
     const el = s.doc.getElementById("v");
-    assert.ok(el.classList.contains("spore-value-pulse"));
-    assert.equal(el.style.getPropertyValue("--spore-va-dur"), "0.16s");
     s.clock.tick(16);
     assert.equal(el.textContent, "0/200");
     s.clock.tick(80);
@@ -384,7 +382,6 @@ test("sporeAnimateValueTick counts up frame by frame with an optional pulse", ()
     s.clock.tick(200);
     assert.equal(el.textContent, "100/200");
     assert.equal(done, 1);
-    assert.ok(!el.classList.contains("spore-value-pulse"));
 });
 
 test("sporeAnimateValueTick jumps straight to the end for 0ms or equal values", () => {
@@ -486,13 +483,14 @@ test("sporeEnsureCounterImageHost wraps the image once, moving position styles a
     assert.equal(host.getAttribute("data-spore-hidden"), "true");
     assert.equal(img.hasAttribute("data-spore-hidden"), false);
     assert.equal(img.style.position, "absolute");
-    assert.equal(img.style.objectFit, "contain");
+    assert.equal(img.style.objectFit, "fill");
     assert.equal(s.I.sporeEnsureCounterImageHost(img), host, "already wrapped");
     const loose = s.doc.createElement("img");
     assert.equal(s.I.sporeEnsureCounterImageHost(loose), loose);
     assert.equal(s.I.sporeEnsureCounterImageHost(null), null);
     const alt = s.I.sporeCounterImageAltLayer(host, img);
     assert.equal(alt.className, "spore-counter-image-alt");
+    assert.equal(alt.style.objectFit, s.win.getComputedStyle(img).objectFit, "the next picture fits the same way");
     assert.equal(s.I.sporeCounterImageAltLayer(host, img), alt);
     assert.equal(s.I.sporeCounterImageAltLayer(null, img), null);
 });
@@ -949,9 +947,9 @@ test("sporeLoadStatsCache fetches session stats and refreshes displays", () => {
 /* ------------------------------------------------------------------ control actions */
 
 test("sporeDispatchControlAction maps actions to socket events and runtime calls", () => {
-    const s = setup({ html: '<span id="cnt"></span>' });
+    const s = setup({ html: '<span id="cnt"></span><div id="e"></div>' });
     const calls = [];
-    for (const f of ["sporeTimerStart", "sporeTimerPause", "sporeTimerReset", "sporeShow", "sporeHide", "sporeToggle"]) {
+    for (const f of ["sporeTimerStart", "sporeTimerPause", "sporeTimerReset", "sporeShow", "sporeHide"]) {
         s.win[f] = (id) => calls.push([f, id]);
     }
     s.win.__sporeCounterMeta.c = { elementId: "cnt", initial_value: 0 };
@@ -968,6 +966,7 @@ test("sporeDispatchControlAction maps actions to socket events and runtime calls
     D("element_show", { element_id: "e" });
     D("element_hide", { element_id: "e" });
     D("element_toggle", { element_id: "e" });
+    D("element_show", { element_id: "gone" });
     D("twitch_api_request", { endpoint: "/users", method: "POST", requestId: "r1" });
     D("twitch_api_request", { endpoint: "/streams" });
     D("websocket_emit", { event_name: "custom", payload: { a: 1 } });
@@ -982,7 +981,7 @@ test("sporeDispatchControlAction maps actions to socket events and runtime calls
     D(undefined, undefined, undefined);
     assert.equal(s.win.__sporeCounters.c, 5);
     // timer actions call the runtime's own timer functions (covered in part 2); show/hide/toggle are page globals
-    assert.deepEqual(calls, [["sporeShow", "e"], ["sporeHide", "e"], ["sporeToggle", "e"]]);
+    assert.deepEqual(calls, [["sporeShow", "e"], ["sporeHide", "e"], ["sporeHide", "e"]]);
     const ev = s.socket.emitted.filter((e) => !["counter_changed", "get_data", "set_data"].includes(e[0])).map((e) => plain(e));
     assert.equal(ev[0][0], "pause_alerts");
     assert.deepEqual(ev.map((e) => e[0]), ["pause_alerts", "resume_alerts", "toggle_alerts", "skip_alert", "clear_alert_queue", "refresh-alerts",

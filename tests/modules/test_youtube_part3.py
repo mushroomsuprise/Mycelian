@@ -126,7 +126,8 @@ def test_live_loop_already_live_no_discord(client, monkeypatch, discord):
     from modules import stream_sessions
 
     live = []
-    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(platform_live=live.append))
+    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(
+        platform_live=lambda platform, known=False: live.append((platform, known))))
     _live_ready(client)
     client.youtube_data.live_chat_status = "Live"
     monkeypatch.setattr(client, "_live_sleep", _LoopDriver(client, 1))
@@ -134,7 +135,7 @@ def test_live_loop_already_live_no_discord(client, monkeypatch, discord):
     monkeypatch.setattr(client, "_poll_live_chat_once", lambda: 1000)
     client.start_live_chat_monitoring()
     assert discord == []
-    assert live == ["youtube"], "after a restart in the middle of a stream it goes on being tracked"
+    assert live == [("youtube", True)], "after a restart in the middle of a stream it goes on being tracked"
 
 
 def test_live_loop_offline_and_not_authorized(client, monkeypatch):

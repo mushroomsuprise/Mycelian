@@ -26,7 +26,7 @@
     };
     /* Template settings fields worth finding by name: [section, label, words, field id or selector]. */
     var SHEET_FIELDS = [
-        ["general", "Canvas size", "width height resolution dimensions pixels px", "ss-canvas-w"],
+        ["general", "Canvas size", "width height resolution dimensions pixels px vertical portrait phone tiktok shorts reels", "ss-canvas-w"],
         ["general", "How long it stays on screen", "duration seconds time length hold", "ss-duration-seconds"],
         ["general", "When an alert is already playing", "alert system queue instant wait turn right away next_alert instant_alert",
             "#ss-gen-alert-cards [role=radio][aria-checked=true], #ss-gen-alert-cards [role=radio]"],
@@ -512,12 +512,17 @@
         "Show in editor": "show unhide eye visibility visible editor layer",
         "Lock": "lock locked freeze pin fix position layer",
         "Unlock": "unlock unlocked unfreeze layer",
+        "Put in a container": "group wrap box container together combine frame",
+        "Copy": "copy clipboard block other template",
+        "Cut": "cut clipboard move block other template",
+        "Copy style": "copy style look colors font format painter",
+        "Paste style": "paste style look colors font format painter apply",
         "Scale…": "scale size bigger smaller grow shrink enlarge zoom resize percent",
         "Rename…": "rename name id call layer"
     };
 
     /* Stacking order, hide, lock and rename for the selected block: the layer menu's own entries. */
-    function layerItems(sel, name) {
+    function layerItems(sel, name, plain) {
         var E = editor();
         var list = [];
         try { list = E && E.elementMenuItems ? E.elementMenuItems(sel.id) || [] : []; } catch (err) { list = []; }
@@ -528,7 +533,7 @@
             var rename = label === "Rename" || label === "Scale";   /* both open something that takes focus */
             out.push({
                 id: "layer:" + label.toLowerCase().replace(/[^a-z]+/g, "-"), section: "actions",
-                label: label + " " + quote(name), detail: "Layers", keywords: LAYER_WORDS[mi.label],
+                label: label + (plain ? ": " + name : " " + quote(name)), detail: "Layers", keywords: LAYER_WORDS[mi.label],
                 icon: mi.icon || "layers", shortcut: mi.shortcut || "", danger: !!mi.danger,
                 disabled: !!mi.disabled, reason: mi.title || "", boost: 3,
                 run: function () {
@@ -624,10 +629,14 @@
                 reason: m ? "Nothing to save" : "Open a template first" });
         act("preview", previewOpen ? "Close the preview" : "Preview", function () { hideHomeIfOpen(); clickButton("ss-btn-preview"); },
             { icon: "play", keywords: "test live window try", disabled: !m, reason: "Open a template first" });
+        // Behind All templates you wouldn't see what they change.
+        var atHome = homeVisible();
         act("undo", "Undo", function () { clickButton("ss-btn-undo"); },
-            { icon: "undo", shortcut: "Ctrl+Z", keywords: "back revert", disabled: buttonOff("ss-btn-undo"), reason: "Nothing to undo" });
+            { icon: "undo", shortcut: "Ctrl+Z", keywords: "back revert", disabled: atHome || buttonOff("ss-btn-undo"),
+                reason: atHome ? "Go back to the editor first" : "Nothing to undo" });
         act("redo", "Redo", function () { clickButton("ss-btn-redo"); },
-            { icon: "redo", shortcut: "Ctrl+Shift+Z", keywords: "again", disabled: buttonOff("ss-btn-redo"), reason: "Nothing to redo" });
+            { icon: "redo", shortcut: "Ctrl+Shift+Z", keywords: "again", disabled: atHome || buttonOff("ss-btn-redo"),
+                reason: atHome ? "Go back to the editor first" : "Nothing to redo" });
         var outlines = byId("ss-zoom-bounds");
         var outlinesOn = !!(outlines && outlines.getAttribute("aria-pressed") === "true");
         act("outlines", outlinesOn ? "Hide outlines" : "Show outlines", function () { hideOverlaysForCanvas(); clickButton("ss-zoom-bounds"); },
@@ -644,6 +653,14 @@
                 focusCanvas();
             }, { iconHtml: buttonIcon("ss-zoom-snap"), icon: "frame", detail: "Canvas", keywords: "snap snapping guides align grid magnet smart edges centre center",
                 disabled: !m, reason: "Open a template first" });
+        }
+        if (m && window.SporePhoneAreas && window.SporePhoneAreas.tall()) {
+            var phoneOn = window.SporePhoneAreas.on();
+            act("phone-areas", phoneOn ? "Hide phone areas" : "Show phone areas", function () {
+                hideOverlaysForCanvas();
+                window.SporePhoneAreas.set(!phoneOn);
+                focusCanvas();
+            }, { iconHtml: buttonIcon("ss-zoom-phone"), icon: "frame", detail: "Canvas", keywords: "vertical portrait safe area tiktok shorts reels phone cover shade" });
         }
         if (E && E.canvasHand) {
             var handOn = !!E.canvasHand();
@@ -665,6 +682,13 @@
         act("duplicate", "Duplicate template", function () { if (E && E.duplicateTemplate) { E.duplicateTemplate(); } },
             { icon: "copy", keywords: "copy clone", disabled: !(m && !legacy && E && E.duplicateTemplate),
                 reason: legacy ? "Only Spore Studio templates can be copied here" : "Open a template first" });
+        act("rename", "Rename template", function () { if (E && E.renameTemplate) { E.renameTemplate(m.template_name); } },
+            { icon: "type", keywords: "name title call", disabled: !(m && !legacy && E && E.renameTemplate),
+                reason: legacy ? "Rename a legacy template in Source Settings" : "Open a template first" });
+        act("obs", "Add to OBS", function () { if (E && E.addToObs) { E.addToObs(); } },
+            { icon: "scenes", keywords: "obs browser source stream scene live show", disabled: !(m && E && E.addToObs), reason: "Open a template first" });
+        act("versions", "Earlier versions", function () { openSettingsAt("versions"); },
+            { icon: "clock", keywords: "history restore go back old version backup undo save", disabled: !m, reason: "Open a template first" });
         act("home", homeVisible() ? "Back to the editor" : "All templates", function () {
             if (!S) { return; }
             if (homeVisible()) { hideHomeIfOpen(); } else { S.showHome(); }
@@ -690,9 +714,40 @@
         act("delete", "Delete template", function () { clickButton("ss-btn-delete"); },
             { icon: "trash", danger: true, keywords: "remove trash", disabled: buttonOff("ss-btn-delete"), reason: reasonOf("ss-btn-delete") });
 
+        if (m && !legacy && E && E.selectAll) {
+            act("select-all", "Select all blocks", function () { hideOverlaysForCanvas(); E.selectAll(); focusCanvas(); },
+                { icon: "layers", shortcut: "Ctrl+A", keywords: "select everything all blocks elements multiple several",
+                    disabled: atHome || !(m.elements && m.elements.length), reason: atHome ? "Go back to the editor first" : "Add a block first" });
+        }
+
+        if (m && !legacy && E && E.canPaste && E.canPaste()) {
+            act("paste", "Paste blocks", function () { hideOverlaysForCanvas(); E.pasteBlocks(); focusCanvas(); },
+                { icon: "plus", shortcut: "Ctrl+V", keywords: "paste clipboard insert copied block", disabled: atHome, reason: "Go back to the editor first" });
+        }
+
         /* The selected element. */
         var sel = E && E.selectedElement ? E.selectedElement() : null;
-        if (sel) {
+        var several = E && E.selectedIds ? E.selectedIds().length : 0;
+        if (sel && !legacy && E.align && E.canAlign()) {
+            [["left", "left"], ["center", "center"], ["right", "right"], ["top", "top"], ["middle", "middle"], ["bottom", "bottom"]].forEach(function (a) {
+                act("align-" + a[0], "Align " + a[1], function () { hideOverlaysForCanvas(); E.align(a[0]); focusCanvas(); },
+                    { icon: "move", detail: several > 1 ? "The selected blocks with each other" : "Design › Position",
+                        keywords: "align line up position edge " + a[0] + (a[0] === "middle" || a[0] === "center" ? " centre center" : ""), boost: 1 });
+            });
+            if (several > 2) {
+                act("distribute-x", "Distribute sideways", function () { hideOverlaysForCanvas(); E.distribute("x"); focusCanvas(); },
+                    { icon: "move", detail: "The selected blocks", keywords: "distribute space evenly horizontal gap", boost: 1 });
+                act("distribute-y", "Distribute up and down", function () { hideOverlaysForCanvas(); E.distribute("y"); focusCanvas(); },
+                    { icon: "move", detail: "The selected blocks", keywords: "distribute space evenly vertical gap", boost: 1 });
+            }
+        }
+        if (several > 1) {
+            act("sel-duplicate", "Duplicate " + several + " blocks", function () { hideOverlaysForCanvas(); E.duplicateSelected(); },
+                { icon: "copy", shortcut: "Ctrl+D", keywords: "copy clone element", boost: 3 });
+            act("sel-delete", "Delete " + several + " blocks", function () { hideOverlaysForCanvas(); E.deleteSelected(); },
+                { icon: "trash", danger: true, shortcut: "Del", keywords: "remove element", boost: 3 });
+            layerItems(sel, several + " blocks", true).forEach(function (it) { items.push(it); });
+        } else if (sel) {
             var name = elementName(sel);
             /* About the selected block: these win ties with general actions ("hide", "delete"). */
             act("sel-animate", "Animate " + quote(name), function () { openSection("Animations", "motion"); if (S) { S.showInspectorTab("motion"); } },
@@ -867,10 +922,14 @@
         }
         viaButton("save", "mc-btn-save", "Save scene", "check", { shortcut: "Ctrl+S", keywords: "store write keep", reason: "Open a scene first" });
         viaButton("preview", "mc-btn-preview", "Preview scene", "play", { keywords: "browser test live", reason: "Open a scene first" });
-        viaButton("undo", "mc-btn-undo", "Undo", "undo", { shortcut: "Ctrl+Z", reason: "Nothing to undo" });
-        viaButton("redo", "mc-btn-redo", "Redo", "redo", { shortcut: "Ctrl+Shift+Z", reason: "Nothing to redo" });
+        var atHome = homeVisible();
+        viaButton("undo", "mc-btn-undo", "Undo", "undo", { shortcut: "Ctrl+Z", disabled: atHome || buttonOff("mc-btn-undo"),
+            reason: atHome ? "Go back to the editor first" : "Nothing to undo" });
+        viaButton("redo", "mc-btn-redo", "Redo", "redo", { shortcut: "Ctrl+Shift+Z", disabled: atHome || buttonOff("mc-btn-redo"),
+            reason: atHome ? "Go back to the editor first" : "Nothing to redo" });
         viaButton("new", "mc-btn-create", "New scene", "plus", { keywords: "create container add" });
         viaButton("duplicate", "mc-btn-duplicate", "Duplicate scene", "copy", { keywords: "copy clone container", reason: "Open a scene first" });
+        viaButton("obs", "mc-btn-obs", "Add to OBS", "scenes", { keywords: "browser source stream address url", reason: "Open a scene first" });
         /* The bottom bar's pretend-size segment (its hidden list is only kept in step with it). */
         var simButtons = $$("#mc-simulate-seg [data-sim]");
         var simOff = !simButtons.length || simButtons.every(function (b) { return b.disabled; });

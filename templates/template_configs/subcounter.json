@@ -40,14 +40,14 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
@@ -68,11 +68,14 @@
             "description": "Color for 'counter1'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "counter1_font_family",
             "label": "counter1 font family",
             "value": "Roboto-Regular.ttf",
-            "description": "Font Family for 'counter1'."
+            "description": "Font Family for 'counter1'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
             "type": "number",
@@ -94,28 +97,62 @@
             "value": 75,
             "min": 0,
             "max": 9999999999,
-            "description": "Goal value (100% fill) for progress bar 'progress_bar3' when max kind is fixed."
+            "description": "Goal value (100% fill) for progress bar 'progress_bar3' when 100% comes from a number you set ('fixed')."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "progress_bar3_max_kind",
-            "label": "progress_bar3 max kind",
+            "label": "progress_bar3: where 100% comes from",
             "value": "fixed",
-            "description": "Max kind for 'progress_bar3': 'fixed' or 'counter'."
+            "options": [
+                "fixed",
+                "counter"
+            ],
+            "description": "Where 100% of 'progress_bar3' comes from: A number I set ('progress_bar3 max'), or Another counter (full at that counter's value).",
+            "option_labels": {
+                "fixed": "A number I set",
+                "counter": "Another counter"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
+            "options": [
+                "ease",
+                "ease-in",
+                "ease-out",
+                "ease-in-out",
+                "linear"
+            ],
             "id": "progress_bar3_fill_animation_easing",
-            "label": "progress_bar3 fill animation easing",
+            "label": "progress_bar3: how the fill moves",
             "value": "ease-out",
-            "description": "CSS easing for fill width transitions on 'progress_bar3'."
+            "description": "How the fill of 'progress_bar3' speeds up and slows down.",
+            "option_labels": {
+                "ease": "Smooth",
+                "ease-in": "Slow start",
+                "ease-out": "Slow finish",
+                "ease-in-out": "Slow start and finish",
+                "linear": "Steady"
+            }
         },
         {
-            "type": "text",
+            "type": "select",
+            "options": [
+                "none",
+                "pulse",
+                "shimmer",
+                "scroll"
+            ],
             "id": "progress_bar3_near_goal_effect",
             "label": "progress_bar3 near-goal effect",
             "value": "shimmer",
-            "description": "Animation when near goal for 'progress_bar3': none, pulse, shimmer, or scroll."
+            "description": "How 'progress_bar3' moves when it is almost full.",
+            "option_labels": {
+                "none": "None",
+                "pulse": "Pulse",
+                "shimmer": "Shimmer",
+                "scroll": "Moving stripes"
+            }
         },
         {
             "type": "color",
@@ -155,8 +192,8 @@
             "label": "progress_bar3 fill animation duration ms",
             "value": 500,
             "min": 0,
-            "max": 4096,
-            "description": "Fill Animation Duration Ms for 'progress_bar3' (pixels)."
+            "max": 60000,
+            "description": "Fill Animation Duration Ms for 'progress_bar3' (milliseconds)."
         },
         {
             "type": "number",
@@ -164,8 +201,8 @@
             "label": "progress_bar3 near goal threshold",
             "value": 85,
             "min": 0,
-            "max": 4096,
-            "description": "Near Goal Threshold for 'progress_bar3' (pixels)."
+            "max": 100,
+            "description": "Near Goal Threshold for 'progress_bar3' (percent of the goal)."
         },
         {
             "type": "color",
@@ -193,11 +230,14 @@
             "description": "Color for 'text5'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "text5_font_family",
             "label": "text5 font family",
             "value": "Roboto-Regular.ttf",
-            "description": "Font Family for 'text5'."
+            "description": "Font Family for 'text5'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
             "type": "number",
@@ -284,7 +324,7 @@
     "outputs": {
         "counter1_changed": {
             "event": "counter_changed",
-            "label": "counter1 counter changed",
+            "label": "Counter changed (Counter1)",
             "description": "The counter value changed.",
             "element_id": "counter1",
             "element_type": "counter",
@@ -296,7 +336,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {
@@ -322,7 +362,7 @@
         },
         "counter1_goal": {
             "event": "goal_reached",
-            "label": "counter1 goal reached",
+            "label": "Goal reached (Counter1)",
             "description": "The count reached one of its progressive goals.",
             "element_id": "counter1",
             "element_type": "counter",
@@ -334,7 +374,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {
@@ -364,7 +404,7 @@
                 },
                 {
                     "key": "max",
-                    "label": "Goal reached",
+                    "label": "Goal",
                     "type": "number"
                 }
             ],
@@ -375,7 +415,7 @@
         },
         "progress_bar3_goal": {
             "event": "goal_reached",
-            "label": "progress_bar3 goal reached",
+            "label": "Goal reached (Progress bar3)",
             "description": "The bar's value reached its goal.",
             "element_id": "progress_bar3",
             "element_type": "progress_bar",
@@ -387,7 +427,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {

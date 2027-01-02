@@ -1142,3 +1142,22 @@ def test_scheduler_state_lives_on_the_manager(env):
     # rebuild that restarts the loop keeps them.
     m._timer_next["x"] = (5, 1.0)
     assert m._timer_next == {"x": (5, 1.0)}
+
+
+# --------------------------------------------------------------------------- a scene gets another address
+
+
+def test_rename_scene_only_touches_its_own_actions(env):
+    def box(i, scene):
+        return create_action(ActionType.SCENE_BOX, i, "Box", scene=scene, box="cam", operation="hide")
+
+    env.m.connectors = {"c1": make_connector(actions=[box("a", "main"), box("b", "other"), chat_action("c", "main")])}
+    saves = []
+    env.mp.setattr(env.m, "save_connectors", lambda: saves.append(1) or True)
+    assert env.m.rename_scene("nowhere", "x") is True and saves == []
+    assert env.m.rename_scene("main", "stage") is True and saves == [1]
+    actions = env.m.connectors["c1"].actions
+    assert [a.scene for a in actions[:2]] == ["stage", "other"] and actions[2].message == "main"
+    env.m._load_failed = True
+    env.mp.setattr(env.m, "_recover_after_failed_load", lambda: False)
+    assert env.m.rename_scene("stage", "main") is False

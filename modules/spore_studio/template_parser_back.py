@@ -35,7 +35,8 @@ logger = logging.getLogger(__name__)
 # A model handed to the editor carries this key; the editor sends it back on every save.
 EDITOR_SESSION = "editor_session"
 # {session: {Source Settings field: value the editor shows}}, so a save can tell what was changed
-# in the editor from what was changed elsewhere meanwhile.
+# in the editor from what was changed elsewhere meanwhile. (Keys of save_pipeline.legacy_edited_values
+# for a legacy template.)
 _editor_values: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 _editor_values_lock = HubSafeLock()
 _MAX_EDITOR_SESSIONS = 100
@@ -48,6 +49,12 @@ def remember_editor_values(session: str, values: Dict[str, Any]) -> None:
         _editor_values.move_to_end(session)
         while len(_editor_values) > _MAX_EDITOR_SESSIONS:
             _editor_values.popitem(last=False)
+
+
+def forget_editor_values(session: Any) -> None:
+    """For a model that was read without an editor: the kept values are of no use."""
+    with _editor_values_lock:
+        _editor_values.pop(str(session or ""), None)
 
 
 def editor_values(session: Any) -> Optional[Dict[str, Any]]:
@@ -88,7 +95,7 @@ def _hydrate_streamdeck_from_public_config(
     pub = cfg.get("streamdeck_options")
     if not isinstance(pub, dict):
         return
-    sanitized = _sanitize_streamdeck_options(pub)
+    sanitized = _sanitize_streamdeck_options(pub, template_name)
     if not sanitized["description"] and not sanitized["actions"]:
         return
     sidecar["streamdeck_options"] = sanitized
@@ -409,25 +416,6 @@ def design_size(template_name: str) -> Optional[Tuple[int, int]]:
     return width, height
 
 
-def save_sidecar(template_name: str, model: Dict[str, Any]) -> bool:
-    """Write the editor sidecar atomically. Returns True on success."""
-    path = _spore_sidecar_path(template_name)
-    tmp_path = path + ".tmp"
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(tmp_path, "w", encoding="utf-8") as fh:
-            json.dump(model, fh, indent=2, ensure_ascii=False)
-        os.replace(tmp_path, path)
-        return True
-    except OSError as e:
-        logger.error("Failed to save spore sidecar %s: %s", path, e)
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        return False
-
-
 def remove_sidecar(template_name: str) -> None:
     """Delete ``.spore.json`` sidecar(s) for this template if they exist."""
     _migrate_legacy_sidecar(template_name)
@@ -581,7 +569,7 @@ def parse_existing(template_name: str) -> Dict[str, Any]:
         _hydrate_advanced_js_from_html(template_name, sidecar)
         sidecar.setdefault("streamdeck_options", {"description": "", "actions": {}})
         sidecar["streamdeck_options"] = _sanitize_streamdeck_options(
-            sidecar.get("streamdeck_options")
+            sidecar.get("streamdeck_options"), template_name
         )
         _hydrate_streamdeck_from_public_config(template_name, sidecar)
         _hydrate_canvas_timing_from_public_config(template_name, sidecar)

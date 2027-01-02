@@ -56,6 +56,7 @@ class OverlayClientCountTests(unittest.TestCase):
         eng._socket_connected_count = 0
         eng._preview_sessions_lock = threading.Lock()
         eng._preview_iframe_tokens = {}
+        eng._pretend_sids = set()
         return eng
 
     def test_preview_sids_are_not_overlay_clients(self) -> None:

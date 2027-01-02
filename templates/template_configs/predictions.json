@@ -40,14 +40,14 @@
             "min": 0.1,
             "max": 600,
             "step": 0.1,
-            "description": "Display/hold duration in seconds for alert queue integration (point-reward templates matching this name)."
+            "description": "Display duration in seconds. An alert tied to this overlay in Alert Settings uses its own Duration instead."
         },
         {
             "type": "checkbox",
             "id": "Queued",
             "label": "Queued",
             "value": false,
-            "description": "When enabled, point redemptions whose reward title matches this template name can hold the main alert queue."
+            "description": "When enabled, a channel point reward whose title matches this template name and has no alert in Alert Settings gets one tied to this overlay, lasting the Duration above."
         },
         {
             "type": "separator",
@@ -68,11 +68,14 @@
             "description": "Background Color for 'prediction1'."
         },
         {
-            "type": "text",
+            "type": "select",
             "id": "prediction1_font_family",
             "label": "prediction1 font family",
             "value": "Arial",
-            "description": "Font Family for 'prediction1'."
+            "description": "Font Family for 'prediction1'.",
+            "options_from": "fonts",
+            "own_fonts": true,
+            "options": []
         },
         {
             "type": "color",
@@ -80,13 +83,6 @@
             "label": "prediction1 track color",
             "value": "rgba(255,255,255,0.15)",
             "description": "Track Color for 'prediction1'."
-        },
-        {
-            "type": "text",
-            "id": "prediction1_font_weight",
-            "label": "prediction1 font weight",
-            "value": "normal",
-            "description": "Font Weight for 'prediction1'."
         },
         {
             "type": "number",
@@ -116,6 +112,15 @@
             "description": "Border Width for 'prediction1' (pixels)."
         },
         {
+            "type": "number",
+            "id": "prediction1_padding",
+            "label": "prediction1 padding",
+            "value": 16,
+            "min": 0,
+            "max": 4096,
+            "description": "Padding for 'prediction1' (pixels)."
+        },
+        {
             "type": "color",
             "id": "prediction1_border_color",
             "label": "prediction1 border color",
@@ -125,182 +130,187 @@
         {
             "type": "text",
             "id": "prediction1_title",
-            "label": "prediction1 title",
+            "label": "prediction1: Title",
             "value": "",
-            "description": "Title for 'prediction1'."
+            "description": "Title (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_timer",
-            "label": "prediction1 show timer",
+            "label": "prediction1: Show time left",
             "value": true,
-            "description": "Show Timer for 'prediction1'."
+            "description": "Show time left (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_timer_bar",
-            "label": "prediction1 show timer bar",
+            "label": "prediction1: Show timer bar",
             "value": true,
-            "description": "Show Timer Bar for 'prediction1'."
+            "description": "Show timer bar (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_points",
-            "label": "prediction1 show points",
+            "label": "prediction1: Show points",
             "value": true,
-            "description": "Show Points for 'prediction1'."
+            "description": "Show points (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_users",
-            "label": "prediction1 show users",
+            "label": "prediction1: Show predictors",
             "value": true,
-            "description": "Show Users for 'prediction1'."
+            "description": "Show predictors (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_percent",
-            "label": "prediction1 show percent",
+            "label": "prediction1: Show percent",
             "value": true,
-            "description": "Show Percent for 'prediction1'."
+            "description": "Show percent (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_ratio",
-            "label": "prediction1 show ratio",
+            "label": "prediction1: Show payout ratio",
             "value": true,
-            "description": "Show Ratio for 'prediction1'."
+            "description": "Show payout ratio (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_top",
-            "label": "prediction1 show top",
+            "label": "prediction1: Show top predictor",
             "value": false,
-            "description": "Show Top for 'prediction1'."
+            "description": "Show top predictor (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_show_total",
-            "label": "prediction1 show total",
+            "label": "prediction1: Show totals",
             "value": true,
-            "description": "Show Total for 'prediction1'."
+            "description": "Show totals (prediction1)."
         },
         {
             "type": "text",
             "id": "prediction1_foot_text",
-            "label": "prediction1 foot text",
+            "label": "prediction1: Footer note",
             "value": "",
-            "description": "Foot Text for 'prediction1'."
+            "description": "Footer note (prediction1)."
         },
         {
             "type": "text",
             "id": "prediction1_locked_text",
-            "label": "prediction1 locked text",
+            "label": "prediction1: Locked text",
             "value": "Predictions locked",
-            "description": "Locked Text for 'prediction1'."
+            "description": "Locked text (prediction1)."
         },
         {
             "type": "text",
             "id": "prediction1_won_text",
-            "label": "prediction1 won text",
+            "label": "prediction1: Winner text",
             "value": "{winner} won!",
-            "description": "Won Text for 'prediction1'."
+            "description": "Winner text (prediction1)."
         },
         {
             "type": "text",
             "id": "prediction1_refund_text",
-            "label": "prediction1 refund text",
+            "label": "prediction1: Refund text",
             "value": "Refunded",
-            "description": "Refund Text for 'prediction1'."
+            "description": "Refund text (prediction1)."
         },
         {
             "type": "number",
             "id": "prediction1_autohide_seconds",
-            "label": "prediction1 autohide seconds",
+            "label": "prediction1: Hide after the result (seconds)",
             "value": 60.0,
-            "description": "Autohide Seconds for 'prediction1'."
+            "description": "Hide after the result (seconds) (prediction1)."
         },
         {
             "type": "number",
             "id": "prediction1_row_gap",
-            "label": "prediction1 row gap",
+            "label": "prediction1: Row spacing (px)",
             "value": 10.0,
-            "description": "Row Gap for 'prediction1'."
+            "description": "Row spacing (px) (prediction1)."
         },
         {
             "type": "color",
             "id": "prediction1_color_1",
-            "label": "prediction1 color 1",
+            "label": "prediction1: First outcome color",
             "value": "#387aff",
-            "description": "Color 1 for 'prediction1'."
+            "description": "First outcome color (prediction1)."
         },
         {
             "type": "color",
             "id": "prediction1_color_2",
-            "label": "prediction1 color 2",
+            "label": "prediction1: Second outcome color",
             "value": "#f5009b",
-            "description": "Color 2 for 'prediction1'."
+            "description": "Second outcome color (prediction1)."
         },
         {
             "type": "text",
             "id": "prediction1_extra_colors",
-            "label": "prediction1 extra colors",
+            "label": "prediction1: More outcome colors",
             "value": "",
-            "description": "Extra Colors for 'prediction1'."
+            "description": "More outcome colors (prediction1)."
         },
         {
             "type": "color",
             "id": "prediction1_winner_color",
-            "label": "prediction1 winner color",
+            "label": "prediction1: Winner color",
             "value": "#facc15",
-            "description": "Winner Color for 'prediction1'."
+            "description": "Winner color (prediction1)."
         },
         {
             "type": "number",
             "id": "prediction1_bar_height",
-            "label": "prediction1 bar height",
+            "label": "prediction1: Bar height (px)",
             "value": 12.0,
-            "description": "Bar Height for 'prediction1'."
+            "description": "Bar height (px) (prediction1)."
         },
         {
             "type": "number",
             "id": "prediction1_bar_radius",
-            "label": "prediction1 bar radius",
+            "label": "prediction1: Bar corner radius (px)",
             "value": 12.0,
-            "description": "Bar Radius for 'prediction1'."
+            "description": "Bar corner radius (px) (prediction1)."
         },
         {
             "type": "select",
             "id": "prediction1_winner_effect",
-            "label": "prediction1 winner effect",
+            "label": "prediction1: Winner effect",
             "value": "glow",
-            "description": "Winner Effect for 'prediction1'.",
+            "description": "Winner effect (prediction1).",
             "options": [
                 "glow",
                 "pulse",
                 "none"
-            ]
+            ],
+            "option_labels": {
+                "glow": "Glow",
+                "pulse": "Pulse",
+                "none": "None"
+            }
         },
         {
             "type": "checkbox",
             "id": "prediction1_dim_losers",
-            "label": "prediction1 dim losers",
+            "label": "prediction1: Dim other outcomes",
             "value": true,
-            "description": "Dim Losers for 'prediction1'."
+            "description": "Dim other outcomes (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_animate_bars",
-            "label": "prediction1 animate bars",
+            "label": "prediction1: Animate bars",
             "value": true,
-            "description": "Animate Bars for 'prediction1'."
+            "description": "Animate bars (prediction1)."
         },
         {
             "type": "checkbox",
             "id": "prediction1_panel_shadow",
-            "label": "prediction1 panel shadow",
+            "label": "prediction1: Panel shadow",
             "value": true,
-            "description": "Panel Shadow for 'prediction1'."
+            "description": "Panel shadow (prediction1)."
         }
     ],
     "streamdeck_options": {
@@ -374,7 +384,7 @@
     "outputs": {
         "prediction1_result": {
             "event": "prediction_result",
-            "label": "prediction1 result",
+            "label": "Result (Prediction1)",
             "description": "The winning outcome when the prediction is resolved (no winner when it is refunded).",
             "element_id": "prediction1",
             "element_type": "prediction",
@@ -386,7 +396,7 @@
                 },
                 {
                     "key": "elementId",
-                    "label": "Block id",
+                    "label": "Block",
                     "type": "string"
                 },
                 {

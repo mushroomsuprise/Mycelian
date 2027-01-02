@@ -20,7 +20,7 @@ const card = (s, v) => s.$('.ss-gen-card[data-value="' + v + '"]');
 
 test("size cards: six cards, the matching one is checked, Custom shows any other size", async () => {
     const s = await blank({ design: { width: 800, height: 200 } });
-    assert.deepEqual(s.$$(".ss-gen-preset").map((b) => b.dataset.preset), ["alert", "lower", "widget", "720p", "1080p", "custom"]);
+    assert.deepEqual(s.$$(".ss-gen-preset").map((b) => b.dataset.preset), ["alert", "lower", "widget", "720p", "1080p", "vertical", "custom"]);
     assert.deepEqual(checkedPresets(s), ["alert"]);
     assert.equal(preset(s, "alert").tabIndex, 0, "the checked card is the one tab stop");
     assert.equal(preset(s, "lower").tabIndex, -1);
@@ -102,7 +102,7 @@ test("name shows the template's address; the title keeps its placeholder", async
     // the name once, and the full overlay address under it (not a clipped "/zz" suffix)
     assert.equal(s.$("#ss-gen-name-path"), null);
     assert.equal(s.$("#ss-gen-name-url").textContent, s.win.location.origin + "/zz");
-    assert.match(s.$("#ss-gen-name-help").textContent, /Source Settings/);
+    assert.equal(s.$("#ss-gen-rename").hidden, false, "renamed right here");
     assert.equal(s.$("#ss-template-title").placeholder, "zz");
     assert.equal(s.$('label[for="ss-template-title"]').textContent, "Page title");
 });

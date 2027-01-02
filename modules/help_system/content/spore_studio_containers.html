@@ -17,12 +17,14 @@
 <ol>
   <li><strong>Scene switcher.</strong> Shows the open scene as <em>name · /web address</em>. Click it to open another scene. Next to it are undo and redo (<em>Undo scene change</em>).</li>
   <li><strong>Add to scene.</strong> Every template you can place. Click one to add it, or drag it to where you want it.</li>
-  <li><strong>Canvas.</strong> The scene at its real size. Each rectangle is a box showing one template, live.</li>
+  <li><strong>Canvas.</strong> The scene at its real size. Each rectangle is a box showing one template, live. These previews make no sound and change nothing outside the editor.</li>
   <li><strong>Bottom bar.</strong> <em>Pretend content is</em>, <strong>Placeholders</strong> and zoom.</li>
   <li><strong>Inspector.</strong> With nothing selected it shows the scene's own settings. Click a box to see that box's settings instead.</li>
 </ol>
 
-<p>The top bar also has the status (<em>Saved</em> or <em>Unsaved changes</em>), <strong>Reload</strong>, <strong>Open in browser</strong>, the {{icon:more_horiz}} menu, <strong>Preview</strong> and <strong>Save</strong>. The {{icon:more_horiz}} menu holds <strong>New scene</strong>, <strong>Duplicate scene</strong>, <strong>Delete scene</strong> and <strong>Take the tour</strong>.</p>
+<p>The top bar also has the status (<em>Saved</em> or <em>Unsaved changes</em>), <strong>Reload</strong>, <strong>Open in browser</strong>, the {{icon:more_horiz}} menu, <strong>Preview</strong> and <strong>Save</strong>. The {{icon:more_horiz}} menu holds <strong>New scene</strong>, <strong>Duplicate scene</strong>, <strong>Add to OBS</strong>, <strong>Delete scene</strong> and <strong>Take the tour</strong>.</p>
+
+<p>Your scenes are also on the <strong>All templates</strong> screen, under <strong>Your scenes</strong>. Each card has a small drawing of its boxes. Click one to open it, or use its {{icon:more_horiz}} menu to duplicate or delete it. They follow the order you picked for your templates, <strong>A to Z</strong> or <strong>Last edited</strong>. The filter finds scenes by name, and by the templates in them.</p>
 
 <h2>Make a scene</h2>
 
@@ -41,7 +43,7 @@
   </div>
   <div class="hx-step">
     <h3>Save and add it to OBS</h3>
-    <p>Click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>, or <kbd>⌘</kbd>+<kbd>S</kbd> on a Mac). In OBS, add a <strong>Browser</strong> source with the scene's web address and set it to the scene's size: <span class="hx-copy" data-copy="http://127.0.0.1:{port}/preshow">http://127.0.0.1:{port}/preshow</span> See <a href="help:obs_setup">OBS setup</a> for the steps.</p>
+    <p>Click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>, or <kbd>⌘</kbd>+<kbd>S</kbd> on a Mac). Then click <strong>Add to OBS</strong> in the scene settings, pick the OBS scene and click <strong>Add to OBS</strong>. Without a connection to OBS the same dialog shows what to do by hand: in OBS, add a <strong>Browser</strong> source with the scene's web address and set it to the scene's size: <span class="hx-copy" data-copy="http://127.0.0.1:{port}/preshow">http://127.0.0.1:{port}/preshow</span> See <a href="help:obs_setup">OBS setup</a> for the steps.</p>
   </div>
 </section>
 
@@ -68,20 +70,26 @@
 
 <h2>Boxes on the canvas</h2>
 
-<p>Every template in a scene sits in a box. A tag above the box shows the template's name and how the box sizes itself. A box whose template no longer exists is marked <strong>(missing)</strong>; on stream that spot is simply empty.</p>
+<p>Every template in a scene sits in a box. A tag above the box shows its name (the template's, until you give the box its own <strong>Box name</strong>) and how the box sizes itself. A box whose template no longer exists is marked <strong>(missing)</strong>; on stream that spot is simply empty.</p>
 
 <ul>
-  <li><strong>Move:</strong> drag the box, or select it and press the arrow keys (hold <kbd>Shift</kbd> for 10 px steps).</li>
+  <li><strong>Move:</strong> drag the box, or select it and press the arrow keys for 1 px steps. Hold <kbd>Shift</kbd> to go to the next line of the snap grid (10 px when the grid is off).</li>
   <li><strong>Resize:</strong> drag an edge or corner.</li>
+  <li><strong>Copy:</strong> press <kbd>Ctrl</kbd>+<kbd>D</kbd> (<kbd>⌘</kbd>+<kbd>D</kbd> on a Mac) or click <strong>Duplicate box</strong>. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>C</kbd> and <kbd>V</kbd> copy and paste a box, also into another scene. A copy starts as <em>Fixed size</em>.</li>
+  <li><strong>More:</strong> right-click a box for a menu with these, its place in the stack, lock and hide.</li>
   <li><strong>Remove:</strong> press <kbd>Delete</kbd> or <kbd>Backspace</kbd>, or click <strong>Remove from scene</strong> in the inspector. The template itself is not deleted.</li>
   <li><strong>Deselect:</strong> press <kbd>Esc</kbd> or click empty canvas.</li>
 </ul>
 
-<p>Boxes snap to the scene's <strong>Snap grid</strong> while you drag. Boxes are independent: one box only moves another if they share a space (see below).</p>
+<p>While you drag, a box snaps to the scene's <strong>Snap grid</strong>, to the edges and middles of other boxes, and to the edges and the middle of the scene. A pink line shows what it lines up with. Hold <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac) to move it freely. Boxes are independent: one box only moves another if they share a space (see below).</p>
 
 <h3>Which box is on top</h3>
 
 <p>When boxes overlap, the one with the higher <strong>Z-order</strong> is drawn on top. Select a box and use <strong>Bring forward</strong> or <strong>Send backward</strong> under <strong>Position</strong>, or type a number from 0 to 999.</p>
+
+<h3>The list of boxes</h3>
+
+<p>With no box selected, the <strong>Boxes</strong> section in the scene settings lists every box, the front one first. Click a name to select that box, also when it lies under another one or outside the scene. The buttons next to it hide or show the box, lock its position and move it forward or backward.</p>
 
 <h2>Boxes that make room for each other</h2>
 
@@ -146,7 +154,7 @@
 
 <h3>The gap</h3>
 
-<p>Boxes in a shared space are kept apart by the scene's gap. Change it in the scene settings under <strong>Shared spaces</strong> (<em>Gap between boxes in a shared space</em>, 0–200 px), or drag the bar between two boxes on the canvas (<em>Drag to change the gap between them.</em>). A box that has closed up takes no gap.</p>
+<p>Boxes in a shared space are kept apart by the scene's gap. Change it in the scene settings under <strong>Shared spaces</strong> (<em>Gap between boxes in a shared space</em>, 0–200 px), or drag the bar between two boxes on the canvas (<em>Drag to change the gap between them.</em>). A box that has closed up takes no gap. A box you hide takes no room and no gap either.</p>
 
 <h3>What the canvas shows</h3>
 
@@ -183,7 +191,7 @@
 
 <h2>Scene settings</h2>
 
-<p>Click empty canvas, or press <kbd>Esc</kbd>, so no box is selected. The inspector shows the scene's name, size and box count, an <strong>ON</strong> badge when the scene is on, and three sections.</p>
+<p>Click empty canvas, or press <kbd>Esc</kbd>, so no box is selected. The inspector shows the scene's name, size and box count, an <strong>ON</strong> badge when the scene is on, and four sections: <strong>General</strong>, <strong>Boxes</strong>, <strong>Canvas</strong> and <strong>Shared spaces</strong>.</p>
 
 <div class="hx-split">
   <div>
@@ -195,13 +203,14 @@
 <tbody>
 <tr><td colspan="2"><strong>General</strong></td></tr>
 <tr><td><strong>Name</strong></td><td>The scene's display name.</td></tr>
-<tr><td><strong>Web address</strong></td><td>The address OBS loads. The full address is shown under it with a copy button. Save the scene first so OBS gets your changes.</td></tr>
-<tr><td><strong>Scene is on</strong></td><td>When off, the address stops working and the scene is not listed on the About page. Nothing is deleted.</td></tr>
+<tr><td><strong>Web address</strong></td><td>The address OBS loads. The full address is shown under it with a copy button. When you save a new address and OBS still uses the old one, Mycelian offers to change it in OBS too.</td></tr>
+<tr><td><strong>Add to OBS</strong></td><td>Puts the scene in one of your OBS scenes as a browser source of the right size. Needs the <a href="help:obs_setup">connection to OBS</a>; without it you see the address and the steps.</td></tr>
+<tr><td><strong>Scene is on</strong></td><td>When off, its page in OBS is empty and the scene is not listed on the About page. Turn it on again and it comes back by itself. Nothing is deleted.</td></tr>
 <tr><td colspan="2"><strong>Canvas</strong></td></tr>
-<tr><td><strong>Resolution</strong></td><td>1920 × 1080 (Full HD), 1280 × 720 (HD), the two portrait sizes, or <strong>Custom</strong>.</td></tr>
+<tr><td><strong>Resolution</strong></td><td>1920 × 1080 (Full HD), 1280 × 720 (HD), the two portrait sizes, or <strong>Custom</strong>. When the scene has boxes, Mycelian asks whether to scale them along (<strong>Scale the boxes</strong>) or keep them at their place and size.</td></tr>
 <tr><td><strong>Width</strong> / <strong>Height</strong></td><td>50–7680 by 50–4320 px.</td></tr>
 <tr><td><strong>Background</strong></td><td><strong>Transparent (OBS shows what is behind)</strong>, or <strong>Solid color</strong> with a <strong>Color</strong> swatch that opens the <a href="help:color_picker">color picker</a>.</td></tr>
-<tr><td><strong>Snap grid (px)</strong></td><td>0–64. Boxes you move or resize line up on a grid this many pixels apart. 0 turns snapping off.</td></tr>
+<tr><td><strong>Snap grid (px)</strong></td><td>0–64. Boxes you move or resize line up on a grid this many pixels apart. 0 turns the grid off.</td></tr>
 <tr><td colspan="2"><strong>Shared spaces</strong></td></tr>
 <tr><td><strong>Gap between boxes in a shared space</strong></td><td>0–200 px.</td></tr>
 <tr><td>A card per space</td><td>Its colour, its name (type to rename it) and its boxes in order. <strong>Show on canvas</strong> outlines them; <strong>Stop sharing</strong> makes every box in the space Fixed again.</td></tr>
@@ -212,7 +221,7 @@
 
 <h2>Box settings</h2>
 
-<p>Select a box to see its settings. The header shows the template's name and the scene it is in, with an <strong>Edit template</strong> button that opens the template in the template editor.</p>
+<p>Select a box to see its settings. The header shows the box's name and the scene it is in, with an <strong>Edit template</strong> button that opens the template in the template editor.</p>
 
 <div class="hx-tabs">
   <div class="hx-tab-list">
@@ -226,9 +235,10 @@
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
     <tr><td><strong>Template</strong></td><td>Swap which template this box shows.</td></tr>
-    <tr><td><strong>Visible</strong></td><td>Hide the box without removing it.</td></tr>
+    <tr><td><strong>Box name</strong></td><td>Optional. Tells two boxes with the same template apart, on the canvas and in connectors.</td></tr>
+    <tr><td><strong>Visible</strong></td><td>Hide the box without removing it. To do this while you are live, use the connector action <em>Show or hide a scene's box</em> (see <a href="help:connector_actions">Connector actions</a>).</td></tr>
     <tr><td><strong>Opacity %</strong></td><td>0–100.</td></tr>
-    <tr><td><strong>Fit</strong></td><td><strong>Native (the template fills the box)</strong>, or <strong>Scale from design size</strong>, which shrinks or grows a fixed design to fit the box. Scale asks for <strong>Design width</strong> and <strong>Design height</strong>, and a scaled box can't use <em>Fits its content</em>.</td></tr>
+    <tr><td><strong>Fit</strong></td><td><strong>Native (the template fills the box)</strong>, or <strong>Scale from design size</strong>, which shrinks or grows a fixed design to fit the box. Scale starts with the template's own size as <strong>Design width</strong> and <strong>Design height</strong>, and a scaled box can't use <em>Fits its content</em>.</td></tr>
     </tbody>
     </table></div>
   </div>
@@ -237,6 +247,7 @@
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
     <tr><td><strong>X</strong>, <strong>Y</strong>, <strong>W</strong>, <strong>H</strong></td><td>Position and size in pixels, each with its percent of the canvas.</td></tr>
+    <tr><td><strong>Fill scene</strong> / <strong>Center</strong></td><td>Makes the box as big as the scene, or moves it to the middle.</td></tr>
     <tr><td><strong>Z-order</strong></td><td>0–999. Boxes with a higher number are drawn on top. <strong>Bring forward</strong> and <strong>Send backward</strong> move the box past the next one.</td></tr>
     <tr><td><strong>Lock position</strong></td><td>Stops accidental drags.</td></tr>
     </tbody>
@@ -247,9 +258,10 @@
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
     <tr><td><strong>Mute audio</strong></td><td>Silences this template inside the scene only.</td></tr>
-    <tr><td><strong>Volume</strong></td><td>0–100, inside the scene only.</td></tr>
+    <tr><td><strong>Volume</strong></td><td>0–100, inside the scene only. It comes on top of the template's own volume: a sound set to 50% in a box at 50% plays at 25%.</td></tr>
     </tbody>
     </table></div>
+    <p>Twitch and YouTube players in a template, such as shoutout clips, can be muted this way but not made softer.</p>
     <p>Mute and Volume never change the template's own address. Opened on its own, it still plays at full volume.</p>
   </div>
   <div class="hx-tab-panel" data-panel="clicks">
@@ -271,11 +283,13 @@
 <ul>
   <li><strong>Undo</strong> and <strong>Redo</strong>: <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (or <kbd>Ctrl</kbd>+<kbd>Y</kbd>); on a Mac, <kbd>⌘</kbd>+<kbd>Z</kbd> and <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>. Text fields keep their own undo.</li>
   <li><strong>Save</strong>: <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>⌘</kbd>+<kbd>S</kbd>. OBS only sees saved scenes.</li>
-  <li><strong>Preview</strong> opens the scene in your browser, <em>including unsaved changes</em>. While you have unsaved edits the status says <em>Unsaved changes (preview shows this draft)</em>.</li>
+  <li><strong>Preview</strong> opens the scene in your browser, <em>including unsaved changes</em>. While you have unsaved edits the status says <em>Unsaved changes (preview shows this draft)</em>. Like the canvas, it makes no sound and changes nothing.</li>
   <li><strong>Reload</strong> in the top bar loads the saved scene again. If you have unsaved edits it asks before dropping them.</li>
 </ul>
 
 <p>Switching to another scene or to Templates with unsaved changes asks <em>Discard unsaved scene changes?</em>: <strong>Keep editing</strong> stays, <strong>Discard changes</strong> drops the edits.</p>
+
+<p>If the scene was changed somewhere else since you opened it, for example in a second window, Save asks <em>Replace the newer version?</em> first. <strong>Keep editing</strong> leaves that version alone; <strong>Save anyway</strong> replaces it with yours.</p>
 
 <h2>The command palette in Scenes</h2>
 
@@ -284,7 +298,7 @@
 <ul>
   <li><strong>Boxes in this scene</strong>, each with its sizing. Pick one to select it; the arrow keys then nudge it.</li>
   <li><strong>Settings</strong> such as Scene name, Scene web address, Scene size, Scene background, Snap grid and the gap. Pick one to jump to that field.</li>
-  <li>Actions: Save scene, Preview scene, Undo, Redo, New scene, Duplicate scene, <em>Pretend content is…</em>, Placeholders, Switch to Templates, Reload from disk, Take the tour, Open help and Delete scene.</li>
+  <li>Actions: Save scene, Preview scene, Undo, Redo, New scene, Duplicate scene, Add to OBS, <em>Pretend content is…</em>, Placeholders, Switch to Templates, Reload from disk, Take the tour, Open help and Delete scene.</li>
 </ul>
 
 {{shot:spore_scenes_palette|Typing “box” in the command palette lists the scene's boxes and the gap setting.}}
@@ -293,16 +307,22 @@
 
 <p><strong>Duplicate scene</strong> copies the <em>saved</em> version of the scene to a new web address, so save first. Name and address start as the original's plus <code> copy</code> and <code>_copy</code>; change them and click <strong>Duplicate</strong>.</p>
 
-<p><strong>Delete scene</strong> asks <em>Delete scene /preshow?</em>: <em>Its web address stops working in OBS. The templates inside it are not deleted.</em> Click <strong>Delete scene</strong> to confirm.</p>
+<p><strong>Delete scene</strong> asks <em>Delete scene /preshow?</em>: <em>Its web address stops working in OBS. The templates inside it are not deleted.</em> It also says which connectors show or hide its boxes, and whether it is open in OBS now. Click <strong>Delete scene</strong> to confirm. The scene goes to the <strong>Bin</strong> at the bottom of the home screen, where you can <strong>Restore</strong> it for 30 days.</p>
+
+<p>If Mycelian closes before you save a scene, it asks <strong>Restore unsaved changes?</strong> the next time you open it.</p>
 
 <h2>Warnings</h2>
 
-<p>When the sizing settings can't all be met, a warning appears above the canvas. <strong>Show box</strong> or <strong>Show boxes</strong> selects the boxes it is about.</p>
+<p>When the sizing settings can't all be met, or nobody can see a box, a warning appears above the canvas. <strong>Show box</strong> or <strong>Show boxes</strong> selects the boxes it is about.</p>
 
 <div class="hx-table-wrap"><table>
 <thead><tr><th>Warning says</th><th>What to do</th></tr></thead>
 <tbody>
 <tr><td><em>… need more room than the space has …</em></td><td>Lower a minimum, lower the gap, or make the space bigger by drawing its boxes larger.</td></tr>
+<tr><td><em>… are drawn over each other, so there isn't room for all of them …</em></td><td>Move the boxes of this shared space apart, or make them smaller.</td></tr>
+<tr><td><em>The gap between the boxes … is bigger than the room left for it …</em></td><td>Lower the gap, or draw the boxes further apart.</td></tr>
+<tr><td><em>… the minimum of … is bigger than its maximum, so it stays at its maximum.</em></td><td>Lower <strong>Never smaller than</strong> or raise <strong>Never bigger than</strong>.</td></tr>
+<tr><td><em>… is outside the scene, so nobody sees it.</em></td><td>Click <strong>Bring it back</strong>.</td></tr>
 <tr><td><em>… is bigger than the size it was drawn at, so it stays at its drawn size.</em></td><td>Draw the box larger or lower its minimum.</td></tr>
 <tr><td><em>… aren't in the same column. Line them up so they stack.</em></td><td>Line the boxes up one above the other (or side by side for <em>Left to right</em>).</td></tr>
 <tr><td><em>… is set to scale from its design size, so it can't fit its content.</em></td><td>Set its <strong>Fit</strong> to <strong>Native</strong>, or make it <strong>Fixed size</strong>.</td></tr>

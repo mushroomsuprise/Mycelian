@@ -44,18 +44,22 @@
   <thead><tr><th>Part</th><th>What it does</th></tr></thead>
   <tbody>
     <tr><td><strong>How do I…?</strong></td><td>Say what you want to make and get a guide that builds it with you. See How do I…? below.</td></tr>
-    <tr><td><strong>Start something new</strong></td><td>Five starters. Each opens the New template dialog with a size and a few blocks ready:
+    <tr><td><strong>Start something new</strong></td><td>Six starters. Each opens the New template dialog with a size and a few blocks ready:
       <ul>
-        <li><strong>Alert</strong> (800 × 200): an image, two lines of text and a sound. Waits its turn behind other alerts.</li>
+        <li><strong>Alert</strong> (800 × 200): an image, two lines of text and a sound that show and play on follows, subs, resubs, gift subs and raids. Waits its turn behind other alerts.</li>
         <li><strong>Lower third</strong> (1280 × 200): a banner with your name and a tagline.</li>
         <li><strong>Widget</strong> (440 × 620): a panel with a title, for a poll, queue or list.</li>
         <li><strong>Full scene</strong> (1920 × 1080): a background and a big "Starting soon" title.</li>
+        <li><strong>Vertical</strong> (1080 × 1920): the same for a vertical stream, with the title above the part that phone apps cover.</li>
         <li><strong>Blank</strong> (800 × 200): nothing on the canvas.</li>
       </ul></td></tr>
     <tr><td><strong>Scenes: combine overlays</strong></td><td>Switches to Scenes. See <a href="help:spore_studio_containers">Scenes</a>.</td></tr>
     <tr><td><strong>Template packs: ready-made overlays</strong></td><td>Opens the gallery with overlays you can install, and lets you share yours. Only in the Mycelian window, not in a browser tab. See <a href="help:overlay_packs">Template packs</a>.</td></tr>
-    <tr><td><strong>Your templates</strong></td><td>Every template, A to Z, with a small picture of each one, its kind (Alert, Overlay or Legacy), size and number of blocks. The open one says <strong>Open now</strong> (<strong>Open · unsaved</strong> with unsaved changes). Type in <strong>Filter templates</strong> to find one by name; arrow keys move between cards.</td></tr>
-    <tr><td>Card {{icon:more_horiz}}</td><td><strong>Open</strong>, <strong>Duplicate…</strong> and <strong>Delete…</strong>. Legacy templates can't be copied or deleted here.</td></tr>
+    <tr><td><strong>Your templates</strong></td><td>Every template, with a small picture of each one, its kind (Alert, Overlay or Legacy), size and number of blocks. The open one says <strong>Open now</strong> (<strong>Open · unsaved</strong> with unsaved changes). Type in <strong>Filter templates and scenes</strong> to find one by name; arrow keys move between cards. The list next to it sorts templates and scenes <strong>A to Z</strong> or by <strong>Last edited</strong>.</td></tr>
+    <tr><td><strong>Import</strong></td><td>Adds overlays from a <code>.mycelian</code> file. Only in the Mycelian window, not in a browser tab.</td></tr>
+    <tr><td><strong>Your scenes</strong></td><td>Every <a href="help:spore_studio_containers">scene</a>, with a drawing of its boxes. Click one to open it.</td></tr>
+    <tr><td>Card {{icon:more_horiz}}</td><td><strong>Open</strong>, <strong>Rename…</strong>, <strong>Duplicate…</strong> and <strong>Delete…</strong>. Legacy templates can't be renamed, copied or deleted here.</td></tr>
+    <tr><td><strong>Bin</strong></td><td>At the bottom, when there is something in it: templates and scenes you deleted in the last 30 days.</td></tr>
     <tr><td><strong>Back to editor</strong></td><td>Returns to the open template (top left and top right). <kbd>Esc</kbd> does the same. Esc in the filter box clears it first.</td></tr>
   </tbody>
 </table></div>
@@ -72,7 +76,7 @@
     <tr><td><strong>Name</strong></td><td>Becomes the overlay's address, like <code>/my_alert</code>, and its file name. Letters, numbers, <code>_</code> and <code>-</code>, with single spaces between words. It can't start with <code>_</code>. <code>static</code>, <code>assets</code>, <code>api</code>, <code>debug</code> and <code>default_assets</code> are reserved, and so is the web address of any scene. Press <kbd>Enter</kbd> to create.</td></tr>
     <tr><td><strong>When an alert is already playing</strong></td><td><strong>Wait its turn</strong>: shows each alert when its turn comes, after the one before it finishes. Best for most alerts (technical name <code>next_alert</code>).<br><strong>Play right away</strong>: shows each alert the moment it arrives, even while another is on screen. Good for counters and bars (<code>instant_alert</code>).<br>You can change this later in Template settings.</td></tr>
     <tr><td><strong>Start from</strong></td><td><strong>Blank template</strong> or one of your Spore templates to copy. Copies keep the source's alert system and size, so those fields are locked. Starters hide this field.</td></tr>
-    <tr><td><strong>Canvas size (px)</strong></td><td>Width × height, 50 to 7680 by 50 to 4320. Click a preset to fill both: Alert 800×200, Lower third 1280×200, Widget 440×620, 720p 1280×720, 1080p 1920×1080.</td></tr>
+    <tr><td><strong>Canvas size (px)</strong></td><td>Width × height, 50 to 7680 by 50 to 4320. Click a preset to fill both: Alert 800×200, Lower third 1280×200, Widget 440×620, 720p 1280×720, 1080p 1920×1080, Vertical 1080×1920.</td></tr>
   </tbody>
 </table></div>
 
@@ -80,7 +84,23 @@
 
 <h3>Delete a template</h3>
 
-<p>Use <strong>Delete…</strong> on a home card, <strong>Delete template</strong> in the {{icon:more_horiz}} menu, or <strong>Delete template</strong> at the bottom of Template settings. Spore Studio asks <strong>Delete “name”?</strong> first. Deleting removes the overlay, its settings and its media folder, and it can't be undone. Deleting the open template takes you to the home screen.</p>
+<p>Use <strong>Delete…</strong> on a home card, <strong>Delete template</strong> in the {{icon:more_horiz}} menu, or <strong>Delete template</strong> at the bottom of Template settings. Spore Studio asks <strong>Delete “name”?</strong> first and says what uses it: scenes, connectors, alerts, Stream Deck keys, other templates, and whether it is open in OBS now. Deleting a file in <strong>Media</strong> does the same. Stream profiles aren't listed by name: they only switch connectors and alerts on and off.</p>
+
+<p>A deleted template or scene goes to the <strong>Bin</strong> at the bottom of the home screen, with its settings, media and counts. <strong>Restore</strong> brings it back. If its name is taken by then, it comes back under a free one. After 30 days it is deleted for good. <strong>Delete for good</strong> and <strong>Empty the bin</strong> do that right away, and that can't be undone. The bin is not in your backups.</p>
+
+<h3>Rename a template</h3>
+
+<p>Choose <strong>Rename template…</strong> in the {{icon:more_horiz}} menu, <strong>Rename…</strong> on a home card, or <strong>Rename…</strong> next to the name in Template settings → General. Scenes, connectors, alerts and other templates that use it follow, and unsaved changes come along. The overlay's address changes too: if OBS shows the template, Spore Studio offers <strong>Change it in OBS</strong>. Keys on your Stream Deck that control the template need to be set up again.</p>
+
+<h3>Unsaved work and earlier versions</h3>
+
+<p>While you work, Mycelian keeps a copy of your unsaved changes. If the app closes or crashes before you save, opening the template asks <strong>Restore unsaved changes?</strong>: <strong>Restore</strong> puts them in the editor, <strong>Discard them</strong> throws them away, and <strong>Not now</strong> asks again next time. Scenes do the same. The copy is kept for 30 days and is not in your backups.</p>
+
+<p>Each save also keeps the version before it: the last 10, and one a day for a week. Open <strong>Template settings</strong> → <strong>Earlier versions</strong> to see when each was saved and what changed since. <strong>Restore</strong> puts one in the editor. Nothing changes on stream until you save, and Undo goes back. Media files aren't kept: if an older version uses a file you deleted, a message names it. Earlier versions are in your backups.</p>
+
+<h3>The same template open twice</h3>
+
+<p>When a template was saved in another window after you opened it, <strong>Save</strong> asks first: <strong>Load theirs</strong> opens the other version and drops your unsaved changes, <strong>Save mine anyway</strong> replaces it with yours, and <strong>Keep editing</strong> does nothing yet.</p>
 
 <h2>A tour of the editor</h2>
 
@@ -110,7 +130,7 @@
     <tr><td>Save state</td><td><strong>Saved</strong> with a green dot, or <strong>Unsaved changes</strong> as soon as you edit. Undoing back to the saved state shows <strong>Saved</strong> again.</td></tr>
     <tr><td>{{icon:refresh}} <strong>Reload</strong></td><td>Loads a fresh copy of the editor and the open template from the saved files. Use it after the overlay server restarts or when the page looks stale. If you have unsaved changes it asks first.</td></tr>
     <tr><td>{{icon:open_in_new}} <strong>Open in browser</strong></td><td>Opens the editor at <code>http://127.0.0.1:{port}/_spore_studio_editor</code> in your default browser, with the same template (or scene) open. The browser shows the saved version, so save first. If your browser can't be opened, a notification offers <strong>Copy address</strong>. This button only shows inside the app.</td></tr>
-    <tr><td>{{icon:more_horiz}} More</td><td>New template, Duplicate template, Template settings, How do I…?, Take the tour, Delete template.</td></tr>
+    <tr><td>{{icon:more_horiz}} More</td><td>New template, Duplicate template, Rename template, Add to OBS, Template settings, How do I…?, Take the tour, Delete template.</td></tr>
     <tr><td>{{icon:play_arrow}} <strong>Preview</strong></td><td>Opens the live preview window. Click again to close it.</td></tr>
     <tr><td>{{icon:check}} <strong>Save</strong></td><td>Saves the template. The button shows its shortcut: <kbd>Ctrl</kbd> <kbd>S</kbd>, or <kbd>⌘</kbd><kbd>S</kbd> on a Mac.</td></tr>
   </tbody>
@@ -140,9 +160,11 @@
 
 <ul>
   <li><strong>Select</strong> a block by clicking it. Drag to move it; pull one of its eight handles to resize it. Hold <kbd>Shift</kbd> while resizing to keep its shape.</li>
+  <li><strong>Select several blocks</strong> with <kbd>Shift</kbd>-click, with <kbd>Shift</kbd> and a drag on empty canvas, or with <kbd>Ctrl</kbd>+<kbd>A</kbd> (<kbd>⌘</kbd><kbd>A</kbd>). They move, align, copy and delete together. See <a href="help:spore_studio_design">Design</a>.</li>
+  <li><strong>Copy and paste</strong> blocks with <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>V</kbd> (<kbd>⌘</kbd> on a Mac), also into another template. Pictures, sounds and fonts come along.</li>
   <li><strong>Pink guides</strong> snap blocks to the canvas edges and center and to other blocks. Hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) while dragging or resizing to place freely for a moment.</li>
   <li><strong>Blocks inside a Container block</strong> move with it. To take one out, drag it out past the container's edge, or click <strong>Move to canvas</strong> in its Element info.</li>
-  <li><strong>Right-click</strong> a block for Duplicate, Bring forward, Send backward, Bring to front, Send to back, Hide in editor, Lock, Rename… and Delete.</li>
+  <li><strong>Right-click</strong> a block for Duplicate, Copy, Cut, Paste, Copy style, Scale…, Put in a container, Bring forward, Send backward, Bring to front, Send to back, Hide in editor, Lock, Rename… and Delete.</li>
   <li>Blocks that start hidden show faintly so you can still click and edit them. Preview shows the overlay as it really plays.</li>
 </ul>
 
@@ -153,6 +175,8 @@
     <tr><td>Hand tool</td><td>While it is on, dragging anywhere moves the view and never picks a block. Handy when you are zoomed in and blocks cover the whole view. <kbd>H</kbd> turns it on and off; <kbd>Esc</kbd> turns it off. You can also hold <kbd>Space</kbd> and drag, drag with the middle mouse button, or drag on empty canvas.</td></tr>
     <tr><td><strong>Outlines</strong></td><td>Shows block outlines, animation badges and the stand-ins for sound and effect blocks (confetti, emote rain). Turn it off for a cleaner view.</td></tr>
     <tr><td><strong>Snap</strong></td><td>Turns the pink snap guides on or off. Spore Studio remembers your choice.</td></tr>
+    <tr><td><strong>Phone areas</strong></td><td>Only on a tall canvas, such as Vertical 1080×1920. Shades the parts that phone apps cover. See <a href="help:spore_studio_design">Design</a>.</td></tr>
+    <tr><td>Background</td><td>What stands behind the canvas and Preview: <strong>Checkerboard</strong>, <strong>Dark</strong>, <strong>Light</strong>, <strong>Your picture</strong> (such as a screenshot of your game) or <strong>Current OBS scene</strong>, a picture of what OBS shows now. Pick it again for a new picture. Only you see it; it is never part of the overlay.</td></tr>
     <tr><td>− 100% +</td><td>Zoom out, back to 100%, zoom in.</td></tr>
     <tr><td><strong>Fit</strong></td><td>Fits the whole canvas in the window.</td></tr>
   </tbody>
@@ -202,13 +226,13 @@
 
 <p>Guides look at your overlay, not at your clicks: doing a step another way counts too. If something is off, such as the wrong block or the wrong event, the card says so and shows the way back. A guide starts a new template unless you choose to use the open one.</p>
 
-<p>There are guides for a follow, sub, cheer or raid alert, a sub, follow or bits goal, the latest follower, a starting-soon countdown, a chat poll, confetti on raids, a death counter with a button, a subathon timer, a heart rate chart, a giveaway screen and a scene with chat and alerts. <strong>Why doesn't my overlay react?</strong> checks an overlay you already have, step by step. If no guide fits your question, you see the closest ones.</p>
+<p>There are guides for a follow, sub, cheer or raid alert, a sub, follow or bits goal, the latest follower, a starting-soon countdown, a chat poll, your chat on screen, sponsors or socials in turn, confetti on raids, a death counter with a button, a subathon timer, a heart rate chart, a giveaway screen and a scene with chat and alerts. <strong>Why doesn't my overlay react?</strong> checks an overlay you already have, step by step. If no guide fits your question, you see the closest ones.</p>
 
 <div class="hx-callout hx-note"><p>With OBS connected, the last step adds the overlay to the OBS scene you pick. Without OBS it shows the address to paste into a browser source.</p></div>
 
 <h2>Your first overlay in 5 steps</h2>
 
-<p>This builds a follow alert from the <strong>Alert</strong> starter. It takes about five minutes.</p>
+<p>This makes an alert for follows, subs and raids from the <strong>Alert</strong> starter. It takes about five minutes.</p>
 
 <section class="hx-guide" data-guide="spore_studio_overview_first" data-title="First Spore Studio overlay">
 
@@ -218,34 +242,36 @@
   </div>
 
   <div class="hx-step">
-    <h3>Edit the text</h3>
-    <p>Click <strong>Thanks for the follow!</strong> on the canvas. Change the words in <strong>Content → Text</strong> on the Design tab. Use the floating toolbar for the font, size and color. To put your own picture in the image block, upload it in <strong>Media</strong>, select the image block and double-click the file.</p>
+    <h3>Add your look and sound</h3>
+    <p>Click <strong>Viewer name</strong> on the canvas and use the floating toolbar for the font, size and color. To put your own picture in the image block, upload it in <strong>Media</strong>, select the image block and double-click the file. Do the same with a sound and the audio block. Without a picture or a sound, the alert shows only its text.</p>
 
 {{shot:spore_overview_first_text|The selected text with its floating toolbar}}
   </div>
 
   <div class="hx-step">
-    <h3>Make it react to an alert</h3>
-    <p>With the text still selected, open the <strong>Behavior</strong> tab (or click <strong>React to…</strong>). Under <strong>Start from a recipe</strong>, click <strong>Name of whoever triggered any alert</strong>. The rule window opens with the rule filled in; click <strong>Save rule</strong>. The text now shows the name from each alert. To make a block appear only for a follow, select it and pick the <strong>Show on follow</strong> recipe, then <strong>Save rule</strong> (once a block has rules, the recipes are under <strong>Start from a recipe…</strong> next to <strong>New rule</strong>). A rule works on its own block, so add one to every block you want to pop up.</p>
+    <h3>Change what it says</h3>
+    <p>The words come from rules, because each kind of alert has its own. Click <strong>just followed!</strong> on the canvas and open the <strong>Behavior</strong> tab (or click <strong>React to…</strong>). It has a rule for a follow, a new sub, a resub, gift subs and a raid. Click a rule to open it, change the text in its <strong>Value</strong> step and click <strong>Save rule</strong>. Changing the text on the Design tab only changes what the canvas shows.</p>
+    <p>A rule works on its own block. A block you add yourself needs its own rule to pop up: select it and pick a recipe such as <strong>Show on follow</strong>, then <strong>Save rule</strong>.</p>
 
 {{shot:spore_overview_rules|The Behavior tab of a text block with no rules yet}}
   </div>
 
   <div class="hx-step">
     <h3>Preview it</h3>
-    <p>Click <strong>Preview</strong>. In the preview window, click <strong>Follow</strong> under <strong>Alerts</strong> to send a test follow. You don't need to save first: the preview shows your latest edits.</p>
+    <p>Click <strong>Preview</strong>. In the preview window, click <strong>Follow</strong>, <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong> or <strong>Raid</strong> under <strong>Alerts</strong> to send a test alert. You don't need to save first: the preview shows your latest edits.</p>
   </div>
 
   <div class="hx-step">
     <h3>Save and add it to OBS</h3>
-    <p>Click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd> or <kbd>⌘</kbd><kbd>S</kbd>). Open <strong>Settings</strong> → <strong>Share &amp; export</strong> and click <strong>Copy</strong> next to the overlay address. In OBS, add a <strong>Browser Source</strong>, paste the address and set its width and height to your canvas size (800 × 200 here). The address looks like this:</p>
+    <p>Click <strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd> or <kbd>⌘</kbd><kbd>S</kbd>). After the first save, a bar at the bottom offers <strong>Add to OBS</strong>: pick an OBS scene and it puts the overlay there at the right size. You find the same button in the {{icon:more_horiz}} menu and in <strong>Settings</strong> → <strong>Share &amp; export</strong>. It needs <a href="help:obs_setup">OBS connected to Mycelian</a>.</p>
+    <p>To do it by hand, open <strong>Settings</strong> → <strong>Share &amp; export</strong> and click <strong>Copy</strong> next to the overlay address. In OBS, add a <strong>Browser Source</strong>, paste the address and set its width and height to your canvas size (800 × 200 here). The address looks like this:</p>
     <pre>http://127.0.0.1:{port}/my_alert</pre>
     <p><span class="hx-path"><span>Settings</span><span>About</span></span> also lists the address of every template under <strong>Browser source URLs</strong>. See <a href="help:obs_setup">Setting Up Browser Sources in OBS</a>. Turn on <strong>Shutdown source when not visible</strong> in OBS if the overlay doesn't need to run while hidden.</p>
   </div>
 
 </section>
 
-<div class="hx-callout hx-note"><p>Outside of the guides above, Spore Studio does not add anything to OBS. You add the saved address as a normal browser source, the same way as the built-in templates. OBS shows the last saved version, so save after every change you want on stream.</p></div>
+<div class="hx-callout hx-note"><p>Spore Studio only adds something to OBS when you click <strong>Add to OBS</strong>. OBS shows the last saved version, so save after every change you want on stream.</p></div>
 
 <h2>Search and jump (⌘K)</h2>
 
@@ -257,10 +283,10 @@
 
 <ul>
   <li><strong>Recent</strong>: what you ran last (with an empty search).</li>
-  <li><strong>Actions</strong>: Save, Preview, Undo, Redo, Show or hide outlines, Zoom to fit, Zoom to 100%, Turn snapping on or off, Hand tool, Template settings, New template, Duplicate template, All templates, Reload from disk, Take the tour, Open help, Switch to Scenes, show a panel, Delete template. With a block selected also Animate, <em>Rules: make “…” react to events</em>, <strong>New rule…</strong>, Duplicate and Delete for that block. With no block selected, <em>Rules: pick a block first</em> says that rules belong to a block and opens Layers (or Add, when the template has no blocks yet).</li>
+  <li><strong>Actions</strong>: Save, Preview, Undo, Redo, Show or hide outlines, Zoom to fit, Zoom to 100%, Turn snapping on or off, Hand tool, Template settings, New template, Duplicate template, Rename template, Add to OBS, Earlier versions, All templates, Reload from disk, Take the tour, Open help, Switch to Scenes, show a panel, Delete template. With a block selected also Animate, <em>Rules: make “…” react to events</em>, <strong>New rule…</strong>, Duplicate and Delete for that block. With no block selected, <em>Rules: pick a block first</em> says that rules belong to a block and opens Layers (or Add, when the template has no blocks yet).</li>
   <li><strong>How do I…?</strong>: guides that match your question. Picking one starts it.</li>
   <li><strong>Elements on canvas</strong>: pick one to select it.</li>
-  <li><strong>Add a block</strong>: pick one to add it to the middle of the canvas.</li>
+  <li><strong>Add a block</strong>: pick one to add it to the middle of the canvas, or to a free place near it.</li>
   <li><strong>Rule recipes</strong>: ready-made rules for the selected block. Picking one opens it in the rule window on the Behavior tab.</li>
   <li><strong>Settings</strong>: sections of the selected block's Design and Motion tabs, Template settings sections, and fields such as Canvas size, How long it stays on screen, When an alert is already playing and Overlay address for OBS.</li>
   <li><strong>Templates</strong>: open another template.</li>
@@ -279,15 +305,20 @@
     <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td><kbd>⌘</kbd><kbd>K</kbd></td><td>Open or close the command palette</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td><kbd>⌘</kbd><kbd>Z</kbd></td><td>Undo</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> or <kbd>⌘</kbd><kbd>Y</kbd></td><td>Redo</td></tr>
-    <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><kbd>⌘</kbd><kbd>D</kbd></td><td>Duplicate the selected block</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><kbd>⌘</kbd><kbd>D</kbd></td><td>Duplicate the selected blocks</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>X</kbd>, <kbd>V</kbd></td><td><kbd>⌘</kbd><kbd>C</kbd>, <kbd>X</kbd>, <kbd>V</kbd></td><td>Copy, cut and paste blocks, also into another template</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>V</kbd></td><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd>, <kbd>V</kbd></td><td>Copy and paste the style of a block</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td><kbd>⌘</kbd><kbd>A</kbd></td><td>Select every block on the canvas</td></tr>
+    <tr><td><kbd>Shift</kbd>+click</td><td><kbd>⇧</kbd>-click</td><td>Add a block to the selection, or take it out</td></tr>
+    <tr><td><kbd>Shift</kbd>+drag on empty canvas</td><td><kbd>⇧</kbd>-drag</td><td>Draw a selection box</td></tr>
     <tr><td><kbd>Delete</kbd> or <kbd>Backspace</kbd></td><td><kbd>Delete</kbd> (<kbd>⌫</kbd>)</td><td>Delete the selected block and anything inside it</td></tr>
-    <tr><td>Arrow keys</td><td>Arrow keys</td><td>Move the selected block 1 px; with <kbd>Shift</kbd>, 10 px</td></tr>
+    <tr><td>Arrow keys</td><td>Arrow keys</td><td>Move the selected blocks 1 px; with <kbd>Shift</kbd>, 10 px</td></tr>
     <tr><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td><td>Cancel a drag or resize in progress; otherwise deselect. Also closes dialogs, menus, the palette and the home screen.</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>[</kbd></td><td><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌘</kbd><kbd>[</kbd></td><td>Bring forward / send backward</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd></td><td><kbd>⌥</kbd><kbd>⌘</kbd><kbd>]</kbd> / <kbd>⌥</kbd><kbd>⌘</kbd><kbd>[</kbd></td><td>Bring to front / send to back</td></tr>
     <tr><td><kbd>F2</kbd></td><td><kbd>F2</kbd></td><td>Rename the selected block</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> or the menu key</td><td><kbd>Shift</kbd>+<kbd>F10</kbd></td><td>Open the selected block's menu (same as right-click)</td></tr>
-    <tr><td><kbd>Ctrl</kbd>+click</td><td><kbd>⌘</kbd>-click</td><td>Select the block underneath the one you clicked</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+click</td><td><kbd>⌘</kbd>-click</td><td>On the selected block: select the one underneath. On another block: add it to the selection</td></tr>
     <tr><td><kbd>H</kbd></td><td><kbd>H</kbd></td><td>Hand tool on or off</td></tr>
     <tr><td><kbd>Space</kbd>+drag, middle-drag</td><td><kbd>Space</kbd>+drag</td><td>Move the view around the canvas</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd></td><td><kbd>⌘</kbd><kbd>+</kbd> / <kbd>⌘</kbd><kbd>-</kbd></td><td>Zoom in / out</td></tr>
@@ -336,11 +367,12 @@
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Section</th><th>What it holds</th><th>Read more</th></tr></thead>
   <tbody>
-    <tr><td><strong>General</strong></td><td><strong>Name</strong> and its overlay address (to rename, use the pencil in Source Settings), <strong>Page title</strong>, <strong>Canvas size</strong> (Alert, Lower third, Widget, 720p, 1080p or Custom, plus W and H), <strong>How long it stays on screen</strong>, <strong>When an alert is already playing</strong> (Wait its turn or Play right away), the channel point reward switch, and transformations for the whole canvas.</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
+    <tr><td><strong>General</strong></td><td><strong>Name</strong> and its overlay address (<strong>Rename…</strong> changes both), <strong>Page title</strong>, <strong>Canvas size</strong> (Alert, Lower third, Widget, 720p, 1080p, Vertical or Custom, plus W and H), <strong>How long it stays on screen</strong>, <strong>When an alert is already playing</strong> (Wait its turn or Play right away), the channel point reward switch, and transformations for the whole canvas.</td><td><a href="help:spore_studio_design">Designing templates</a></td></tr>
     <tr><td><strong>Stream Deck</strong></td><td>Keys this template offers to the Stream Deck plugin.</td><td><a href="help:spore_studio_streamdeck">Stream Deck actions</a></td></tr>
     <tr><td><strong>Source Controls</strong></td><td>Buttons, switches and inputs that appear on Mycelian's Source Controls tab for this template.</td><td><a href="help:spore_studio_dynamic_controls">Dynamic controls</a></td></tr>
     <tr><td><strong>Custom code</strong></td><td>Your own JavaScript (Advanced JS), with <strong>Expand editor</strong> for a larger editor.</td><td><a href="help:spore_studio_advanced_js">Advanced JS reference</a></td></tr>
-    <tr><td><strong>Share &amp; export</strong></td><td>The overlay address with <strong>Copy</strong>, <strong>Make a copy</strong>, and <strong>Export as a file</strong> (a <code>.mycelian</code> file to share or move).</td><td><a href="help:template_configuration">Source Settings</a></td></tr>
+    <tr><td><strong>Earlier versions</strong></td><td>The versions from before your last saves, each with <strong>Restore</strong>.</td><td>Unsaved work and earlier versions, above</td></tr>
+    <tr><td><strong>Share &amp; export</strong></td><td>The overlay address with <strong>Copy</strong>, <strong>Add to OBS</strong>, <strong>Make a copy</strong>, and <strong>Export as a file</strong> (a <code>.mycelian</code> file to share or move).</td><td><a href="help:template_configuration">Source Settings</a></td></tr>
   </tbody>
 </table></div>
 
@@ -359,7 +391,8 @@
     <tr><td><strong>Other:</strong> buttons</td><td>Send test data for the other events your template listens to, such as a poll update or a chat message.</td></tr>
     <tr><td><strong>Stream Deck:</strong> buttons</td><td>Press one of the template's Stream Deck keys, with its sample data.</td></tr>
     <tr><td><strong>Size</strong></td><td>The preview's width and height. It matches the browser source in OBS when OBS has this overlay; otherwise it follows the canvas. <strong>Reset size</strong> forgets a size you typed.</td></tr>
-    <tr><td><strong>Zoom</strong>, <strong>Fit</strong>, <strong>100%</strong></td><td>Zoom the preview, fit it in the window, or show it at full size.</td></tr>
+    <tr><td><strong>Zoom</strong>, <strong>Fit</strong>, <strong>100%</strong></td><td>Zoom the preview, fit it in the window, or show it at full size. An overlay bigger than the window opens fitted; once you pick a zoom, Spore Studio remembers it.</td></tr>
+    <tr><td>Background</td><td>The same choice as on the zoom bar. With <strong>Current OBS scene</strong>, each time you open Preview it takes a new picture.</td></tr>
     <tr><td>{{icon:refresh}} / {{icon:close}}</td><td>Reload the preview / close it.</td></tr>
   </tbody>
 </table></div>

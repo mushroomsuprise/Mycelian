@@ -29,7 +29,7 @@
         ".spore-bng-title { font-weight: 800; font-size: 1.5em; text-align: center; line-height: 1.1; }\n" +
         ".spore-bng-board { flex: 1; min-height: 0; display: grid; }\n" +
         ".spore-bng-sq { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; padding: .35em; box-sizing: border-box; min-width: 0; min-height: 0; transition: background .3s ease; }\n" +
-        ".spore-bng-sq > span { position: relative; z-index: 1; line-height: 1.15; overflow-wrap: anywhere; font-size: .85em; font-weight: 600; }\n" +
+        ".spore-bng-sq > span { position: relative; z-index: 1; line-height: 1.15; overflow-wrap: anywhere; font-size: var(--bng-fit, .85em); font-weight: 600; }\n" +
         ".spore-bng-sq > small { position: absolute; z-index: 1; left: .5em; top: .3em; font-size: .65em; font-weight: 800; opacity: .7; }\n" +
         ".spore-bng-sq.is-new { animation: sporeBngNew .5s ease-out; }\n" +
         "@keyframes sporeBngNew { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.12); } }\n" +
@@ -39,8 +39,24 @@
         ".spore-bng-foot { text-align: center; font-size: .8em; opacity: .9; min-height: 1.2em; }\n" +
         ".spore-bng-foot b { color: #facc15; }";
 
+    /* A text too long for its square gets smaller until it fits. */
+    function fitTexts(board) {
+        var left = Array.prototype.slice.call(board.children).map(function (sq) { return { sq: sq, text: sq.lastChild, size: 0.85 }; });
+        left.forEach(function (x) { x.text.style.removeProperty("--bng-fit"); });
+        for (var go = 0; go < 12 && left.length; go++) {
+            /* All measured, then all changed: the page is laid out once per round. */
+            left = left.filter(function (x) { return x.size > 0.4 && x.sq.clientHeight && x.text.offsetHeight > x.sq.clientHeight - 2; });
+            left.forEach(function (x) {
+                x.size = Math.max(0.4, x.size * 0.92);
+                x.text.style.setProperty("--bng-fit", x.size.toFixed(3) + "em");
+            });
+        }
+    }
+
     function paint(host, cfg, data) {
         var before = host._bngDone || null, done = {};
+        /* After a round its last board, also for an overlay that loads later. */
+        if (data && data.state === "idle" && data.last_board && !cfg.bng_hide) { data = Object.assign({}, data, data.last_board); }
         /* The round ended: without "Hide when no round is on" its last board stays. */
         if (before && !cfg.bng_hide && data && data.state === "idle" && !(data.squares || []).length) { return; }
         var idle = !data || !data.squares || !data.squares.length || (data.state === "idle" && cfg.bng_hide);
@@ -78,6 +94,7 @@
             foot.textContent = K.format(cfg.bng_join, { command: data.command || "!bingo", players: data.players || 0 });
         }
         if (foot.childNodes.length) { host.appendChild(foot); }
+        K.refit(host, function () { fitTexts(board); });
     }
 
     K.define("bingo_card", {

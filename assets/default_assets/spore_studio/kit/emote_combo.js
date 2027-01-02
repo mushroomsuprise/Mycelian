@@ -18,6 +18,10 @@
           tooltip: "On: short messages like GG count as well. Off: only emotes." },
         { key: "ec_ignore", label: "Never count", type: "text", default: "",
           tooltip: "Words or emotes that never show, separated by commas" },
+        { key: "ec_kick", label: "Kick emotes", type: "checkbox", default: false, tooltip: "On: an emote from Kick shows as its picture. Off: it counts as a word." },
+        { key: "ec_7tv", label: "7TV emotes", type: "checkbox", default: false, tooltip: "On: a 7TV emote shows as its picture. Off: it counts as a word." },
+        { key: "ec_bttv", label: "BetterTTV emotes", type: "checkbox", default: false, tooltip: "On: a BetterTTV emote shows as its picture. Off: it counts as a word." },
+        { key: "ec_ffz", label: "FrankerFaceZ emotes", type: "checkbox", default: false, tooltip: "On: a FrankerFaceZ emote shows as its picture. Off: it counts as a word." },
         { key: "ec_label", label: "Label", type: "text", default: "COMBO", tooltip: "Small text under the number. Empty hides it." },
         { key: "ec_format", label: "Counter", type: "text", default: "x{viewers}",
           tooltip: "{viewers} is how many viewers joined in, {text} is the word or emote's name" },
@@ -98,8 +102,8 @@
 
     /* Chat messages say which picture belongs to an emote's name. */
     Combos.prototype.learn = function (raw) {
-        var self = this;
-        K.chatParts(raw).forEach(function (p) {
+        var self = this, cfg = this.cfg;
+        K.messageParts(raw, { kick: cfg.ec_kick, "7tv": cfg.ec_7tv, bttv: cfg.ec_bttv, ffz: cfg.ec_ffz }).forEach(function (p) {
             var key = String(p.text || "").trim().toLowerCase();
             if (!p.url || !key || self.pictures[key] === p.url) { return; }
             if (self.pictureCount > 500) { self.pictures = Object.create(null); self.pictureCount = 0; }
@@ -145,7 +149,7 @@
         var self = this, keys = Object.keys(this.active);
         if (keys.length < this.cfg.ec_rows) { return true; }
         var smallest = keys.sort(function (a, b) { return self.active[a].viewers - self.active[b].viewers; })[0];
-        if (this.active[smallest].viewers > viewers) { return false; }
+        if (this.active[smallest].viewers >= viewers) { return false; }
         this.drop(smallest, true);
         return true;
     };
@@ -177,7 +181,9 @@
             style: { font_size: 64, color: "#ffffff", font_family: "Arial", font_weight: "bold" },
             content: ["ec_label", "ec_format"],
             settings: [["When it shows", ["ec_min", "ec_window_s", "ec_words", "ec_ignore"]],
+                ["More emotes", ["ec_kick", "ec_7tv", "ec_bttv", "ec_ffz"]],
                 ["On screen", ["ec_hold_s", "ec_rows", "ec_show_name"]]],
+            start: { ec_kick: true, ec_7tv: true, ec_bttv: true, ec_ffz: true },
             design: [["Counter", ["ec_accent", "ec_grow", "ec_hit"]]],
             note: "Preview shows a sample. The overlay shows it when viewers send the same emote or word."
         },

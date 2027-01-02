@@ -74,6 +74,7 @@
             "value": "Roboto-Regular.ttf",
             "description": "Font Family for 'console'.",
             "options_from": "fonts",
+            "own_fonts": true,
             "options": []
         },
         {
@@ -85,7 +86,11 @@
             "options": [
                 "normal",
                 "bold"
-            ]
+            ],
+            "option_labels": {
+                "normal": "Normal",
+                "bold": "Bold"
+            }
         },
         {
             "type": "number",
@@ -99,301 +104,327 @@
         {
             "type": "checkbox",
             "id": "console_ap_show_items",
-            "label": "console show items",
+            "label": "console: Show items sent to other players",
             "value": true,
-            "description": "Show Items for 'console'."
+            "description": "Show items sent to other players (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_self_items",
-            "label": "console show self items",
+            "label": "console: Show items players find for themselves",
             "value": true,
-            "description": "Show Self Items for 'console'."
+            "description": "Show items players find for themselves (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_hints",
-            "label": "console show hints",
+            "label": "console: Show hints",
             "value": true,
-            "description": "Show Hints for 'console'."
+            "description": "Show hints (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_goals",
-            "label": "console show goals",
+            "label": "console: Show goals, releases and collects",
             "value": true,
-            "description": "Show Goals for 'console'."
+            "description": "Show goals, releases and collects (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_countdown",
-            "label": "console show countdown",
+            "label": "console: Show countdowns",
             "value": true,
-            "description": "Show Countdown for 'console'."
+            "description": "Show countdowns (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_chat",
-            "label": "console show chat",
+            "label": "console: Show chat",
             "value": false,
-            "description": "Show Chat for 'console'."
+            "description": "Show chat (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_joins",
-            "label": "console show joins",
+            "label": "console: Show players joining and leaving",
             "value": false,
-            "description": "Show Joins for 'console'."
+            "description": "Show players joining and leaving (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_server",
-            "label": "console show server",
+            "label": "console: Show server messages",
             "value": false,
-            "description": "Show Server for 'console'."
+            "description": "Show server messages (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_cheats",
-            "label": "console show cheats",
+            "label": "console: Show admin item gifts",
             "value": false,
-            "description": "Show Cheats for 'console'."
+            "description": "Show admin item gifts (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_only_mine",
-            "label": "console only mine",
+            "label": "console: Only items involving me",
             "value": false,
-            "description": "Only Mine for 'console'."
+            "description": "Only items involving me (console)."
         },
         {
             "type": "select",
             "id": "console_ap_min_class",
-            "label": "console min class",
+            "label": "console: Items to show",
             "value": "all",
-            "description": "Min Class for 'console'.",
+            "description": "Items to show (console).",
             "options": [
                 "all",
                 "useful",
                 "progression"
-            ]
+            ],
+            "option_labels": {
+                "all": "Every item",
+                "useful": "Useful and progression",
+                "progression": "Progression only"
+            }
         },
         {
             "type": "checkbox",
             "id": "console_ap_hide_traps",
-            "label": "console hide traps",
+            "label": "console: Hide traps",
             "value": false,
-            "description": "Hide Traps for 'console'."
+            "description": "Hide traps (console)."
         },
         {
             "type": "select",
             "id": "console_ap_line_format",
-            "label": "console line format",
+            "label": "console: Item line",
             "value": "client",
-            "description": "Line Format for 'console'.",
+            "description": "Item line (console).",
             "options": [
                 "client",
                 "arrow",
                 "receiver"
-            ]
+            ],
+            "option_labels": {
+                "client": "Mossling sent Glowberry Tonic to Brightcap",
+                "arrow": "Mossling → Glowberry Tonic → Brightcap",
+                "receiver": "Brightcap got Glowberry Tonic from Mossling"
+            }
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_location",
-            "label": "console show location",
+            "label": "console: Show where it was found",
             "value": true,
-            "description": "Show Location for 'console'."
+            "description": "Show where it was found (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_show_time",
-            "label": "console show time",
+            "label": "console: Show the time",
             "value": false,
-            "description": "Show Time for 'console'."
+            "description": "Show the time (console)."
         },
         {
             "type": "number",
             "id": "console_ap_max_lines",
-            "label": "console max lines",
+            "label": "console: Max lines",
             "value": 10.0,
-            "description": "Max Lines for 'console'."
+            "description": "Max lines (console)."
         },
         {
             "type": "select",
             "id": "console_ap_newest",
-            "label": "console newest",
+            "label": "console: Newest message at",
             "value": "bottom",
-            "description": "Newest for 'console'.",
+            "description": "Newest message at (console).",
             "options": [
                 "bottom",
                 "top"
-            ]
+            ],
+            "option_labels": {
+                "bottom": "Bottom (like the Text Client)",
+                "top": "Top"
+            }
         },
         {
             "type": "number",
             "id": "console_ap_line_lifetime_s",
-            "label": "console line lifetime s",
+            "label": "console: Remove lines after (seconds)",
             "value": 0.0,
-            "description": "Line Lifetime S for 'console'."
+            "description": "Remove lines after (seconds) (console)."
         },
         {
             "type": "select",
             "id": "console_ap_animation",
-            "label": "console animation",
+            "label": "console: New line animation",
             "value": "slide",
-            "description": "Animation for 'console'.",
+            "description": "New line animation (console).",
             "options": [
                 "none",
                 "fade",
                 "slide",
                 "pop"
-            ]
+            ],
+            "option_labels": {
+                "none": "None",
+                "fade": "Fade in",
+                "slide": "Slide in",
+                "pop": "Pop"
+            }
         },
         {
             "type": "checkbox",
             "id": "console_ap_wrap",
-            "label": "console wrap",
+            "label": "console: Wrap long lines",
             "value": true,
-            "description": "Wrap for 'console'."
+            "description": "Wrap long lines (console)."
         },
         {
             "type": "number",
             "id": "console_ap_row_padding",
-            "label": "console row padding",
+            "label": "console: Line padding (px)",
             "value": 4.0,
-            "description": "Row Padding for 'console'."
+            "description": "Line padding (px) (console)."
         },
         {
             "type": "number",
             "id": "console_ap_row_gap",
-            "label": "console row gap",
+            "label": "console: Space between lines (px)",
             "value": 0.0,
-            "description": "Row Gap for 'console'."
+            "description": "Space between lines (px) (console)."
         },
         {
             "type": "number",
             "id": "console_ap_row_radius",
-            "label": "console row radius",
+            "label": "console: Line corners (px)",
             "value": 0.0,
-            "description": "Row Radius for 'console'."
+            "description": "Line corners (px) (console)."
         },
         {
             "type": "color",
             "id": "console_ap_row_background",
-            "label": "console row background",
+            "label": "console: Line background",
             "value": "",
-            "description": "Row Background for 'console'."
+            "description": "Line background (console)."
         },
         {
             "type": "color",
             "id": "console_ap_row_alt_background",
-            "label": "console row alt background",
+            "label": "console: Background of every other line",
             "value": "",
-            "description": "Row Alt Background for 'console'."
+            "description": "Background of every other line (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_separator",
-            "label": "console separator",
+            "label": "console: Separator lines",
             "value": true,
-            "description": "Separator for 'console'."
+            "description": "Separator lines (console)."
         },
         {
             "type": "color",
             "id": "console_ap_separator_color",
-            "label": "console separator color",
+            "label": "console: Separator color",
             "value": "#1b2a4a",
-            "description": "Separator Color for 'console'."
+            "description": "Separator color (console)."
         },
         {
             "type": "number",
             "id": "console_ap_separator_width",
-            "label": "console separator width",
+            "label": "console: Separator width (px)",
             "value": 2.0,
-            "description": "Separator Width for 'console'."
+            "description": "Separator width (px) (console)."
         },
         {
             "type": "select",
             "id": "console_ap_text_effect",
-            "label": "console text effect",
+            "label": "console: Text effect",
             "value": "none",
-            "description": "Text Effect for 'console'.",
+            "description": "Text effect (console).",
             "options": [
                 "none",
                 "shadow",
                 "outline",
                 "glow"
-            ]
+            ],
+            "option_labels": {
+                "none": "None",
+                "shadow": "Drop shadow",
+                "outline": "Outline",
+                "glow": "Glow"
+            }
         },
         {
             "type": "color",
             "id": "console_ap_effect_color",
-            "label": "console effect color",
+            "label": "console: Effect color",
             "value": "#000000",
-            "description": "Effect Color for 'console'."
+            "description": "Effect color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_self_color",
-            "label": "console self color",
+            "label": "console: My name color",
             "value": "#ee00ee",
-            "description": "Self Color for 'console'."
+            "description": "My name color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_player_color",
-            "label": "console player color",
+            "label": "console: Other players' color",
             "value": "#9b9300",
-            "description": "Player Color for 'console'."
+            "description": "Other players' color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_progression_color",
-            "label": "console progression color",
+            "label": "console: Progression items color",
             "value": "#af99ef",
-            "description": "Progression Color for 'console'."
+            "description": "Progression items color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_useful_color",
-            "label": "console useful color",
+            "label": "console: Useful items color",
             "value": "#6d8be8",
-            "description": "Useful Color for 'console'."
+            "description": "Useful items color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_filler_color",
-            "label": "console filler color",
+            "label": "console: Filler items color",
             "value": "#00eeee",
-            "description": "Filler Color for 'console'."
+            "description": "Filler items color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_trap_color",
-            "label": "console trap color",
+            "label": "console: Traps color",
             "value": "#fa8072",
-            "description": "Trap Color for 'console'."
+            "description": "Traps color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_location_color",
-            "label": "console location color",
+            "label": "console: Locations color",
             "value": "#00ff7f",
-            "description": "Location Color for 'console'."
+            "description": "Locations color (console)."
         },
         {
             "type": "color",
             "id": "console_ap_entrance_color",
-            "label": "console entrance color",
+            "label": "console: Entrances color",
             "value": "#6495ed",
-            "description": "Entrance Color for 'console'."
+            "description": "Entrances color (console)."
         },
         {
             "type": "checkbox",
             "id": "console_ap_progression_bold",
-            "label": "console progression bold",
+            "label": "console: Bold progression items",
             "value": false,
-            "description": "Progression Bold for 'console'."
+            "description": "Bold progression items (console)."
         }
     ],
     "streamdeck_options": {

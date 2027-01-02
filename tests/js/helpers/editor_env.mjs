@@ -19,7 +19,7 @@ import { ROOT } from "./env.mjs";
 export const API = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "js", "fixtures", "studio_api.json"), "utf8"));
 
 export const ELEMENT_TYPES = ["text", "counter", "data_display", "image", "video", "audio", "container", "progress_bar", "shape",
-    "divider", "gradient", "marquee", "clock", "timer", "list", "wheel", "now_playing", "qr", "embed", "stat_card", "confetti", "poll", "emote_rain", "train_meter", "leaderboard", "credits", "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue", "live_chart", "cam_frame", "viewer_queue", "ad_countdown", "archipelago_feed", "hype_cup", "emote_combo", "stream_schedule", "clip_player", "bingo_card", "chat_avatars", "splits"];
+    "divider", "gradient", "marquee", "clock", "timer", "list", "wheel", "now_playing", "qr", "embed", "stat_card", "confetti", "poll", "emote_rain", "train_meter", "leaderboard", "credits", "subathon_timer", "shoutout_card", "qa_card", "trivia", "marble_race", "bar_race", "plinko", "instant_replay", "song_queue", "live_chart", "cam_frame", "viewer_queue", "ad_countdown", "archipelago_feed", "hype_cup", "emote_combo", "stream_schedule", "clip_player", "bingo_card", "chat_avatars", "chat_box", "slideshow", "splits"];
 
 export function blankModel(name = "zz_test", extra = {}) {
     return Object.assign({
@@ -29,6 +29,7 @@ export function blankModel(name = "zz_test", extra = {}) {
 }
 
 // opts.template: name to load (from fixture models, or opts.models); opts.models: extra {name: model};
+// opts.early: more scripts that load before editor.js; opts.scripts: instead of the guides, after it.
 // opts.routes: extra [matcher, responder] fetch routes checked first; opts.init === false: don't boot.
 export async function bootEditor(opts = {}) {
     const models = Object.assign({}, API.models, opts.models || {});
@@ -69,7 +70,7 @@ export async function bootEditor(opts = {}) {
     const fetch = makeFetch(routes);
     const localStorage = Object.assign({ "mycelian-spore-last-template": opts.template || "" }, opts.localStorage || {});
     const { win, internals } = makeStudioWindow({
-        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "studio_rules.js", "spore_feed_core.js", "template_export.js", "studio_shell.js", "canvas_tools.js", "studio_settings.js", "block_catalog.js", "archipelago_feed.js", "hype_cup_mods.js", "hype_cup.js", "hype_cup_editor.js", "assets/default_assets/spore_studio/kit/kit.js", "assets/default_assets/spore_studio/kit/emote_combo.js", "assets/default_assets/spore_studio/kit/stream_schedule.js", "assets/default_assets/spore_studio/kit/clip_player.js", "assets/default_assets/spore_studio/kit/bingo_card.js", "assets/default_assets/spore_studio/kit/chat_avatars.js", "assets/default_assets/spore_studio/kit/splits.js", "editor.js", "studio_home.js", "command_palette.js", "studio_floatbar.js"].concat(opts.scripts || ["guides.js", "guide_engine.js"]),
+        scripts: ["mycelian_color_picker.js".replace(/^/, "assets/default_assets/"), "container_layout.js", "advanced_js_editor.js", "studio_rules.js", "spore_feed_core.js", "spore_time_core.js", "time_tools.js", "memory_tools.js", "goal_tools.js", "block_style.js", "style_fields.js", "rotate_tool.js", "template_export.js", "studio_shell.js", "canvas_tools.js", "arrange_tools.js", "multi_select.js", "block_clipboard.js", "phone_areas.js", "live_rules.js", "test_alert.js", "bar_shapes.js", "stack_layout.js", "stack_editor.js", "studio_settings.js", "block_catalog.js", "archipelago_feed.js", "hype_cup_mods.js", "hype_cup.js", "hype_cup_editor.js", "assets/default_assets/spore_studio/kit/kit.js", "assets/default_assets/spore_studio/kit/emote_combo.js", "assets/default_assets/spore_studio/kit/stream_schedule.js", "assets/default_assets/spore_studio/kit/clip_player.js", "assets/default_assets/spore_studio/kit/bingo_card.js", "assets/default_assets/spore_studio/kit/chat_avatars.js", "assets/default_assets/spore_studio/kit/slideshow.js", "kit_controls.js", "assets/default_assets/spore_studio/kit/chat_box.js", "assets/default_assets/spore_studio/kit/splits.js", "media_field.js", "canvas_background.js", ...(opts.early || []), "editor.js", "studio_home.js", "command_palette.js", "studio_floatbar.js"].concat(opts.scripts || ["guides.js", "guide_engine.js"]),
         fetch, localStorage, url: opts.url || "http://127.0.0.1:5000/spore-studio" + (opts.template ? "?template=" + encodeURIComponent(opts.template) : ""),
         confirm: opts.confirm, prompt: opts.prompt, extra: opts.extra, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight,
     });

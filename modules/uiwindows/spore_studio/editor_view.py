@@ -23,6 +23,7 @@ a "didn't load" message and Retry, so a dead frame is never a dead end.
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 import webbrowser
@@ -203,7 +204,7 @@ def on_editor_host(event: Any) -> None:
     ``ready``: the editor loaded. ``reload``: reload the iframe (the editor has already
     asked about unsaved edits). ``open-external``: open the editor in the default browser.
     ``export-to``: ask for a folder and export the template there (the editor saved first).
-    ``packs``: open the template packs window.
+    ``packs``: open the template packs window. ``import``: pick a template or pack file to add.
     Each carries the open template and scene, so they stay open.
     """
     args = getattr(event, "args", None)
@@ -235,6 +236,11 @@ def on_editor_host(event: Any) -> None:
 
         open_packs()
         return
+    if action == "import":
+        from ..packs_ui import import_pack
+
+        import_pack()
+        return
     if action == "export-to" and template:
         from ..template_bundle_ui import export_template_to
 
@@ -260,13 +266,37 @@ def open_template(name: str) -> None:
 
 def refresh_templates() -> None:
     """Tell an open editor that templates were added elsewhere. What is open in it stays."""
+    _post_to_editor("spore-templates")
+
+
+def tell_template_renamed(old_name: str, new_name: str) -> None:
+    """A template has a new name: the editor follows it, also in what is open and unsaved.
+
+    The same news as the socket event (``template_versions.tell_renamed``), for an editor whose
+    connection to the overlay server is down.
+    """
+    _post_to_editor("spore_template_renamed", old=old_name, new=new_name)
+
+
+def tell_template_deleted(name: str) -> None:
+    """A template is gone: the editor closes it, or says so when it holds unsaved edits."""
+    _post_to_editor("spore_template_deleted", name=name)
+
+
+def _post_to_editor(kind: str, **data: str) -> None:
     state = _live_state.get("current")
-    if isinstance(state, dict) and state.get("ready") and state.get("iframe") is not None:
-        ui.run_javascript(
+    iframe = state.get("iframe") if isinstance(state, dict) and state.get("ready") else None
+    if iframe is None:
+        return
+    message = json.dumps({"source": "mycelian-host", "type": kind, **data})
+    try:
+        # The editor's own page: this also runs after work on another thread, without a page of its own.
+        iframe.client.run_javascript(
             "var f = document.querySelector('.spore-studio-host iframe');"
-            "if (f && f.contentWindow) { f.contentWindow.postMessage("
-            "{source: 'mycelian-host', type: 'spore-templates'}, '*'); }"
+            f"if (f && f.contentWindow) {{ f.contentWindow.postMessage({message}, '*'); }}"
         )
+    except Exception:
+        logger.debug("Couldn't reach the open editor", exc_info=True)
 
 
 def open_guide(guide_id: str) -> None:

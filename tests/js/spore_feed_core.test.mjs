@@ -44,6 +44,33 @@ test("the same API is on window in a browser and on module.exports in node", () 
     assert.deepEqual(C.UNITS, { s: 1, min: 60, h: 3600 });
 });
 
+/* ------------------------------------------------------------------ what happened */
+
+test("{what_happened} says what an alert is about, in a rule's text and an action's own text", () => {
+    const say = (payload) => C.whatHappened(payload);
+    assert.equal(say({ type: "follow" }), "followed");
+    assert.equal(say({ alert_type: "subscription" }), "subscribed");
+    assert.equal(say({ type: "resub", resub_month: 12 }), "resubscribed (12 months)");
+    assert.equal(say({ type: "giftsub", gift_qty: 1 }), "gifted 1 sub");
+    assert.equal(say({ type: "giftsub", gift_qty: 5 }), "gifted 5 subs");
+    assert.equal(say({ type: "cheer", amt_cheered: 1500 }), "cheered 1,500 bits");
+    assert.equal(say({ type: "cheer", amount: 100, platform: "kick" }), "cheered 100 Kicks");
+    assert.equal(say({ type: "donation", amount: 12.5, currency: "EUR" }), "tipped 12.50 EUR");
+    assert.equal(say({ type: "donation", donation_amount: 5 }), "tipped 5");
+    assert.equal(say({ type: "raid", raider_count: 42 }), "raided with 42 viewers");
+    assert.equal(say({ type: "raid" }), "raided");
+    assert.equal(say({ type: "channel_points", alert_name: "Hydrate" }), "redeemed Hydrate");
+    assert.equal(say({ type: "streak", streak_count: 5 }), "watched 5 streams in a row");
+    assert.equal(say({ type: "hype_train_progress", hype_train_level: 3 }), "Hype train level 3");
+    assert.equal(say({ message: "hi" }), "");
+    const feed = { value: { text: "{username} {what_happened}" } };
+    const item = C.buildItem(feed, { type: "raid", username: "Mia", raider_count: 1 }, false);
+    assert.equal(item.text, "Mia raided with 1 viewer");
+    assert.ok(!("what_happened" in item));
+    assert.equal(C.buildItem(feed, { type: "raid", username: "Mia", what_happened: "waved" }, false).text, "Mia waved", "an event's own field wins");
+    assert.equal(C.actionText({ text: "{username}: {what_happened}" }, item, { type: "raid", username: "Mia", raider_count: 1 }), "Mia: raided with 1 viewer");
+});
+
 /* ------------------------------------------------------------------ payload helpers */
 
 test("get: nested paths, list indexes, and a key that itself has dots wins", () => {
@@ -158,7 +185,7 @@ test("rule: every operator", () => {
     assert.equal(r("none", "lt", "5"), false, "a missing value is not less than anything");
     assert.equal(r("n", "between", "10,20"), true);
     assert.equal(r("n", "between", "15,15"), true);
-    assert.equal(r("n", "between", "20,10"), false, "the low end comes first");
+    assert.equal(r("n", "between", "20,10"), true, "the two numbers work in either order");
     assert.equal(r("n", "between", "10"), false);
     assert.equal(r("none", "between", "0,20"), false);
     assert.equal(r("s", "in_list", "foo, HELLO WORLD"), true);
@@ -486,12 +513,15 @@ test("buildItem: username from the first text key, value from the first value ke
 });
 
 test("buildItem: custom text sees the event's raw alert_type and tier", () => {
-    const item = C.buildItem({ value: { text: "{alert_type} {tier} {value}" } }, { type: "cheer", alert_type: "cheer", tier: "1000", amount: 5 });
+    const item = C.buildItem({ value: { text: "{alert_type} {tier} {value}" } }, { type: "bits_use", alert_type: "cheer", tier: "1000", amount: 5 });
     assert.equal(item.alert_type, "bit");
     assert.equal(item.tier, 1);
     assert.equal(item.text, "cheer 1000 5");
     assert.equal(item.custom_text, true);
     assert.equal(C.buildItem({ value: { text: "{alert_type}" } }, { type: "cheer" }).text, "bit", "no raw alert_type: the normalized one");
+    const instant = { type: "cheer", alert_type: "cheer" };  // alert_payloads.py only repeats the type
+    assert.equal(C.buildItem({ value: { text: "{alert_type}" } }, instant).text, "bit");
+    assert.equal(C.actionText({ text: "{alert_type}" }, C.buildItem({}, instant), instant), "bit");
 });
 
 test("buildItem: does not change the payload it was given", () => {
@@ -609,4 +639,96 @@ test("upgradeFeed: train_add uses its amount field, else a fixed 1", () => {
 test("twitchRequestId: unsafe characters become underscores", () => {
     assert.equal(C.twitchRequestId("my el!", "f.1"), "spore_tw_my_el__f_1");
     assert.equal(C.twitchRequestId(undefined, 7), "spore_tw_el_7");
+});
+
+/* ------------------------------------------------------------------ alerts as they really arrive */
+
+/* A queued alert carries the fields of every kind; the ones it doesn't use are 0. */
+const QUEUED = { amt_cheered: 0, gift_qty: 0, quantity: 0, raider_count: 0, streak_count: 0, donation_amount: 0 };
+
+test("buildItem: the event's own number is the alert kind's, on both alert systems", () => {
+    const cases = [
+        ["follow", {}, ""], ["sub", { tier: 1 }, ""], ["resub", { cumulative_months: 12 }, ""],
+        ["giftsub", { gift_qty: 5, quantity: 5 }, 5], ["bit", { amt_cheered: 100, quantity: 100 }, 100],
+        ["donation", { amount: 7.5, donation_amount: 7.5 }, 7.5], ["raid", { raider_count: 20, quantity: 20 }, ""],
+        ["streak", { streak_count: 5, channel_points_awarded: 450 }, ""], ["point", { point_cost: 500 }, ""],
+    ];
+    for (const [kind, fields, want] of cases) {
+        assert.equal(C.buildItem({}, { alert_type: kind, username: "a", ...fields }).value, want, "instant " + kind);
+        assert.equal(C.buildItem({}, { ...QUEUED, alert_type: kind, username: "a", ...fields }).value, want, "queued " + kind);
+    }
+    assert.equal(C.buildItem({}, { ...QUEUED, alert_type: "follow", value: 3 }).value, 3, "its own value field wins");
+});
+
+test("buildItem: a hype train's growing total is only an amount when the train ends", () => {
+    const n = (type) => C.buildItem({}, { type, alert_type: type, total: 900, level: 2 }).value;
+    assert.deepEqual([n("hype_train_start"), n("hype_train_progress"), n("hype_train_level"), n("hype_train_end")], ["", "", "", 900]);
+});
+
+test("buildItem: events that aren't alerts keep their first number", () => {
+    assert.equal(C.buildItem({}, { type: "follower", total: 0, count: 4 }).value, 0);
+    assert.equal(C.buildItem({}, { quantity: 2 }).value, 2);
+});
+
+test("rule: alert kind and tier compare by meaning", () => {
+    const r = (field, op, value, payload) => C.rule({ field, op, value }, payload);
+    assert.equal(r("alert_type", "eq", "bit", { alert_type: "cheer" }), true);
+    assert.equal(r("alert_type", "ne", "bit", { alert_type: "bits" }), false);
+    assert.equal(r("alert_type", "in_list", "sub, bit", { alert_type: "cheer" }), true);
+    assert.equal(r("tier", "eq", "1000", { tier: 1 }), true);
+    assert.equal(r("tier", "eq", "2", { tier: "2000" }), true);
+    assert.equal(r("tier", "gte", "2000", { tier: 3 }), true);
+    assert.equal(r("tier", "in_list", "2000, 3000", { tier: 1 }), false);
+    assert.equal(r("tier", "eq", "gold", { tier: "Gold" }), true, "another event's own tier stays as it is");
+    assert.equal(r("tier", "empty", "", { tier: "" }), true);
+});
+
+test("ignore repeats: two sends of the same thing count once", () => {
+    const filters = { dedupe_ms: 60000 };
+    const cheer = (n, extra) => ({ type: "cheer", alert_type: "cheer", username: "Ann", amt_cheered: 100, event_id: "e" + n,
+        timestamp: 1000 + n, alert_id: "a" + n, queue_seq: n, ...extra });
+    const state = {};
+    assert.equal(C.filterPasses(filters, cheer(1), state, "instant_alert"), true);
+    assert.equal(C.filterPasses(filters, cheer(2), state, "instant_alert"), false);
+    assert.equal(C.filterPasses(filters, cheer(3, { amt_cheered: 50 }), state, "instant_alert"), true);
+    const chat = (id) => ({ type: "chat", username: "Bo", message: "hi", id, twmsgid: id, event_id: id });
+    assert.equal(C.filterPasses(filters, chat("m1"), state, "new-message"), true);
+    assert.equal(C.filterPasses(filters, chat("m2"), state, "new-message"), false);
+    assert.equal(C.filterPasses(filters, { id: "o1" }, state), true);
+    assert.equal(C.filterPasses(filters, { id: "o2" }, state), true, "other events' ids tell them apart");
+});
+
+test("ignore repeats: what is too old to matter is forgotten", () => {
+    const state = { recent: { old: Date.now() - 5000, fresh: Date.now() } };
+    C.filterPasses({ dedupe_ms: 1000 }, { a: 1 }, state);
+    assert.deepEqual(Object.keys(state.recent).sort(), ["fresh", '{"a":1}'].sort());
+});
+
+/* ------------------------------------------------------------------ lists of things with a name */
+
+const OPTIONS = [{ id: "o1", name: "Red", votes: 3 }, { id: "o2", name: "Blue", votes: 1 }];
+
+test("lists of objects read as their names", () => {
+    assert.equal(C.text(OPTIONS), "Red, Blue");
+    assert.equal(C.render("{options} / {options|join: or } / {options|count}", { options: OPTIONS }), "Red, Blue / Red or Blue / 2");
+    assert.equal(C.text([{ username: "Ann", joined: 1 }, "Bo"]), "Ann, Bo");
+    assert.equal(C.text([{ id: 1 }]), '[{"id":1}]', "nothing to call it by");
+    assert.equal(C.rule({ field: "options", op: "contains", value: "blue" }, { options: OPTIONS }), true);
+    assert.equal(C.rule({ field: "options", op: "not_contains", value: "green" }, { options: OPTIONS }), true);
+});
+
+test("splitRows: each entry's name is the row's name, unless it has one", () => {
+    const feed = { value: { split_field: "options", text: "{username}: {votes}" } };
+    const rows = C.splitRows(feed, { options: OPTIONS });
+    assert.deepEqual(rows.map((row) => C.buildItem(feed, row).text), ["Red: 3", "Blue: 1"]);
+    assert.equal(C.splitRows(feed, { username: "Host", options: OPTIONS })[0].username, "Host");
+    assert.equal(C.splitRows(feed, { options: [{ username: "Ann", name: "x" }] })[0].username, "Ann");
+});
+
+test("wheel slices are as wide as their chance", () => {
+    assert.deepEqual(C.wheelEdges([{}, { chance: 2 }, { chance: 1 }]), [0, 90, 270, 360]);
+    assert.deepEqual(C.wheelEdges([{}, {}, {}]), [0, 120, 240, 360].map((v, i) => i / 3 * 360));
+    assert.equal(C.wheelChances([{}, { chance: 1 }, null]), null, "an even wheel has no chances of its own");
+    assert.deepEqual(C.wheelChances([{}, { chance: 4 }]), [1, 4]);
+    assert.deepEqual(["", "x", 0, -3, 5000, "2.5"].map((chance) => C.wheelChance({ chance })), [1, 1, 0.1, 0.1, 1000, 2.5]);
 });

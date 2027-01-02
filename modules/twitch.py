@@ -164,6 +164,7 @@ def _queue_twitch_alert(alert, stored=None, *, play=True) -> bool:
     ev = current_event()
     if ev is not None and not getattr(alert, "event_id", None):
         alert.event_id = ev.event_id
+        alert.platform = ev.platform
     payload = stamp_current(dict(stored if stored is not None else alert.__dict__))
     alertutils.alert_state_manager.store_completed_alert(alert.alert_id, payload)
     if play:
@@ -3328,6 +3329,8 @@ class Twitch_API:
                 and web_engine.web_engine_instance
             ):
                 web_engine.web_engine_instance.message_moderation(moderation_data)
+                if str(getattr(data.event, "action", "") or "") == "clear":
+                    web_engine.web_engine_instance.clear_chat("twitch")
                 logger.debug(
                     f"Sent moderation event to WebSocket clients: {moderation_data['actions']}"
                 )
@@ -4038,6 +4041,7 @@ class Twitch_API:
         alert.username = username
         alert.alert_type = "sub"
         alert.tier = tier
+        alert.is_prime = bool(is_prime)
         alert.duration_months = duration_months
         alert.alert_id = alertutils.new_alert_id()
         alert.timestamp = current_timestamp
@@ -4946,6 +4950,7 @@ class Twitch_API:
                     "type": "hype_train_start",
                     "conductor_name": conductor_name,
                     "level": level,
+                    "total": getattr(data.event, "total", None) or 0,
                     "alert_id": start_alert.alert_id,
                     "timestamp": current_ts,
                 }
@@ -5021,6 +5026,7 @@ class Twitch_API:
                     "level": data.event.level,
                     "progress": data.event.progress,
                     "goal": data.event.goal,
+                    "total": getattr(data.event, "total", None) or 0,
                     "timestamp": time.time(),
                 }
                 _send_twitch_instant_alert(alert_data)

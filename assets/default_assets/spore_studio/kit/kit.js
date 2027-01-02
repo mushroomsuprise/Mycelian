@@ -159,6 +159,18 @@
         if (h.parentNode && h.parentNode.classList) { h.parentNode.classList.toggle("spore-kit-away", !!on); }
     }
 
+    /* Runs fit() now, and again when the block gets another size or a font arrives: for blocks that
+     * measure what fits. Calling it again replaces the function. */
+    function refit(host, fit) {
+        var first = !host._kitFit;
+        host._kitFit = fit;
+        fit();
+        if (!first) { return; }
+        function again() { host._kitFit(); }
+        if (root.ResizeObserver) { new root.ResizeObserver(again).observe(host); }
+        if (document.fonts && document.fonts.ready && document.fonts.ready.then) { document.fonts.ready.then(again); }
+    }
+
     function clear(node) { while (node.firstChild) { node.removeChild(node.firstChild); } }
 
     function format(template, tokens) {
@@ -209,6 +221,31 @@
         return out;
     }
 
+    /* Pictures of emotes only come from the emote services themselves. */
+    function emoteHost(url) {
+        return /^https:\/\/(static-cdn\.jtvnw\.net|files\.kick\.com|cdn\.7tv\.app|cdn\.betterttv\.net|cdn\.frankerfacez\.com)\//.test(String(url || ""));
+    }
+
+    /* chatParts, with the emotes only Mycelian knows (emote_parts, modules/chat_emotes.py):
+     * {text, url, over}. `over`: drawn on top of the one before it. on: {kick, "7tv", bttv, ffz};
+     * the emotes of a service that is off stay words. */
+    function messageParts(raw, on) {
+        var given = (raw || {}).emote_parts;
+        if (!Array.isArray(given) || !(on && (on.kick || on["7tv"] || on.bttv || on.ffz))) { return chatParts(raw); }
+        var out = [];
+        given.forEach(function (p) {
+            if (!p) { return; }
+            var text = String(p.text || ""), last = out[out.length - 1];
+            var own = p.service === "twitch" || p.service === "gif";
+            if (p.url && (own || (on[p.service] === true && emoteHost(p.url)))) {
+                out.push({ text: text, url: p.service === "twitch" ? String(p.url).replace(/\/2\.0$/, "/3.0") : String(p.url), over: !!p.over });
+            } else if (text) {
+                if (last && !last.url) { last.text += text; } else { out.push({ text: text }); }
+            }
+        });
+        return out;
+    }
+
     /* The same small number for the same text every time (colors, shapes). */
     function hash(text) {
         var h = 2166136261;
@@ -223,6 +260,7 @@
     root.SporeKit = {
         define: define, get: get, load: load, config: config, defaults: defaults, attrName: attrName, styles: styles,
         mount: mount, preview: preview, types: function () { return Object.keys(blocks); },
-        make: make, clear: clear, hide: hide, format: format, emoteUrl: emoteUrl, chatParts: chatParts, hash: hash, names: names
+        make: make, clear: clear, hide: hide, refit: refit, format: format, emoteUrl: emoteUrl, chatParts: chatParts, messageParts: messageParts,
+        emoteHost: emoteHost, hash: hash, names: names
     };
 })(typeof window !== "undefined" ? window : null);

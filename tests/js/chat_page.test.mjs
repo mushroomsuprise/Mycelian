@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { readSource, run } from "./helpers/env.mjs";
 import { openPage } from "./helpers/overlay_runner.mjs";
 
-function open() {
+function open(settings = { KeepMessages: false }) {
     const { elements } = JSON.parse(readSource("templates/template_configs/chat.json"));
-    return openPage(readSource("templates/chat.html"), Object.fromEntries(elements.map((e) => [e.id, e.value])));
+    return openPage(readSource("templates/chat.html"), { ...Object.fromEntries(elements.map((e) => [e.id, e.value])), ...settings });
 }
 
 const requests = (page) => page.socket.emitted.filter((e) => e[0] === "twitch-api-request").map((e) => e[1].requestId);
@@ -88,4 +88,122 @@ test("the chosen name color is used from the start", () => {
     const page = openPage(readSource("templates/chat.html"), { ...values, DefaultUsernameColor: "#22e4f5" });
     page.socket._recv("chat", { id: "a", username: "Ann", message: "hi" });
     assert.equal(run(page.win, "getUsernameColor('Ann', '')"), "#22E4F5");
+});
+
+test("clearing one platform's chat leaves the others", () => {
+    const page = open(), shown = () => [...page.doc.getElementById("chat").querySelectorAll(".chat-message")].map((m) => m.id);
+    const fill = () => ["twitch", "kick"].forEach((platform) => page.socket._recv("new-message", { id: platform, username: "Ann", message: "hi", platform }));
+    fill();
+    page.socket._recv("clear-chat", { platform: "twitch" });
+    assert.deepEqual(shown(), ["msg-kick"]);
+    fill();
+    page.socket._recv("clear-chat");
+    assert.deepEqual(shown(), []);
+});
+
+/* ----- Keep Messages After a Refresh (the page's side of chat_memory.js) ----- */
+
+const KEY = "mycelian_chat_memory:/parity";
+const lines = (page) => [...page.doc.getElementById("chat").querySelectorAll(".chat-message")].map((m) => m.textContent.trim());
+const message = (id, more = {}) => ({ id, username: "Ann", userid: "1", message: id, platform: "twitch", type: "chat", timestamp: 1, ...more });
+const stored = (page) => JSON.parse(page.win.localStorage.getItem(KEY));
+
+/* A page whose settings have loaded, with nobody signed in to Twitch. `memory`: what an earlier page stored. */
+async function keeping(memory = null, answer = {}) {
+    const page = open({ EnableYouTubeChat: true });
+    if (memory) { page.win.localStorage.setItem(KEY, JSON.stringify(memory)); }
+    page.socket._recv("streamer-info", { user_id: null });
+    for (let i = 0; i < 20; i++) { await new Promise((done) => setImmediate(done)); }
+    page.answer = () => page.socket._recv("chat_session", { session: "s1", sessions: ["s1"], removed: [], ...answer });
+    return page;
+}
+
+test("after a refresh everything is back: messages, alerts, connector lines and a lasting banner", async () => {
+    const before = await keeping();
+    before.answer();
+    before.socket._recv("new-message", message("hello"));
+    before.socket._recv("activity_feed_alert", { type: "Follow", username: "Bob", message: "Bob followed!" });
+    before.socket._recv("chat_add_message", { username: "Host", message_text: "from a connector" });
+    before.socket._recv("new-message", message("notice", { type: "event" }));
+    before.socket._recv("new-message", message("pretend", { simulated: true }));
+    before.socket._recv("chat_display_banner", { action: "show", message: "Rules: be kind", permanent: true, duration: 0 });
+    before.clock.tick(1500);
+    const shown = lines(before).filter((t) => !t.includes("pretend"));
+    assert.equal(shown.length, 4, shown.join(" | "));
+
+    const after = await keeping(stored(before));
+    after.socket._recv("new-message", message("new"));
+    assert.deepEqual(lines(after), [], "waits for the answer");
+    after.answer();
+    assert.deepEqual(lines(after), [...shown, "Ann:new"]);
+    const rows = after.doc.getElementById("chat").querySelectorAll(".chat-message");
+    assert.deepEqual([rows[0].style.animation, rows[4].style.animation || ""], ["none", ""]);
+    assert.match(after.doc.getElementById("chat-banner").textContent, /be kind/);
+    after.clock.tick(1500);
+    assert.equal(stored(after).lines.length, 6, "a second refresh has them too");
+});
+
+test("a new session starts empty and forgets the old lines", async () => {
+    const page = await keeping({ session: "old", lines: [{ event: "new-message", data: message("a"), at: 1 }] });
+    page.win.localStorage.setItem("mycelian_chat_memory:/gone", JSON.stringify({ session: "old", lines: [] }));
+    page.answer();
+    assert.deepEqual(lines(page), []);
+    page.clock.tick(1500);
+    assert.deepEqual(stored(page), { session: "s1", lines: [] });
+    assert.equal(page.win.localStorage.getItem("mycelian_chat_memory:/gone"), null);
+});
+
+test("what was removed while the page was closed stays away, what came later stays", async () => {
+    const at = (page, s) => page.win.Date.now() - s * 1000;
+    const probe = await keeping();
+    const line = (id, s, more) => ({ event: "new-message", data: message(id, more), at: at(probe, s) });
+    const page = await keeping({ session: "s1", lines: [line("a", 50), line("b", 40), line("c", 30, { userid: "7", username: "Troll" }), line("d", 20), line("e", 5)] },
+        { removed: [{ event: "remove-messages", data: ["b"], age_s: 35 }, { event: "message_moderation", data: { platform: "twitch", actions: { ban: { user_id: "7" } } }, age_s: 25 }] });
+    page.answer();
+    assert.deepEqual(lines(page), ["Ann:a", "Ann:d", "Ann:e"]);
+    const cleared = await keeping({ session: "s1", lines: [line("a", 50), line("b", 5)] }, { removed: [{ event: "clear-chat", data: null, age_s: 10 }] });
+    cleared.answer();
+    assert.deepEqual(lines(cleared), ["Ann:b"]);
+});
+
+test("deleted and pushed out messages are not remembered", async () => {
+    const page = await keeping();
+    page.answer();
+    run(page.win, "maxMessages = 3;");
+    for (const id of ["a", "b", "c", "d", "e"]) { page.socket._recv("new-message", message(id)); }
+    page.socket._recv("remove-messages", ["d"]);
+    page.clock.tick(1500);
+    assert.deepEqual(stored(page).lines.map((l) => l.data.id), ["c", "e"]);
+});
+
+test("without an answer, or without the emotes, chat goes on after a while", async () => {
+    const page = await keeping();
+    page.socket._recv("new-message", message("a"));
+    page.clock.tick(9000);
+    assert.deepEqual(lines(page), []);
+    page.clock.tick(1500);
+    assert.deepEqual(lines(page), ["Ann:a"]);
+    const slow = open({});
+    slow.socket._recv("chat_session", { session: "s1", sessions: ["s1"] });
+    slow.socket._recv("new-message", message("b"));
+    assert.deepEqual(lines(slow), []);
+    slow.clock.tick(4100);
+    assert.deepEqual(lines(slow), ["Ann:b"]);
+});
+
+test("a page that lost the connection says it was open all the time", async () => {
+    const page = await keeping();
+    page.answer();
+    page.socket.connect();
+    const asked = page.socket.emitted.filter((e) => e[0] === "chat_session_request").map((e) => JSON.parse(JSON.stringify(e[1])));
+    assert.deepEqual(asked, [{ session: "", alive: false }, { session: "s1", alive: true }]);
+});
+
+test("Keep Messages After a Refresh can be off", () => {
+    const page = open();
+    page.socket._recv("new-message", message("a"));
+    page.clock.tick(2000);
+    assert.deepEqual(lines(page), ["Ann:a"]);
+    assert.equal(page.win.localStorage.getItem(KEY), null);
+    assert.equal(page.socket.emitted.filter((e) => e[0] === "chat_session_request").length, 0);
 });

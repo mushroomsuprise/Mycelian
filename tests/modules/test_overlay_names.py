@@ -149,13 +149,15 @@ def test_the_word_chat_in_other_places_stays():
 
 def test_saved_data_paths_match_the_page_runtime():
     runtime = (ROOT / "templates" / "_boilerplates" / "spore_data_runtime.js").read_text(encoding="utf-8")
-    for folder in ("spore_kit/", "spore_hype_cup/", "/subathon/"):
+    for folder in ("spore_kit/", "spore_hype_cup/", "/subathon/", "/timers/"):
         assert folder in runtime or folder in (ROOT / "assets/default_assets/spore_studio/hype_cup.js").read_text(encoding="utf-8"), folder
     model = {"elements": [{"id": "g 1", "type": "goal_bar"}, {"id": "cup", "type": "hype_cup"}, {"id": "t", "type": "subathon_timer"},
                           {"id": "x", "type": "text"}, {"type": "hype_cup"}, "junk"]}
     paths = on.saved_data_paths(model, "my bar", "new")
     assert paths["my bar/counters"] == "new/counters" and paths["my bar/subathon/t"] == "new/subathon/t"
     assert paths["spore_hype_cup/my_bar__cup"] == "spore_hype_cup/new__cup" and not any("__x" in p for p in paths)
+    timer = on.saved_data_paths({"elements": [{"id": "t", "type": "timer"}, {"id": "l", "type": "list"}]}, "a", "b")
+    assert timer["a/timers/t"] == "b/timers/t" and timer["a/lists/l"] == "b/lists/l"
     assert on.saved_data_paths(None, "a", "b") == {"a/counters": "b/counters"}
 
 

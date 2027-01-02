@@ -38,7 +38,7 @@ def test_progress_bar_has_no_counter_wiring_and_no_goal_output():
     config = json.loads((ROOT / "templates/template_configs/steam_achievements.json").read_text(encoding="utf-8"))
     assert "progress_goal" not in (config.get("outputs") or {})
     html = (ROOT / "templates/steam_achievements.html").read_text(encoding="utf-8")
-    assert '"elementId": "progress", "counter_id"' not in html  # not registered as a counter-driven bar
+    assert '"elementId": "progress", "counter_id": ""' in html  # registered, but no counter drives it
     assert 'window.__sporeOutputs = [{"element_id": "progress", "event": "goal_reached", "enabled": false}];' in html
 
 

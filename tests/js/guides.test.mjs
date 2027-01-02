@@ -16,7 +16,7 @@ test("questions find their guide; unknown ones only get the closest", async () =
     for (const [q, id] of [
         ["how can I make a sub goal?", "sub_goal"], ["follow goal", "sub_goal"], ["bits goal bar", "sub_goal"], ["How do I make a follow alert", "follow_alert"],
         ["popup when someone subscribes", "follow_alert"], ["show latest follower", "latest_follower"], ["starting soon screen", "starting_soon"],
-        ["brb timer", "starting_soon"], ["let chat vote", "chat_poll"], ["confetti on raids", "raid_confetti"], ["confeti when raided", "raid_confetti"],
+        ["brb timer", "starting_soon"], ["let chat vote", "chat_poll"], ["show my chat", "chat_box"], ["rotating sponsors", "slideshow"], ["show my socials", "slideshow"], ["twitch chat box", "chat_box"], ["confetti on raids", "raid_confetti"], ["confeti when raided", "raid_confetti"],
         ["death counter", "death_counter"], ["subathon clock", "subathon"], ["heart rate graph", "heart_rate"], ["show my bpm", "heart_rate"],
         ["giveaway wheel", "giveaway"], ["chat and alerts in one scene", "scene"], ["my overlay doesn't react", "not_reacting"], ["nothing happens", "not_reacting"],
     ]) {

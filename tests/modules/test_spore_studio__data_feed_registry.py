@@ -256,6 +256,29 @@ def test_normalize_feed_full():
     assert f["actions"][0]["options"] == {"a": [1]}  # deep copied
 
 
+def test_use_the_last_alert_at_load_is_kept_only_when_on():
+    raw = {"id": "a", "source": {"kind": "event", "events": ["instant_alert"], "fill_last": True}}
+    assert dfr.normalize_feed(raw, "text")["source"]["fill_last"] is True
+    for off in (False, None, "yes", 1):
+        raw["source"]["fill_last"] = off
+        assert "fill_last" not in dfr.normalize_feed(raw, "text")["source"]
+    raw["source"].update(fill_last=True, kind="value")
+    assert "fill_last" not in dfr.normalize_feed(raw, "text")["source"]
+
+
+def test_latest_recipes_survive_a_refresh():
+    latest = [r for r in dfr.recipes_for("text") + dfr.recipes_for("data_display") if r["label"].startswith("Latest ")]
+    assert latest and all(r["feed"]["source"].get("fill_last") is True for r in latest)
+    others = [r for r in dfr.recipes_for("list") + dfr.recipes_for("counter")]
+    assert others and not any("fill_last" in r["feed"]["source"] for r in others)
+
+
+def test_a_top_value_keeps_its_period():
+    value = {"kind": "data_source", "source": "top.bits.username", "top_period": "week"}
+    src = dfr.normalize_feed({"id": "a", "source": {"kind": "value", "value": value}}, "text")["source"]
+    assert src["value"]["top_period"] == "week"
+
+
 def test_normalize_feed_events_and_targets():
     # non-event kinds without events get an empty list
     f = dfr.normalize_feed({"source": {"kind": "value"}}, "text")
@@ -658,11 +681,49 @@ def test_recipes_are_valid_v2_feeds_without_problems():
             feed = r["feed"]
             assert feed["v"] == 2 and feed["actions"][0]["target"] in dfr.target_ids_for(block), (block, r["id"])
             model = {"elements": [{"id": "e", "type": block, "data_feed": [feed]}]}
-            assert dfr.feed_problems(model) == [], (block, r["id"], dfr.feed_problems(model))
+            # "Show in one OBS scene" waits for the user to pick the scene.
+            want = ["No OBS scene is picked for the live value."] if r["id"] == "show_in_scene" else []
+            assert [p["message"] for p in dfr.feed_problems(model)] == want, (block, r["id"])
     assert dfr.recipes_for("nope") == []
 
 
+def test_self_updating_live_values_and_the_timer():
+    feed = dfr.normalize_feed({"v": 2, "source": {"kind": "event", "events": ["timer_tick"]}}, "text")
+    assert feed["source"]["timer"] == {"minutes": 15, "spread": 0, "only_live": False}
+    for raw, want in (({"minutes": "5", "spread": 9, "only_live": 1}, {"minutes": 5, "spread": 2.5, "only_live": True}),
+                      ({"minutes": 0}, {"minutes": 15, "spread": 0, "only_live": False}),
+                      ({"minutes": -3, "spread": -1}, {"minutes": 15, "spread": 0, "only_live": False}),
+                      ({"minutes": 1e9, "spread": "x"}, {"minutes": 1440, "spread": 0, "only_live": False}),
+                      ({"minutes": 0.01}, {"minutes": 0.1, "spread": 0, "only_live": False}), ("junk", dfr.normalize_timer({}))):
+        assert dfr.normalize_timer(raw) == want
+    plain = dfr.normalize_feed({"v": 2, "source": {"kind": "event", "events": ["next_alert"]}}, "text")
+    assert "timer" not in plain["source"], "other rules stay as they were"
+    for source, message in (("variable", "No variable"), ("obs.muted", "No audio source")):
+        for which, count in (("", 1), ("x", 0)):
+            value = {"kind": "data_source", "source": source, "source_id": which}
+            rule = {"v": 2, "id": "r", "source": {"kind": "value", "value": value}, "actions": [{"target": "set_text"}]}
+            found = [p["message"] for p in dfr.feed_problems({"elements": [{"id": "e", "type": "text", "data_feed": [rule]}]})]
+            assert len(found) == count and all(f.startswith(message) for f in found)
+
+
+def test_moment_recipes_hide_the_block_until_its_moment():
+    for block in ("image", "subathon_timer", "poll"):
+        built = {r["id"]: r["feed"] for r in dfr.recipes_for(block)}
+        for rid in ("show_while_live", "show_in_scene", "show_timer"):
+            assert dfr.feed_shows_element(built[rid]), (block, rid)
+            assert built[rid]["filters"]["alert_types"] == [] and built[rid]["value"]["number"] == ""
+        assert built["show_timer"]["source"]["timer"]["only_live"] is True
+    assert "show_while_live" not in [r["id"] for r in dfr.recipes_for("audio")]
+
+
+def test_alert_pictures_are_known_fields():
+    rule = {"v": 2, "id": "r", "source": {"kind": "event", "events": ["next_alert"]}, "value": {"text": ""},
+            "actions": [{"target": "set_src", "text": "{images.avatar}"}]}
+    assert dfr.feed_problems({"elements": [{"id": "e", "type": "image", "data_feed": [rule]}]}) == []
+
+
 def test_categorize_event():
+    assert dfr.categorize_event("obs_scene_changed") == dfr.categorize_event("timer_tick") == "stream_obs"
     assert dfr.categorize_event("next_alert") == "alerts"
     assert dfr.categorize_event("heart_rate_update") == "heart"
     assert dfr.categorize_event("archipelago_message") == "archipelago"
@@ -727,6 +788,44 @@ def test_feed_problems():
     tout = dfr.default_feed("text", "t")
     tout["source"] = {"kind": "template_output", "template_output": {"template": "", "event": ""}}
     assert any("No template output" in m for _, m in _msgs(tout, "text"))
+
+
+def test_problems_for_things_a_rule_reads_that_are_gone(monkeypatch):
+    def warnings(source, **model):
+        feed = dfr.default_feed("text", "f")
+        feed["source"] = source
+        block = {"id": "e", "type": "text", "data_feed": [feed]}
+        counter = {"id": "c1", "type": "counter", "counter": {"counter_id": "subs"}}
+        found = dfr.feed_problems({"template_name": "mine", "elements": [block, counter], **model})
+        return [p["message"] for p in found if p["severity"] == "warning"]
+
+    def counter_source(cid):
+        return {"kind": "value", "value": {"source": "counter", "source_id": cid}}
+
+    assert warnings(counter_source("subs")) == []
+    assert any("counter this rule reads" in m for m in warnings(counter_source("gone")))
+
+    rows = [{"template": t, "event": "wheel_result", "match": {"elementId": "w1"}} for t in ("mine", "other")]
+    monkeypatch.setattr(template_outputs, "list_template_outputs", lambda *a, **k: rows)
+
+    def output(template, block):
+        return {"kind": "template_output",
+                "template_output": {"template": template, "event": "wheel_result", "match": {"elementId": block}}}
+
+    assert not any("deleted or renamed" in m for m in warnings(output("other", "w1")))
+    assert any("deleted or renamed" in m for m in warnings(output("other", "w2")))
+    # This template's own blocks are read from the model: the saved file may be older.
+    assert not any("deleted or renamed" in m for m in warnings(output("mine", "c1")))
+    assert any("deleted or renamed" in m for m in warnings(output("mine", "w1")))
+
+
+def test_fields_of_split_rows_are_no_problem():
+    feed = dfr.default_feed("list", "f")
+    feed["source"]["events"] = ["poll_state"]
+    feed["value"].update(number="{votes}", split_field="options")
+    assert not any("{votes}" in m for _, m in _msgs(feed, "list"))
+    feed["value"]["split_field"] = ""
+    assert any("{votes}" in m for _, m in _msgs(feed, "list"))
 
 
 def test_shipped_templates_have_no_feed_errors():
@@ -862,3 +961,18 @@ def test_archipelago_feed_block_registration():
     events = {e["event"]: e for e in event_registry.get_event_registry()["events"]}
     keys = {p["key"] for p in events["archipelago_message"]["payload"]}
     assert {"text", "category", "sender", "receiver", "item", "item_class", "location", "involves_self"} <= keys
+
+
+def test_rules_of_the_shipped_overlays_get_nothing_new():
+    """New settings are only written into rules that use them, so an old overlay compiles the same."""
+    import json
+    from pathlib import Path
+
+    seen = 0
+    for path in Path("templates/_spore").glob("*.spore.json"):
+        for el in json.loads(path.read_text(encoding="utf-8")).get("elements") or []:
+            for feed in el.get("data_feed") or []:
+                source = dfr.normalize_feed(feed, el.get("type"))["source"]
+                assert "timer" not in source, path.name
+                seen += 1
+    assert seen

@@ -16,9 +16,11 @@ import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { makeWindow, loadScript, makeIo, run } from "./env.mjs";
 
-/* Jinja the compiled page uses: {{ Name }}, {{ Name | default(x) }}, ...|tojson, ...|safe. */
+/* Jinja the compiled page uses: {{ Name }}, {{ Name | default(x) }}, ...|tojson, ...|safe, and the
+   typed texts' ...|spore_text (printed as they are: no test here has tags in them). */
 export function renderJinja(src, settings = {}) {
-    return src.replace(/\{\{\s*([\w.]+)\s*(?:\|\s*default\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*?)\s*\))?\s*(\|\s*tojson)?\s*(\|\s*safe)?\s*\}\}/g,
+    return src.replace(/\{\{ (.*?)\|spore_text if "spore_text" is filter else \1\|safe \}\}/g, "{{ $1|safe }}")
+        .replace(/\{\{\s*([\w.]+)\s*(?:\|\s*default\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*?)\s*\))?\s*(\|\s*tojson)?\s*(\|\s*safe)?\s*\}\}/g,
         (_m, name, literal, tojson) => {
             let fallback = "";
             if (literal !== undefined) {
@@ -63,6 +65,7 @@ export function openPage(html, settings = {}) {
     win.sporeDbGet = (path, cb) => { win.__dbGets = (win.__dbGets || 0) + 1; cb(win.__dbStats || {}); };
     for (const s of page.scripts) {
         if (s.src) {
+            if (s.src.endsWith("/chat_memory.js")) { loadScript(win, "assets/default_assets/chat_memory.js", { expose: false }); }
             if (s.src.endsWith("/alert_queue.js")) {
                 loadScript(win, "assets/default_assets/alert_queue.js", { expose: false });
                 win.MycelianOverlay.connect = () => socket;

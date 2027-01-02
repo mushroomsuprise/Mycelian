@@ -68,6 +68,9 @@
         this.shown = !(cfg.cpl_pause_hidden && root.obsstudio && root.document && root.document.hidden);
         this.turn = 0;          // each new clip; late answers and timers of older ones do nothing
         this.failed = 0;
+        this.played = false;    // something has played since the overlay loaded
+        this.usual = false;     // the usual clips were started and not stopped: a single clip goes back to them
+        this.kept = null;       // where the usual clips were when a single clip took over: {clips, at}
         this.asked = {};
         this.box = K.make("div", "spore-cpl-text");
         this.video = K.make("video", "spore-cpl-video");
@@ -97,6 +100,12 @@
     /* Start from the first clip (or play one clip: link is its address). */
     Player.prototype.start = function (link) {
         var self = this, cfg = this.cfg, turn = ++this.turn;
+        if (!link) {
+            this.usual = true;
+            this.kept = null;
+        } else if (!this.single && (this.playing || this.paused) && this.clips.length) {
+            this.kept = { clips: this.clips, at: this.at };
+        }
         this.clear();
         this.playing = true;
         this.single = !!link;
@@ -114,9 +123,29 @@
             }
             /* No clips, or Twitch isn't connected yet: look again in a while. */
             self.stop();
-            if (link && cfg.cpl_autoplay) { self.start(); return; }   /* a wrong link: go on with the usual clips */
-            if (!link && cfg.cpl_autoplay && cfg.cpl_loop) { self.retry = setTimeout(function () { self.start(); }, RETRY_MS); }
+            if (link) { self.back(); return; }   /* a wrong link: go on with the usual clips */
+            if (cfg.cpl_autoplay && (cfg.cpl_loop || !self.played)) { self.retry = setTimeout(function () { self.start(); }, RETRY_MS); }
         });
+    };
+
+    /* After a single clip: the usual clips go on with the one that was cut off. */
+    Player.prototype.back = function () {
+        var kept = this.kept;
+        this.kept = null;
+        this.single = false;
+        if (kept) {
+            this.clips = kept.clips;
+            this.at = Math.max(-1, kept.at - 1);
+            this.failed = 0;
+            this.next();
+        } else if (this.usual || this.cfg.cpl_autoplay) { this.start(); }
+    };
+
+    /* Stopped by a rule: nothing to go back to. */
+    Player.prototype.end = function () {
+        this.usual = false;
+        this.kept = null;
+        this.stop();
     };
 
     Player.prototype.next = function () {
@@ -124,10 +153,12 @@
         this.clear();
         this.at++;
         if (this.at >= this.clips.length || this.failed >= this.clips.length) {
-            var again = this.cfg.cpl_loop && !this.single, broken = this.failed >= this.clips.length;
+            var broken = this.failed >= this.clips.length;
+            var again = !this.single && (this.cfg.cpl_loop || (broken && this.cfg.cpl_autoplay && !this.played));
             this.stop();
             if (!broken) { this.ctx.emit("clips_finished", { count: this.clips.length }); }
-            if (this.single && this.cfg.cpl_autoplay) { this.start(); return; }
+            if (this.single) { this.back(); return; }
+            this.usual = again;
             /* A new list each round, so new clips join in and random stays random. */
             if (again) { this.retry = setTimeout(function () { self.start(); }, broken ? RETRY_MS : 500); }
             return;
@@ -143,6 +174,7 @@
     };
 
     Player.prototype.began = function (clip) {
+        this.played = true;
         captions(this.box, this.cfg, clip);
         this.host.classList.remove("is-idle");
         this.ctx.emit("clip_started", { title: clip.title, creator: clip.creator, url: clip.url });
@@ -260,7 +292,7 @@
                 action: function (target, item) {
                     if (target === "clips_play") { player.start(); }
                     if (target === "clips_next" && player.clips.length) { player.next(); }
-                    if (target === "clips_stop") { player.stop(); }
+                    if (target === "clips_stop") { player.end(); }
                     if (target === "clips_play_one" && item && String(item.text || "").trim()) { player.start(String(item.text).trim()); }
                 }
             };

@@ -20,7 +20,7 @@
       <li><strong>The switch</strong> turns a rule on or off without deleting it.</li>
       <li><strong>▶ Test this rule</strong> opens the rule and plays a test event in Preview.</li>
       <li><strong>Edit this rule</strong> opens the rule window. Clicking anywhere else on the card does the same.</li>
-      <li><strong>⋯</strong> has <strong>Edit</strong>, <strong>Test</strong>, <strong>Duplicate</strong> and <strong>Delete</strong>.</li>
+      <li><strong>⋯</strong> has <strong>Edit</strong>, <strong>Test</strong>, <strong>Duplicate</strong>, <strong>Copy rule</strong> and <strong>Delete</strong>.</li>
       <li>The four numbered lines say what the rule does: <strong>1</strong> what starts it, <strong>2</strong> which ones count, <strong>3</strong> the number or text it makes, <strong>4</strong> what the block does.</li>
       <li><strong>+ New rule</strong> starts an empty rule. <strong>Start from a recipe…</strong> starts a ready-made one.</li>
     </ol>
@@ -81,7 +81,7 @@
 <tr><td>Text</td><td><strong>Latest follower</strong>, <strong>Latest cheer</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong>, <strong>Name of whoever triggered any alert</strong></td></tr>
 <tr><td>Data display</td><td><strong>Latest follower</strong>, <strong>Latest sub</strong>, <strong>Latest cheer</strong>, <strong>Latest raid</strong>, then the same as Text</td></tr>
 <tr><td>Marquee</td><td><strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong>, <strong>Name of whoever triggered any alert</strong></td></tr>
-<tr><td>Counter</td><td><strong>Count follows</strong>, <strong>Count subs (gifts count each)</strong>, <strong>Add up bits</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
+<tr><td>Counter</td><td><strong>Count follows</strong>, <strong>Count subs (gifts count each)</strong>, <strong>Add up bits</strong>, <strong>Add up tips</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
 <tr><td>Timer</td><td><strong>Start on follow</strong>, <strong>Restart on raid</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
 <tr><td>Subathon timer</td><td><strong>Gift subs add time</strong>, <strong>Bits add time</strong>, <strong>Any sub adds a minute (gifts count each)</strong>, <strong>New subs add time</strong>, <strong>Tips add time</strong>, <strong>Shake on cheer</strong></td></tr>
 <tr><td>Wheel</td><td><strong>Spin on cheer</strong>, <strong>Spin on channel points</strong>, <strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
@@ -93,6 +93,10 @@
 <tr><td>Live chart</td><td><strong>Plot my heart rate</strong>, <strong>Shake on cheer</strong></td></tr>
 <tr><td>Image, Shape, Container, Stat card, Cam frame and most other blocks</td><td><strong>Show on follow</strong>, <strong>Show on sub</strong>, <strong>Shake on cheer</strong></td></tr>
 <tr><td>Blocks that draw themselves (Poll, Prediction, Emote rain, Leaderboard…)</td><td><strong>Shake on cheer</strong>. These blocks show their own updates, so <strong>Show on follow</strong> and <strong>Show on sub</strong> aren't offered.</td></tr>
+<tr><td>Image</td><td><strong>Picture of whoever triggered the alert</strong>, <strong>Cheermote of a cheer</strong></td></tr>
+<tr><td>Progress bar, Stat card, Data display</td><td><strong>Follower goal from the real total</strong></td></tr>
+<tr><td>Timer, Subathon timer, Counter</td><td><strong>Start when the stream starts</strong>, or <strong>Start over each stream</strong> for a counter</td></tr>
+<tr><td>Every block you can see (not Audio or Confetti)</td><td><strong>Show only while live</strong>, <strong>Show in one OBS scene</strong> (pick the scene in the Source step), <strong>Show every 15 minutes</strong></td></tr>
 <tr><td>Any block, once the template has Stream Deck keys</td><td><strong>Show or hide with a Stream Deck key</strong> (Confetti: <strong>Burst confetti with a Stream Deck key</strong>; Audio and Video: <strong>Play with a Stream Deck key</strong>)</td></tr>
 </tbody>
 </table></div>
@@ -149,7 +153,7 @@
 <div class="hx-tabs">
   <div class="hx-tab-list"><button data-tab="src" class="is-active">Source</button><button data-tab="flt">Filter</button><button data-tab="val">Value</button></div>
   <div class="hx-tab-panel" data-panel="src">
-    <p><strong>What starts this rule?</strong> The <strong>Events</strong> tab lists events in groups (<strong>Alerts</strong>, <strong>Twitch</strong>, <strong>Chat</strong>, <strong>Spotify &amp; songs</strong>, <strong>Heart rate</strong>, <strong>Chatbot games &amp; Q&amp;A</strong>, <strong>Games tracker &amp; Steam</strong>, <strong>Stream &amp; alerts system</strong>, <strong>Other events</strong>) with a <strong>Search events</strong> box. A rule can listen to several events; <strong>Listening to:</strong> shows them, and ✕ on a chip removes one. Under <strong>Alerts</strong> you click the alert kinds (<strong>Any alert</strong>, <strong>Follow</strong>, <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>, <strong>Bits</strong>, <strong>Raid</strong>, <strong>Donation</strong>, <strong>Channel points</strong>, <strong>Hype train</strong>, <strong>Watch streak</strong>) and choose <strong>React when</strong>.</p>
+    <p><strong>What starts this rule?</strong> The <strong>Events</strong> tab lists events in groups (<strong>Alerts</strong>, <strong>Twitch</strong>, <strong>Chat</strong>, <strong>Spotify &amp; songs</strong>, <strong>Heart rate</strong>, <strong>Chatbot games &amp; Q&amp;A</strong>, <strong>Games tracker &amp; Steam</strong>, <strong>Stream &amp; alerts system</strong>, <strong>Other events</strong>) with a <strong>Search events</strong> box. A rule can listen to several events; <strong>Listening to:</strong> shows them, and ✕ on a chip removes one. Under <strong>Alerts</strong> you click the alert kinds (<strong>Any alert</strong>, <strong>Follow</strong>, <strong>Sub</strong>, <strong>Resub</strong>, <strong>Gift sub</strong>, <strong>Bits</strong>, <strong>Raid</strong>, <strong>Donation</strong>, <strong>Channel points</strong>, <strong>Hype train</strong>, <strong>Watch streak</strong>) and choose <strong>React when</strong>. A rule that sets a text, picture, color or QR code also has <strong>Use the last one when the overlay loads</strong>: it shows the newest alert the rule fits right away, so a name doesn't disappear when OBS refreshes. The <em>Latest …</em> recipes have it on.</p>
     <p><strong>Stream Deck key</strong> runs the rule when one of this template's keys is pressed: click the key, or <strong>Add a Stream Deck key…</strong> to make one in <span class="hx-path"><span>Template settings</span><span>Stream Deck</span></span>. Give each key its own rule. <em>This source gives you:</em> lists the details the source sends, which the Value and Action steps can use.</p>
   </div>
   <div class="hx-tab-panel" data-panel="flt">
@@ -209,7 +213,7 @@
     <tr><td><strong>Show this block</strong></td><td>None. Plays the block's entrance from the Motion tab.</td></tr>
     <tr><td><strong>Hide this block</strong></td><td>None. Plays the block's exit from the Motion tab.</td></tr>
     <tr><td><strong>Toggle visibility</strong></td><td>None. Shows the block if it's hidden, hides it if it's showing.</td></tr>
-    <tr><td><strong>Show for a few seconds</strong></td><td><strong>Seconds</strong>, 0.1 to 600, default 5. <strong>Entrance</strong> and <strong>Exit</strong>: <strong>Same as Motion tab</strong> (the default; the choice says which, like <em>Same as Motion tab (Slide in)</em>), <strong>None</strong>, or an animation for this rule only: Fade, Slide in / Slide out, Scale in / Scale out, Bounce, Typewriter, Flip, Zoom, Spring, Blur.</td></tr>
+    <tr><td><strong>Show for a few seconds</strong></td><td><strong>Seconds</strong>, 0.1 to 600, default 5. <strong>Entrance</strong> and <strong>Exit</strong>: <strong>Same as Motion tab</strong> (the default; the choice says which, like <em>Same as Motion tab (Slide in)</em>), <strong>None</strong>, or an animation for this rule only: Fade, Slide in / Slide out, Scale in / Scale out, Bounce, Typewriter, Flip, Zoom, Spring, Blur. A slide or bounce picked here has its own side and distance, as on the Motion tab.</td></tr>
     </tbody>
     </table></div>
   </div>
@@ -218,7 +222,7 @@
     <thead><tr><th>Action</th><th>Settings</th></tr></thead>
     <tbody>
     <tr><td><strong>Play an animation</strong></td><td><strong>Animation</strong>: <strong>Pop</strong> (default), <strong>Shake</strong>, or <strong>Other (type its name)</strong> for an animation from your <a href="help:spore_studio_advanced_js">Custom code</a>. <strong>How long (seconds)</strong>, default 0.42.</td></tr>
-    <tr><td><strong>Jump to a random spot</strong></td><td><strong>Left edge from (px)</strong>, <strong>Left edge up to (px)</strong>, <strong>Top edge from (px)</strong>, <strong>Top edge up to (px)</strong>. <code>-1</code> means as far as the canvas allows while the whole block stays on it.</td></tr>
+    <tr><td><strong>Jump to a random spot</strong></td><td><strong>Left edge from (px)</strong>, <strong>Left edge up to (px)</strong>, <strong>Top edge from (px)</strong>, <strong>Top edge up to (px)</strong>. <code>-1</code> means as far as the canvas allows while the whole block stays on it. A block in a container lands anywhere on the canvas too, unless the container cuts off what sticks out: then it stays inside.</td></tr>
     <tr><td><strong>Move, turn or resize</strong></td><td><strong>Move right (px)</strong>, <strong>Move down (px)</strong> (a minus number moves left or up), <strong>Turn (degrees)</strong>, <strong>Size (1 = normal)</strong>. Blank fields are skipped; fill in at least one.</td></tr>
     <tr><td><strong>Wiggle at random</strong></td><td><strong>Turn up to (degrees)</strong> (default 8), <strong>Move up to (px)</strong> (default 10), <strong>Smallest size (1 = normal)</strong> and <strong>Largest size (1 = normal)</strong> (blank keeps the size), <strong>Wiggles for (seconds)</strong> (default 0.6, then it settles back; 0 moves it once and leaves it there).</td></tr>
     </tbody>
@@ -250,8 +254,8 @@
   <tr><td>QR code</td><td><strong>Set the QR text</strong></td></tr>
   <tr><td>Embed</td><td><strong>Set the page URL</strong></td></tr>
   <tr><td>Image</td><td><strong>Set the image</strong></td></tr>
-  <tr><td>Video</td><td><strong>Set the video / GIF</strong>, <strong>Play the video's sound</strong> (<strong>Volume (0 to 1)</strong>, <strong>Fade in (seconds)</strong>; blank uses the block's own)</td></tr>
-  <tr><td>Audio</td><td><strong>Set the audio file</strong>, <strong>Play the audio</strong> (<strong>Volume (0 to 1)</strong>, <strong>Fade in (seconds)</strong>)</td></tr>
+  <tr><td>Video</td><td><strong>Set the video / GIF</strong>, <strong>Play the video</strong> with its sound (<strong>Volume (0 to 1)</strong>, <strong>Fade in (seconds)</strong>; blank uses the block's own), <strong>Stop the video</strong></td></tr>
+  <tr><td>Audio</td><td><strong>Set the audio file</strong>, <strong>Play the audio</strong> (<strong>Volume (0 to 1)</strong>, <strong>Fade in (seconds)</strong>), <strong>Stop the sound</strong></td></tr>
   <tr><td>Counter</td><td><strong>Add to this counter</strong>, <strong>Subtract from this counter</strong> (1 when there is no amount), <strong>Set this counter</strong>, <strong>Reset this counter</strong></td></tr>
   <tr><td>Stat card</td><td><strong>Set the card value</strong></td></tr>
   <tr><td>Progress bar</td><td><strong>Set the current value</strong>, <strong>Set the goal (max)</strong></td></tr>
@@ -262,6 +266,8 @@
   <tr><td>Wheel</td><td><strong>Spin the wheel</strong> (<strong>Slice names come from</strong>, <strong>Winning slice comes from</strong>; blank keeps the slices and lands at random), <strong>Add a slice</strong> (<strong>Slice color</strong>)</td></tr>
   <tr><td>Confetti</td><td><strong>Burst confetti</strong>: one burst with the block's own count, duration, spread and colors</td></tr>
   <tr><td>Emote rain</td><td><strong>Rain the message's emotes</strong>, <strong>Burst of emotes</strong></td></tr>
+  <tr><td>Slideshow</td><td><strong>Next slide</strong>, <strong>Show a slide</strong> (<strong>Slide number</strong>)</td></tr>
+  <tr><td>Chat box</td><td><strong>Add a line</strong> (this rule's text), <strong>Clear the chat</strong></td></tr>
   <tr><td>Train meter</td><td><strong>Follow the Twitch hype train</strong>, <strong>Add to the train</strong>, <strong>End the train</strong></td></tr>
   <tr><td>Cam frame</td><td><strong>Pulse the frame</strong> (<strong>Flash color</strong>, <strong>Length (seconds)</strong>), <strong>Start glowing</strong>, <strong>Stop glowing</strong>, <strong>Beat with a heart rate</strong>, <strong>Change the frame color</strong></td></tr>
   <tr><td>Shoutout card</td><td><strong>Show the shoutout</strong> (<strong>Show for</strong>: <strong>Raids only</strong> or <strong>Every event</strong>), <strong>Hide the shoutout</strong></td></tr>
@@ -304,6 +310,7 @@
   <li><strong>What happens</strong> (in the rule window) updates as you change the rule. It shows the source, each check passing (✓) or failing, the number or text made, and each action with its start time. A line with ⚠ says what is missing, such as an empty text.</li>
   <li><strong>Test event</strong> is the sample data it uses. Edit it to try another case, such as <code>"alert_type": "raid"</code>; <strong>Reset sample</strong> puts it back. A Stream Deck key rule uses that key's sample data, and a Twitch API rule a sample answer.</li>
   <li><strong>Send to preview</strong> plays the test event in the Live preview with the rule <em>as it is in the window</em>, saved or not, even a brand-new rule or one that is switched off. Preview opens if it's closed and docks at the right so it doesn't cover the window. The line under the button says what happened, like <em>Sent to Preview at 14:05.</em> A greyed-out button says why under it, for example a live value rule: <em>A live value rule updates by itself in Preview, so there is no event to send.</em></li>
+  <li><strong>Your own details…</strong> (rules that start from alerts) makes the test event from a name, amount, tier, months, message or reward name you type. <strong>Longest name</strong> tries the widest name a viewer can have, and <strong>5 in a row</strong> sends five at once. Your last values are remembered.</li>
   <li><strong>▶</strong> on a card does the same for a saved rule: it opens the rule on its Action step and plays its test event in Preview.</li>
 </ul>
 
@@ -314,7 +321,7 @@
 <p>Click <strong>Preview</strong> at the top right. The <strong>Live preview</strong> window shows the overlay as OBS will, with your unsaved changes, and has a button for each test event:</p>
 
 <ul>
-  <li><strong>Alerts:</strong> a random alert (<em>Random instant alert</em> or <em>Random queue alert</em>, matching the overlay), then one button per alert kind (Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Points, Streak, Hype train). They send the alert this overlay gets.</li>
+  <li><strong>Alerts:</strong> a random alert (<em>Random instant alert</em> or <em>Random queue alert</em>, matching the overlay), then one button per alert kind (Follow, Sub, Resub, Gift sub, Bits, Raid, Donation, Points, Streak, Hype train). They send the alert this overlay gets. <strong>Custom…</strong> opens a small form for an alert with your own name, amount, tier, months, message or reward name; it has <strong>Longest name</strong> and <strong>5 in a row</strong> too.</li>
   <li><strong>Other:</strong> other test events for this template, such as the events its blocks and rules use (a poll update, a song change…).</li>
   <li><strong>Stream Deck:</strong> one button per key in <span class="hx-path"><span>Template settings</span><span>Stream Deck</span></span>, sent with the key's sample data.</li>
 </ul>
@@ -323,11 +330,28 @@
 
 <p>If a button says <em>Couldn't send the test event</em>, wait for the preview to finish loading (or reload it) and try again. More in <a href="help:spore_studio_advanced">Live preview</a>.</p>
 
-<h2>Turn off, duplicate or delete a rule</h2>
+<h2>Rules for your stream, OBS and a timer</h2>
+
+<p>On the Source step's <strong>Events</strong> tab, <strong>Your stream, OBS &amp; timer</strong> starts a rule without an alert:</p>
+
+<ul>
+  <li><strong>Stream starts</strong> and <strong>Stream ends</strong> work for Twitch, YouTube and Kick. Live on two of them at once is one stream, and coming back within 10 minutes of a drop isn't a new one. An overlay that reloads during your stream doesn't start it again.</li>
+  <li><strong>OBS scene changes</strong>: pick a scene under <strong>Only for this scene</strong>, or leave it empty for every scene. <strong>Microphone muted or unmuted in OBS</strong> has <strong>Only for this audio source</strong>.</li>
+  <li><strong>Every few minutes</strong>: set <strong>Every (minutes)</strong>. <strong>Give or take (minutes)</strong> makes it less regular. With <strong>Only while you are live</strong> it counts from the start of your stream.</li>
+</ul>
+
+<p>To show a block <em>during</em> something, use the recipes <strong>Show only while live</strong> or <strong>Show in one OBS scene</strong>: they are right straight away, also after the overlay reloads. A line under the fields says what is missing, such as <em>OBS isn't connected right now.</em></p>
+
+<h2>Viewer pictures in an Image block</h2>
+
+<p>The Image recipe <strong>Picture of whoever triggered the alert</strong> shows the viewer's profile picture. Alerts also bring <strong>Cheermote picture</strong>, <strong>Sub badge picture</strong> and <strong>Point reward's picture</strong>: pick one under <strong>Insert a field…</strong> in the Value step. A picture that arrives a moment later is filled in while that alert is still on screen. Without a picture the block shows its own, or the address in the Value step's <strong>If it comes out empty</strong>.</p>
+
+<h2>Turn off, copy or delete a rule</h2>
 
 <ul>
   <li><strong>Off</strong>: flip the switch on the card (or <strong>On</strong> in the rule window). The card fades and its name gets an <em>Off</em> tag. An off rule stays in the template but never runs on the overlay, and it doesn't count as a Show rule for <a href="#hx-starts-hidden-visibility">Visibility</a>. Turn it back on the same way.</li>
   <li><strong>Duplicate</strong> (<span class="hx-path"><span>⋯</span><span>Duplicate</span></span>, or <strong>Duplicate</strong> in the window) adds a copy right after it, named <em>Copy of</em> and the rule's name. From the window it saves the rule first, then opens the copy.</li>
+  <li><strong>Copy rule</strong> (<span class="hx-path"><span>⋯</span><span>Copy rule</span></span>) is for another block. Select that block, here or in another template, and click <strong>Paste rule</strong> next to <strong>New rule</strong>. With several blocks selected, <strong>Paste rule on all</strong> adds it to each of them. Actions the other block can't do are left out, and a message says which.</li>
   <li><strong>Delete</strong> asks <em>Delete “…”?</em> (<em>This block stops reacting to it. Undo brings it back.</em>). Click <strong>Delete rule</strong>. Undo (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd>) brings it back.</li>
 </ul>
 
@@ -380,12 +404,14 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
-    <tr><td><strong>Entrance</strong></td><td>How the block comes in when a rule shows it: None, Fade, Slide in, Scale in, Bounce, Typewriter, Flip, Zoom, Spring or Blur</td></tr>
+    <tr><td><strong>Entrance</strong></td><td>How the block comes in when a rule shows it: None, Fade, Slide in, Scale in, Bounce, Typewriter, Flip, Zoom, Spring or Blur. When nothing shows the block yet, a line under it says so, with <strong>Add a rule</strong>.</td></tr>
     <tr><td><strong>Exit</strong></td><td>How it leaves when a rule hides it: None, Fade, Slide out, Scale out and the same others</td></tr>
+    <tr><td><strong>Comes from</strong> / <strong>Goes to</strong></td><td>The side a slide or bounce comes from or leaves to: Left, Right, Top or Bottom. <strong>Usual</strong> is the way it always moved.</td></tr>
+    <tr><td><strong>Entrance distance</strong> / <strong>Exit distance</strong></td><td>How far it moves: <strong>Short</strong>, <strong>Long</strong>, or <strong>From outside the canvas</strong> / <strong>Off the canvas</strong>, which moves the block all the way without fading</td></tr>
     <tr><td><strong>Entrance duration (ms)</strong> / <strong>Exit duration (ms)</strong></td><td>How long each takes. Default 300 (1000 ms is 1 second).</td></tr>
     <tr><td><strong>Delay before entrance (ms)</strong></td><td>Waits this long after Show before the entrance starts</td></tr>
     <tr><td><strong>Easing</strong></td><td>How the movement speeds up and slows down: <strong>Smooth</strong>, <strong>Slow start</strong>, <strong>Slow finish</strong>, <strong>Slow start and finish</strong> or <strong>Steady</strong> (the same speed all the way)</td></tr>
-    <tr><td><strong>Then play</strong></td><td>Effects that play one after another once the entrance finishes (or when the overlay loads, if the block starts visible). <strong>+ Add effect</strong> adds Bounce, Pulse, Shake, Wobble, Ta-da, Flip, Spring or Glow, each with a length in ms (default 600). Up to 8.</td></tr>
+    <tr><td><strong>Then play</strong></td><td>Effects that play one after another once the entrance finishes (or when the overlay loads, if the block starts visible). <strong>+ Add effect</strong> adds Bounce, Pulse, Shake, Wobble, Ta-da, Flip, Spring or Glow, each with a length in ms (default 600). Effects that move also have a direction and a distance. Up to 8. The arrows change their order.</td></tr>
     <tr><td><strong>Repeat while shown</strong></td><td>Keeps playing the effects until the block hides, with <strong>Pause between repeats (ms)</strong> in between (default 2000)</td></tr>
     <tr><td><strong>▶ Preview</strong></td><td>Plays the entrance, the effects and the exit on the canvas. With nothing set it says <em>Nothing to preview yet: choose an Entrance or Exit above, or add an effect.</em></td></tr>
     </tbody>
@@ -460,7 +486,7 @@
 <ul>
   <li><strong>Endpoint</strong> (must start with <code>https://api.twitch.tv/</code>, for example <code>https://api.twitch.tv/helix/users</code>), <strong>Method</strong> (<code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code> or <code>DELETE</code>), and optional <strong>JSON parameters (query)</strong> and <strong>JSON body</strong>, such as <code>{"login":"someone"}</code>.</li>
   <li>Check the answer on the <strong>Filter</strong> step, for example <em>Worked is yes</em>.</li>
-  <li>Use part of the answer by its path in a text or formula, like <code>{data.data.0.display_name}</code> for the first user's display name. A Data display can show it too with the live value <strong>Twitch API response field</strong>.</li>
+  <li>Use part of the answer by its path in a text or formula, like <code>{data.data.0.display_name}</code> for the first user's display name. A Data display can show it too with the live value <strong>Part of a Twitch API answer</strong>.</li>
 </ul>
 
 <p>Each such rule asks with its own fixed request id (shown in the tooltip on the Source step), so it only reacts to its own answer. Details: <a href="help:spore_studio_data_feed">Rules in depth</a>. For calls outside rules, see <a href="help:spore_studio_advanced_js">Custom code</a>.</p>
@@ -500,6 +526,9 @@
   <tr><td>Twitch</td><td>Poll update / Poll ended</td><td><code>poll_state</code> / <code>poll_ended</code></td><td>A chat poll starts, gets a vote or changes / is stopped or runs out</td><td>Status, Total votes, Options, Winners</td></tr>
   <tr><td>Twitch</td><td>Prediction update / Prediction ended</td><td><code>prediction_state</code> / <code>prediction_ended</code></td><td>A prediction starts, gets channel points, locks or ends / is paid out or refunded</td><td>Status, Question, Outcomes, Total points, Winning outcome id</td></tr>
   <tr><td>Twitch</td><td>Ad schedule update</td><td><code>ad_schedule_update</code></td><td>Every few seconds while the ad manager is on</td><td>State, Seconds to the next ad, Ad length (seconds), Seconds left in the break</td></tr>
+  <tr><td>Your stream, OBS &amp; timer</td><td>Stream starts / Stream ends, Live or offline on one platform</td><td><code>stream_started</code> / <code>stream_ended</code>, <code>stream_platform_change</code></td><td>You go live or offline on Twitch, YouTube or Kick</td><td>Platform, Platform name, Minutes live, Live</td></tr>
+  <tr><td>Your stream, OBS &amp; timer</td><td>Every few minutes</td><td><code>timer_tick</code></td><td>As often as you set; the overlay keeps the time</td><td>How many times so far, You are live</td></tr>
+  <tr><td>Your stream, OBS &amp; timer</td><td>OBS scene changes, OBS starts recording, OBS stops recording, Microphone muted or unmuted in OBS</td><td><code>obs_scene_changed</code>, <code>obs_recording_started</code>, <code>obs_recording_stopped</code>, <code>obs_mute_changed</code></td><td>It happens in OBS, while Mycelian is connected to it</td><td>Scene, Scene before / Recording / Audio source, Muted</td></tr>
   <tr><td>Chat</td><td>Chat message (Twitch)</td><td><code>new-message</code></td><td>Someone writes in your Twitch chat</td><td>Username, Message text, Username color, Badges, Emotes, Message type, User ID</td></tr>
   <tr><td>Chat</td><td>Chat message (connector)</td><td><code>chat_add_message</code></td><td>A connector, bot or Stream Deck key posts into the chat overlay</td><td>Username, Message text, Moderator</td></tr>
   <tr><td>Chat</td><td>Chat moderation event</td><td><code>message_moderation</code></td><td>A moderator deletes a message or times someone out</td><td>Action, User ID, Message ID</td></tr>

@@ -47,14 +47,20 @@ def test_load_data_runtime_js_reads_boilerplate(tmp_path, monkeypatch):
     (bp / "spore_data_runtime.js").write_text("  var x = 1;  \n", encoding="utf-8")
     monkeypatch.setattr(path_utils, "get_template_path", lambda rel="": os.path.join(str(tmp_path), rel))
     monkeypatch.setattr(sdc, "load_feed_core_js", lambda: "")
+    monkeypatch.setattr(sdc, "load_time_core_js", lambda: "")
+    monkeypatch.setattr(sdc, "load_block_style_js", lambda: "")
     assert sdc.load_data_runtime_js() == "var x = 1;"
     # the shared feed core goes first
     monkeypatch.setattr(sdc, "load_feed_core_js", lambda: "CORE();")
     assert sdc.load_data_runtime_js() == "CORE();\nvar x = 1;"
+    monkeypatch.setattr(sdc, "load_time_core_js", lambda: "TIME();")
+    monkeypatch.setattr(sdc, "load_block_style_js", lambda: "STYLE();")
+    assert sdc.load_data_runtime_js() == "CORE();\nTIME();\nSTYLE();\nvar x = 1;"
 
 
 def test_load_feed_core_js(tmp_path, monkeypatch):
     assert "SporeFeedCore" in sdc.load_feed_core_js()
+    assert "SporeTimeCore" in sdc.load_time_core_js()
     monkeypatch.setattr(path_utils, "get_assets_path", lambda: str(tmp_path))
     assert sdc.load_feed_core_js() == ""
 
@@ -228,7 +234,9 @@ def test_id_helpers():
     assert sdc.progress_bar_max_kind_config_id("p") == "p_max_kind"
     assert sdc.timer_config_ids("t") == {"mode": "t_mode", "start_seconds": "t_start_seconds",
                                          "limit_seconds": "t_limit_seconds", "auto_start": "t_auto_start", "end_scene": "t_end_scene",
-                                         "format": "t_format"}
+                                         "format": "t_format", "until_time": "t_until_time", "until_date": "t_until_date",
+                                         "stay_hours": "t_stay_hours", "at_zero": "t_at_zero", "zero_text": "t_zero_text",
+                                         "remember": "t_remember"}
 
 
 @pytest.mark.parametrize("op,expected", [("PAUSE", "t_pause"), ("reset", "t_reset"), ("", "t_start"),
@@ -551,6 +559,8 @@ def test_compile_displays_events_and_polling():
     evs = re.findall(r'var __ev = "([a-z_]+)";\n    if', js)
     assert evs == ["a_ev", "b_ev"]  # sorted, d2 (feed driven) skipped
     assert "sporeRefreshAllDataDisplays(); }, 2000);" in js
+    # Each display knows what it is read again on (which of the two alert events it shows).
+    assert "sporeDataDisplayEvent(__ev, data);" in js and d1["refresh_on"] == ["b_ev", "a_ev"]
 
 
 def test_compile_dynamic_controls():
@@ -662,6 +672,32 @@ def test_compile_clocks_and_timers():
     for ev in ("tpl_t1_start", "tpl_t1_pause", "tpl_t1_reset"):
         assert f'__bind("{ev}"' in js
     assert "sporeInitClocks();" in js and "sporeInitTimers();" in js
+
+
+def _table(js, start):
+    return [json.loads(_render(r)[r.index("{"):].rstrip(";").rstrip(")")) for r in _line(js, start)]
+
+
+def test_compile_clock_of_a_named_place():
+    js = sdc.compile_spore_data_features({"template_name": "tpl", "elements": [
+        {"type": "clock", "id": "k", "props": {"timezone": "named", "timezone_name": " Europe/London ", "language": "nl", "format": "{weekday}"}},
+        {"type": "clock", "id": "plain", "props": {"timezone_name": "", "language": ""}},
+    ]})
+    named, plain = _table(js, "window.__sporeClocks.push(")
+    assert (named["timezone"], named["timezone_name"], named["language"]) == ("named", "Europe/London", "nl")
+    assert "timezone_name" not in plain and "language" not in plain
+
+
+def test_compile_timer_to_a_clock_time_and_at_zero():
+    props = {"mode": "to_time", "until_time": " 19:00", "stay_hours": "99", "at_zero": "boom", "zero_text": " hi </script>",
+             "remember": 1, "until_date": None}
+    js = sdc.compile_spore_data_features({"template_name": "tpl", "elements": [{"type": "timer", "id": "t", "props": props}]})
+    timer = _table(js, 'window.__sporeTimers["t"]')[0]
+    assert {k: timer[k] for k in sdc.TIMER_EXTRA_KEYS} == {
+        "until_time": "19:00", "until_date": "", "stay_hours": 23, "at_zero": "stay", "zero_text": " hi </script>", "remember": True}
+    assert timer["mode"] == "to_time"
+    line = _render(_line(js, 'window.__sporeTimers["t"]')[0])
+    assert "</script>" not in line, "a text can't end the script"
 
 
 def test_compile_feeds_and_list_row_template():

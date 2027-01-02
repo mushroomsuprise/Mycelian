@@ -362,6 +362,13 @@
             "description": "Maximum number of messages to display before removing old ones"
         },
         {
+            "type": "checkbox",
+            "id": "KeepMessages",
+            "label": "Keep Messages After a Refresh",
+            "value": true,
+            "description": "When OBS loads the overlay again, everything in the chat is still there. It starts empty once Mycelian and OBS have both been closed"
+        },
+        {
             "type": "separator",
             "label": "Animation Settings"
         },

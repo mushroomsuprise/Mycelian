@@ -637,7 +637,7 @@ test("Rules panel: no selection, legacy element, empty card with recipes, cards 
     assert.equal(bhost(s).querySelector(".ss-rules__heading").textContent, "Rules");
     assert.equal(bhost(s).querySelector(".ss-rules__count"), null, "the empty card says it once");
     assert.deepEqual(bhost(s).querySelectorAll(".ss-rule-preset").map((b) => b.dataset.recipe),
-        ["last_follower", "last_sub", "last_cheer", "last_raid", "giveaway_name", "show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer", "name_text"]);
+        ["last_follower", "last_sub", "last_cheer", "last_raid", "giveaway_name", "show_while_live", "show_in_scene", "show_timer", "show_follow", "show_sub", "show_cheer", "show_raid", "shake_cheer", "name_text"]);
     assert.ok(buttonByText(bhost(s), "New rule"));
     assert.equal(bhost(s).querySelector(".ss-rules__presets-btn"), null, "recipes are the empty state's buttons");
     t.data_feed = [feedRule("r1", ["next_alert"], "set_text", { label: "Name" }), feedRule("r2", ["poll_state"], "show", { enabled: false })];
@@ -672,7 +672,7 @@ test("New rule and recipes open the rule window; Save adds one rule as one undo 
     const d = s.E.feedDialog;
     assert.equal(d.work.label, "Show on sub");
     assert.deepEqual(plain(d.work.actions.map((a) => [a.target, a.options])), [["show_for", { seconds: 5 }]]);
-    assert.deepEqual(plain(d.work.filters.alert_types), ["sub"]);
+    assert.deepEqual(plain(d.work.filters.alert_types), ["sub", "resub", "giftsub"]);
     s.E.saveFeedDialog();
     assert.equal(t.data_feed.length, 1);
     assert.equal(s.E.state.history.length, hist + 1, "one undo step");
@@ -722,7 +722,7 @@ test("rule cards: switch, duplicate and delete are one undo step each and keep f
     h = hist();
     const more = (i) => bcards(s)[i].querySelector('.ss-feed__head button[data-feed-btn="more"]');
     more(0).click();
-    assert.deepEqual(s.$$(".ss-menu .ss-menu__item").map((b) => b.querySelector(".ss-menu__label").textContent), ["Edit", "Test", "Duplicate", "Delete"]);
+    assert.deepEqual(s.$$(".ss-menu .ss-menu__item").map((b) => b.querySelector(".ss-menu__label").textContent), ["Edit", "Test", "Duplicate", "Copy rule", "Delete"]);
     s.$$(".ss-menu .ss-menu__item").find((b) => b.textContent.includes("Duplicate")).click();
     const el = () => s.E.selectedElement();
     assert.deepEqual(plain(el().data_feed.map((f) => f.label)), ["Pop", "Copy of Pop", "Away"]);
@@ -984,6 +984,7 @@ test("asset grid: empty dropzone, cards, drag data, double-click into media, del
     const del = cards()[0].querySelector(".ss-asset__delete");
     const ev = fire(s.win, del, "click");
     assert.ok(ev.defaultPrevented);
+    await settle();
     buttonByText(s.doc.body, "Delete file").click();
     await settle();
     assert.equal(cards().length, 4);
@@ -996,6 +997,7 @@ test("asset grid: empty dropzone, cards, drag data, double-click into media, del
     assert.equal(cards().length, 4);
     s.fetch.on("/api/spore-studio/assets/zz/delete", { status: 500, body: { error: "locked" } });
     cards()[0].querySelector(".ss-asset__delete").click();
+    await settle();
     buttonByText(s.doc.body, "Delete file").click();
     await settle();
     assert.equal(cards().length, 4);
@@ -1232,6 +1234,19 @@ test("palette: every block type has exactly one card with a thumbnail, a name an
     // thumbnails that need ids get unique ones
     const ids = s.$$("#ss-blocks-list [id^='ss-bt-']").map((n) => n.id);
     assert.equal(new Set(ids).size, ids.length);
+});
+
+test("emotes from other services: on in a block you add now, off in one that was saved before", async () => {
+    const s = await blank();
+    const api = s.win.SporeStudioEditor;
+    const added = (type) => { api.addBlock(type); return s.E.selectedElement().props; };
+    assert.equal(added("emote_rain").rain_7tv, true);
+    assert.equal(added("emote_combo").ec_kick, true);
+    assert.equal(added("chat_avatars").avt_emotes, true);
+    const saved = (id, type, props) => ({ id, type, props, position: { x: 0, y: 0 }, size: { w: 100, h: 100 } });
+    const old = await blank({ elements: [saved("e1", "emote_rain", { motion: "fall" }), saved("c1", "emote_combo", {})] });
+    const props = (id) => old.E.state.model.elements.find((e) => e.id === id).props;
+    assert.ok(!props("e1").rain_7tv && !props("c1").ec_kick);
 });
 
 test("palette: every block type can be added through SporeStudioEditor.addBlock, and undone", async () => {
@@ -1953,7 +1968,7 @@ test("preview mock toolbar: alert/other/Stream Deck buttons emit; failures notif
     // One wrapping group per kind (label + its buttons), so the row wraps instead of scrolling sideways.
     assert.deepEqual(host.children.map((c) => c.className), ["ss-mocktools-group", "ss-mocktools-group", "ss-mocktools-group"]);
     assert.deepEqual(host.children.map((g) => g.children.map((c) => c.textContent)),
-        [["Alerts:", "Follow"], ["Other:", "The poll changes"], ["Stream Deck:", "Act A", "b"]]);
+        [["Alerts:", "Custom…", "Follow"], ["Other:", "The poll changes"], ["Stream Deck:", "Act A", "b"]]);
     // Real tooltips (bindTip), not native titles; plain words, the event in brackets (BH15).
     assert.equal(buttonByText(host, "Follow").getAttribute("title"), null);
     assert.equal(buttonByText(host, "Follow").getAttribute("data-ss-tip"), "Send a sample Follow alert to the preview (event: next_alert, follow)");
@@ -2544,6 +2559,19 @@ test("socket: asks for the theme on connect, applies theme updates, re-renders m
     assert.equal(s.$$("#ss-asset-grid .ss-asset").length, 1);
 });
 
+test("socket: a renamed or deleted template is passed on to the scenes editor", async () => {
+    const io = makeIo();
+    const s = await blank({}, { extra: { MycelianOverlay: { connect: (u) => io(u) } } });
+    const heard = [];
+    for (const what of ["renamed", "deleted"]) {
+        s.doc.addEventListener("spore-studio:template-" + what, (ev) => heard.push([what, plain(ev.detail)]));
+    }
+    io.sockets[0]._recv("spore_template_renamed", { old: "aa", new: "bb" });
+    io.sockets[0]._recv("spore_template_deleted", { name: "bb" });
+    io.sockets[0]._recv("spore_template_deleted", null);
+    assert.deepEqual(heard, [["renamed", { old: "aa", new: "bb" }], ["deleted", { name: "bb" }], ["deleted", {}]]);
+});
+
 test("socket: falls back to io.connect; a failure is only logged", async () => {
     const io = makeIo();
     io.connect = (u) => io(u);
@@ -2557,16 +2585,16 @@ test("socket: falls back to io.connect; a failure is only logged", async () => {
 /* ------------------------------------------------------------------ delete template, upload, reveal */
 
 test("delete template: button state, confirm lists containers, deletes and shows the home screen", async () => {
-    const s = await blank({}, { models: { zz: blankModel("zz"), aa: blankModel("aa") } });
+    const s = await blank({}, { models: { zz: blankModel("zz"), aa: blankModel("aa") }, early: ["template_uses.js"] });
     const btn = s.$("#ss-btn-delete");
     assert.equal(btn.disabled, false);
-    s.fetch.on("/api/spore-studio/containers", { containers: [{ route: "main", templates: ["zz"] }, { route: "x", templates: [] }] });
+    s.fetch.on("/api/spore-studio/uses", { uses: [{ what: "Scenes", names: ["/main"] }] });
     let left = ["aa"];
     s.fetch.on("/api/spore-studio/templates", () => ({ spore_templates: left, legacy_templates: [] }));
     s.fetch.on("/api/spore-studio/delete", { ok: true });
     btn.click();
     await settle();
-    assert.match(s.doc.body.textContent, /Used by the scene \/main/);
+    assert.match(s.doc.body.textContent, /Scenes: \/main\./);
     buttonByText(s.$(".ss-create-overlay"), "Delete template").click();
     await settle(30);
     assert.deepEqual(JSON.parse(s.fetch.calls.find((c) => c.url.endsWith("/delete")).body), { name: "zz" });
@@ -2579,10 +2607,10 @@ test("delete template: button state, confirm lists containers, deletes and shows
 
     // last template: empty state
     left = [];
-    s.fetch.on("/api/spore-studio/containers", { status: 500, body: {} });
+    s.fetch.on("/api/spore-studio/uses", { uses: [] });
     btn.click();
     await settle();
-    assert.ok(!/Used by/.test(s.doc.body.textContent));
+    assert.ok(!/It is used here/.test(s.doc.body.textContent));
     buttonByText(s.$(".ss-create-overlay"), "Delete template").click();
     await settle(30);
     assert.ok(s.E.state.model === null);
@@ -2595,17 +2623,17 @@ test("delete template: button state, confirm lists containers, deletes and shows
 });
 
 test("delete template: cancel, several containers, errors and legacy", async () => {
-    const s = await blank();
-    s.fetch.on("/api/spore-studio/containers", () => new Error("offline"));
+    const s = await blank({}, { early: ["template_uses.js"] });
+    s.fetch.on("/api/spore-studio/uses", () => new Error("offline"));
     s.$("#ss-btn-delete").click();
     await settle();
     buttonByText(s.doc.body, "Cancel").click();
     await settle();
     assert.ok(!s.fetch.calls.some((c) => c.url.endsWith("/delete")));
-    s.fetch.on("/api/spore-studio/containers", { containers: [{ route: "a", templates: ["zz"] }, { route: "b", templates: ["zz"] }] });
+    s.fetch.on("/api/spore-studio/uses", { uses: [{ what: "Scenes", names: ["/a", "/b"] }] });
     s.$("#ss-btn-delete").click();
     await settle();
-    assert.match(s.doc.body.textContent, /Used by 2 scenes: \/a, \/b/);
+    assert.match(s.doc.body.textContent, /Scenes: \/a, \/b\./);
     buttonByText(s.doc.body, "Cancel").click();
     for (const [reply, re] of [
         [{ status: 409, body: { error: "In use" } }, /In use/],

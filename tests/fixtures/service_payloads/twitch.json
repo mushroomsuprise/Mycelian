@@ -902,6 +902,10 @@
     "message_body": "bad words"
    }
   },
+  "moderate_clear": {
+   "action": "clear",
+   "warn": null
+  },
   "moderate_raid": {
    "action": "raid",
    "warn": null,

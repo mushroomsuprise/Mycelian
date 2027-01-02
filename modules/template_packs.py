@@ -11,6 +11,7 @@ Version 2 of the file from :mod:`modules.template_bundles` (a zip)::
     templates/<n>/assets/...
     scenes/<n>.json            Spore Studio scenes that use those templates
     looks.json                 {"chat": {setting: value}}, see :mod:`modules.overlay_looks`
+    fonts/<file>               fonts they use that don't come with Mycelian, see :mod:`modules.template_extras`
 
 Single-template files (version 1) open as a pack of one. Installing never overwrites: a template or
 scene whose name is taken gets a free one, and everything in the pack that points at it follows.
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from . import overlay_looks
+from . import overlay_looks, template_extras
 from . import template_bundles as tb
 from .template_bundles import EXTENSION, FORMAT, BundleError
 
@@ -72,6 +73,7 @@ class Pack:
     preview: str = ""  # a data: URL
     skipped: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
+    fonts: Dict[str, zipfile.ZipInfo] = field(default_factory=dict)  # added to Mycelian's fonts folder
 
     @property
     def custom_code(self) -> bool:
@@ -79,7 +81,7 @@ class Pack:
 
     @property
     def asset_bytes(self) -> int:
-        return sum(i.file_size for t in self.templates for i in t.assets.values())
+        return sum(i.file_size for files in (self.fonts, *(t.assets for t in self.templates)) for i in files.values())
 
 
 @dataclass
@@ -231,6 +233,8 @@ def read_pack(path: str) -> Pack:
             pack.preview = _preview(zf, members)
         if not (pack.templates or pack.scenes or pack.looks):
             raise BundleError("There is nothing in this pack.")
+        pack.fonts, no_fonts = template_extras.font_members(zf, members, [[t.model, t.config] for t in pack.templates] + [pack.looks])
+        pack.skipped += no_fonts
     for t in pack.templates:
         pack.notes += code_notes(t.name, t.model, t.config)
     return pack
@@ -280,10 +284,14 @@ def install_pack(path: str, *, looks: bool = True) -> Installed:
     names = planned_names(pack)
     rename = _renamer(names, pack.templates)
     done = Installed(title=pack.title)
+    new_fonts: List[str] = []
     try:
         with tb._open(path) as zf:
+            font_names, new_fonts = template_extras.install_fonts(zf, pack.fonts)
+            pack.looks = template_extras.point_fonts(pack.looks, font_names)
             for t in pack.templates:
-                tb.install_template(zf, names[t.name], t.model, t.config, t.assets, rename)
+                tb.install_template(zf, names[t.name], template_extras.point_fonts(t.model, font_names),
+                                    template_extras.point_fonts(t.config, font_names), t.assets, rename)
                 done.templates[t.name] = names[t.name]
         for scene in pack.scenes:
             route = _free_route(scene["route"], [*done.scenes.values(), *names.values()])
@@ -299,6 +307,7 @@ def install_pack(path: str, *, looks: bool = True) -> Installed:
             _quietly(containers.delete_container, route)
         for name in done.templates.values():
             _quietly(save_pipeline.delete_template, name)
+        template_extras.remove_fonts(new_fonts)
         if isinstance(exc, (containers.ContainerError, save_pipeline.SporeStudioError, OSError)):
             raise BundleError(f"The pack couldn't be installed: {exc}") from exc
         raise
@@ -365,8 +374,9 @@ def export_pack(out_path: str, *, title: str, author: str = "", description: str
         model = template_parser_back.load_sidecar(name)
         if not model:
             raise BundleError(f"“{name}” isn't a Spore Studio template, so it can't be shared.")
-        parts.append(({**model, "template_name": name}, tb.template_config(name),
-                      [f for f in tb.template_assets(name) if tb.usable_asset(f[0])]))
+        parts.append(template_extras.bring_media(
+            name, {**model, "template_name": name}, tb.template_config(name),
+            [f for f in tb.template_assets(name) if tb.usable_asset(f[0])], also_shared=chosen))
     look_values = {name: values for name, values in ((n, overlay_looks.current(n)) for n in looks) if values}
     return write_pack(out_path, parts=parts, scenes=scene_models, looks=look_values, preview=preview, title=title, author=author,
                       description=description, category=category, app_version=tb._app_version(), created=time.time())
@@ -388,6 +398,9 @@ def write_pack(out_path: str, *, parts: List[Tuple[Dict[str, Any], Dict[str, Any
                 "description": _text(description, "description"), "category": category if category in CATEGORIES else "Other",
                 "app_version": app_version, "created": created, "templates": [m["template_name"] for m, _c, _a in parts],
                 "scenes": [s["route"] for s in scenes], "looks": sorted(looks)}
+    fonts = template_extras.own_fonts([[m, c] for m, c, _a in parts] + [looks])
+    if fonts:
+        manifest["fonts"] = sorted(fonts)
     if not out_path.lower().endswith((EXTENSION, ".zip")):
         out_path += EXTENSION
     tmp = out_path + ".tmp"
@@ -399,7 +412,7 @@ def write_pack(out_path: str, *, parts: List[Tuple[Dict[str, Any], Dict[str, Any
         zf.writestr(info, data if isinstance(data, bytes) else json.dumps(data, indent=1, ensure_ascii=False))
 
     try:
-        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as zf:
             put("manifest.json", manifest)
             if preview:
                 put(f"preview.{'jpg' if kind == 'jpeg' else kind}", preview)
@@ -412,6 +425,8 @@ def write_pack(out_path: str, *, parts: List[Tuple[Dict[str, Any], Dict[str, Any
                 put(f"scenes/{i}.json", scene)
             if looks:
                 put("looks.json", looks)
+            for font, full in fonts.items():
+                zf.write(full, f"{template_extras.FOLDER}{font}")
         os.replace(tmp, out_path)
     finally:
         if os.path.exists(tmp):
