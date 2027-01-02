@@ -43,7 +43,7 @@ SAME_TOTAL_S = 20 * 3600.0   # an unchanged total is only stored this often
 IMPORT_S = 3600.0
 HYPE_STATE = "hype_train"
 # What shows that somebody was there. A gift sub or a raid can also come from, or go to, somebody who isn't.
-PRESENT = ("chat_message", "bit", "point_redeem", "watch_streak", "chatbot_command", "quote_redeem", "giveaway_entry", "kicks")
+PRESENT = ("chat_message", "bit", "point_redeem", "watch_streak", "chatbot_command", "quote_redeem", "giveaway_entry", "kicks", "jewels")
 
 
 # ----- samples ------------------------------------------------------------------------------------

@@ -93,14 +93,14 @@ def test_bits_use_cheer_caches_message(api, pipe):
     frags = [SimpleNamespace(type="text", text="go ", emote=None, cheermote=None),
              SimpleNamespace(type="emote", text="Kappa", emote=SimpleNamespace(id="25"), cheermote=None)]
     run(api.on_bits_use(_bits(message=SimpleNamespace(text="go Kappa", fragments=frags))))
-    cached = tw._cheer_bits_cache["3:100"]
+    cached = tw._cheer_bits_cache["3:100:go Kappa"]
     assert cached["text"] == "go Kappa" and cached["emotes"] == [{"begin": 3, "end": 7, "id": "25"}]
     assert pipe.queued == [] and pipe.feed == []
 
 
 def test_bits_use_cheer_without_fragments(api, pipe):
     run(api.on_bits_use(_bits(message=SimpleNamespace(text="hi", fragments=None), user_id=None)))
-    assert tw._cheer_bits_cache["anonymous:100"]["fragments"] is None
+    assert tw._cheer_bits_cache["anonymous:100:hi"]["fragments"] is None
 
 
 def test_bits_use_power_up(api, pipe, monkeypatch):
@@ -180,7 +180,7 @@ def test_cheer_uses_cached_bits_message(api, pipe, monkeypatch):
     monkeypatch.setattr(alertutils, "fetch_cheer_alert", lambda b: alert)
     tw._store_cheer_bits_message("4", 100, "nice", [{"type": "text"}], [{"id": "1"}])
     pipe.bot.process_event.return_value = ("ty",)
-    run(api.on_cheer(_cheer()))
+    run(api.on_cheer(_cheer(message="nice")))
     assert alert.message == "nice" and alert.fragments == [{"type": "text"}] and alert.emotes == [{"id": "1"}]
     assert pipe.queued == [alert]
     assert pipe.engine.instant_alert.call_args.args[0]["type"] == "cheer"
@@ -363,11 +363,12 @@ def test_points_disabled_alert_stores_without_playing(api, pipe, monkeypatch):
 
 
 def test_hype_train_start(api, pipe):
-    ev = SimpleNamespace(conductor_user_name=None, conductor_user_login="c", conductor_user_id=1, level="2",
-                         type="golden_kappa")
+    top = [SimpleNamespace(user_name="Sub", user_login="sub", user_id="2", type="subscription", total=500),
+           SimpleNamespace(user_name="Big", user_login="big", user_id="1", type="bits", total=900)]
+    ev = SimpleNamespace(top_contributions=top, level="2", type="golden_kappa")
     run(api.on_hype_train_start(SimpleNamespace(event=ev)))
     aid, stored = pipe.stored[0]
-    assert stored["hype_train_level"] == 2 and stored["username"] == "A viewer"
+    assert stored["hype_train_level"] == 2 and stored["username"] == "Big"
     assert pipe.engine.instant_alert.call_args.args[0]["type"] == "hype_train_start"
     assert pipe.feed[0]["hype_train_type"] == "golden_kappa"
     pipe.engine.hype_train_status_update.assert_called_once()

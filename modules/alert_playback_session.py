@@ -41,6 +41,10 @@ REGISTRATION_WINDOW_SEC = 1.5
 HEARTBEAT_SILENCE_SEC = 3.0
 ABSOLUTE_CAP_SEC = 600.0
 NO_ACK_GRACE_SEC = 1.0
+# How long a playing alert waits for its overlay to come back after a refresh in OBS.
+RETURN_GRACE_SEC = 5.0
+# An overlay that keeps reloading gets the interrupted alert this many times at most.
+MAX_RESENDS = 3
 DEFAULT_DURATION_SEC = 5.0
 DEFAULT_DELAY_BETWEEN_SEC = 0.5
 ALERTS_ROUTE = "alerts"
@@ -100,6 +104,14 @@ def delay_between_alerts_seconds() -> float:
 
 
 @dataclass
+class _AwayPage:
+    """A holder route whose last page went away while the alert was playing."""
+
+    until: float
+    resend: bool  # False when the alert was over, so only the next one needs the page
+
+
+@dataclass
 class AlertPlaybackSession:
     """One queued next_alert handshake."""
 
@@ -114,6 +126,11 @@ class AlertPlaybackSession:
     last_progress_at: dict[str, float] = field(default_factory=dict)
     finished: bool = False
     finish_reason: str = ""
+    payload: Any = None  # what next_alert sent, for a page that comes back
+    resends: int = 0
+    sid_routes: dict[str, str] = field(default_factory=dict)
+    play_started: dict[str, float] = field(default_factory=dict)
+    away: dict[str, _AwayPage] = field(default_factory=dict)
     _lock: HubSafeLock = field(default_factory=HubSafeLock, repr=False)
 
     def _mark_finished_unlocked(self, reason: str) -> bool:
@@ -146,12 +163,39 @@ class AlertPlaybackSession:
                 )
                 self.completed_sids.add(sid)
 
+    @staticmethod
+    def _route_key(route: Any) -> str:
+        raw = unquote(str(route or "").strip()).lstrip("/")
+        return normalize_holder_route(raw) or raw
+
+    def _register_unlocked(self, sid: str, route: Any, now: float) -> None:
+        """*sid* shows this alert: its route is no longer awaited."""
+        key = self._route_key(route)
+        self.required_sids.add(sid)
+        self.last_progress_at[sid] = now
+        self.sid_routes[sid] = key
+        self.play_started.setdefault(key, now)
+        self.away.pop(key, None)
+
+    def _tied_routes_unlocked(self) -> set[str]:
+        return {self._route_key(h) for h in self.holders} - {ALERTS_ROUTE}
+
+    def _awaited_unlocked(self, now: float) -> bool:
+        """True while a page that should hold this alert may still turn up. Always bounded."""
+        for key in [k for k, page in self.away.items() if now >= page.until]:
+            del self.away[key]
+        if self.away:
+            return True
+        if now >= self.registration_deadline:
+            return False
+        return bool(self._tied_routes_unlocked() - set(self.sid_routes.values()))
+
     def _maybe_finish_unlocked(self, now: float) -> bool:
         if self.finished:
             return False
         self._drop_silent_unlocked(now)
         pending = self.required_sids - self.completed_sids
-        if self.required_sids and not pending:
+        if self.required_sids and not pending and not self._awaited_unlocked(now):
             return self._mark_finished_unlocked("all_holders_done")
         if (now - self.started_at) >= ABSOLUTE_CAP_SEC:
             return self._mark_finished_unlocked("absolute_timeout")
@@ -204,8 +248,7 @@ class AlertPlaybackSession:
         with self._lock:
             if self.finished:
                 return False
-            self.required_sids.add(sid)
-            self.last_progress_at[sid] = now
+            self._register_unlocked(sid, route, now)
             logger.debug(
                 "alert_playing accepted seq=%s sid=%s route=%s",
                 self.seq,
@@ -217,17 +260,28 @@ class AlertPlaybackSession:
     def note_progress(
         self,
         sid: str,
+        route: Any = None,
         *,
         is_preview: bool = False,
         now: Optional[float] = None,
     ) -> bool:
+        """A page is still showing the alert.
+
+        A page that lost its connection for a moment keeps playing and comes back with a new
+        sid; its *route* lets it hold the queue again.
+        """
         if now is None:
             now = time.monotonic()
         if is_preview or self.finished or not sid:
             return False
+        adopt = bool(route) and self._route_allowed(route)
         with self._lock:
-            if self.finished or sid not in self.required_sids:
+            if self.finished:
                 return False
+            if sid not in self.required_sids:
+                if not adopt:
+                    return False
+                self._register_unlocked(sid, route, now)
             self.last_progress_at[sid] = now
             return True
 
@@ -259,9 +313,8 @@ class AlertPlaybackSession:
         with self._lock:
             if self.finished:
                 return False, False
-            self.required_sids.add(sid)
+            self._register_unlocked(sid, route, now)
             self.completed_sids.add(sid)
-            self.last_progress_at[sid] = now
             newly = self._maybe_finish_unlocked(now)
             logger.debug(
                 "alert_complete accepted seq=%s sid=%s route=%s newly_finished=%s",
@@ -282,8 +335,49 @@ class AlertPlaybackSession:
                 return False
             if sid not in self.required_sids:
                 return False
-            self.completed_sids.add(sid)
+            if sid not in self.completed_sids:
+                self.completed_sids.add(sid)
+                self._note_away_unlocked(sid, now)
             return self._maybe_finish_unlocked(now)
+
+    def _note_away_unlocked(self, sid: str, now: float) -> None:
+        """The page behind *sid* is gone: wait for it when no other copy shows the alert."""
+        key = self.sid_routes.get(sid)
+        if not key:
+            return
+        pending = self.required_sids - self.completed_sids
+        if any(self.sid_routes.get(other) == key for other in pending):
+            return
+        shown_for = now - self.play_started.pop(key, self.started_at)
+        # The main overlay only holds the queue while a tied overlay shows the alert.
+        only_holds = key == ALERTS_ROUTE and bool(self._tied_routes_unlocked() & set(self.sid_routes.values()))
+        self.away[key] = _AwayPage(
+            until=now + RETURN_GRACE_SEC,
+            resend=not only_holds and shown_for < self.duration_sec,
+        )
+        logger.debug("Alert playback seq=%s waits for '%s' to come back", self.seq, key)
+
+    def note_returned(self, sid: str, route: Any, now: Optional[float] = None) -> tuple[Any, bool]:
+        """A page (re)connected. Returns (payload to send it again or None, newly_finished).
+
+        Only a page whose route is awaited gets the alert again: never while another copy
+        still shows it, and not when this page kept playing and already said so.
+        """
+        if now is None:
+            now = time.monotonic()
+        if self.finished or not sid or not self._route_allowed(route):
+            return None, False
+        key = self._route_key(route)
+        with self._lock:
+            page = self.away.get(key)
+            if self.finished or page is None or sid in self.required_sids:
+                return None, False
+            if page.resend and self.payload is not None and self.resends < MAX_RESENDS:
+                self.resends += 1
+                page.until = now + RETURN_GRACE_SEC  # until it reports alert_playing
+                return self.payload, False
+            del self.away[key]
+            return None, self._maybe_finish_unlocked(now)
 
 
 _session_lock = HubSafeLock()
@@ -332,6 +426,13 @@ def begin_session(
 def get_session() -> Optional[AlertPlaybackSession]:
     with _session_lock:
         return _current_session
+
+
+def keep_payload(alert_data: Any) -> None:
+    """Remember what next_alert sent, so a refreshed overlay can get it again."""
+    session = get_session()
+    if session is not None and isinstance(alert_data, dict) and alert_data.get("queue_seq") == session.seq:
+        session.payload = alert_data
 
 
 def abort_session(reason: str = "abort") -> bool:

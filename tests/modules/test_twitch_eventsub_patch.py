@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import asyncio  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 from typing import Optional  # noqa: E402
 
 import pytest  # noqa: E402
@@ -20,6 +21,7 @@ from twitchAPI.object.eventsub import (  # noqa: E402
     ChannelBitsUseData,
     ChannelBitsUseEvent,
     ChannelChatNotificationData,
+    ChannelModerateData,
     ChannelSubscriptionMessageData,
     ChatMessageFragment,
     HypeTrainData,
@@ -229,3 +231,54 @@ def test_missing_auth_scope_is_a_real_member():
     # What the library does when it signs in and when it checks a token.
     assert build_scope([scope]) == "channel:manage:clips"
     assert fields_to_enum({"scopes": ["channel:manage:clips"]}, ["scopes"], AuthScope, None)["scopes"] == [scope]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("\x01ACTION waves\x01", ("waves", True)),
+    ("\x01ACTION waves", ("waves", True)),
+    ("\x01ACTION two\nlines\x01", ("two\nlines", True)),
+    ("ACTION waves", ("ACTION waves", False)),
+    ("say \x01ACTION waves\x01", ("say \x01ACTION waves\x01", False)),
+    ("/me waves", ("/me waves", False)),
+    ("", ("", False)),
+    (None, (None, False)),
+])
+def test_split_me_message(text, expected):
+    assert tp.split_me_message(text) == expected
+
+
+@pytest.mark.parametrize("fields, expected", [
+    ({"is_anonymous": True, "user_id": None}, True),
+    ({"is_anonymous": False, "user_id": "1", "user_login": "a"}, False),
+    ({"user_id": None, "user_login": None, "user_name": None}, True),
+    ({"user_id": "407665396", "user_name": "Someone"}, True),
+    ({"user_id": "1", "user_name": "AnAnonymousCheerer"}, True),
+    ({"user_id": "1", "user_name": "Ann"}, False),
+])
+def test_is_anonymous_cheerer(fields, expected):
+    assert tp.is_anonymous_cheerer(SimpleNamespace(**fields)) is expected
+
+
+def test_shared_chat_source():
+    def source(**fields):
+        return tp.shared_chat_source(SimpleNamespace(broadcaster_user_id="1", **fields))
+
+    assert source() is None and source(source_broadcaster_user_id=None) is None
+    assert source(source_broadcaster_user_id="1", source_broadcaster_user_name="Me") is None
+    assert source(source_broadcaster_user_id="2", source_broadcaster_user_name="Other", source_broadcaster_user_login="other") == {
+        "source_channel": "Other", "source_channel_login": "other"}
+    assert source(source_broadcaster_user_id="2", source_broadcaster_user_login="other")["source_channel"] == "other"
+
+
+def test_shared_chat_moderation_and_notice_sources_are_read():
+    tp.ensure_channel_moderate_shared_chat_patch()
+    tp.ensure_channel_chat_notification_source_patch()
+    user = {"user_id": "5", "user_login": "x", "user_name": "X"}
+    event = ChannelModerateData(action="shared_chat_delete", source_broadcaster_user_id="2",
+                                shared_chat_delete={**user, "message_id": "m", "message_body": "b"},
+                                shared_chat_unban=user, shared_chat_untimeout=user)
+    assert event.source_broadcaster_user_id == "2" and event.shared_chat_delete.message_id == "m"
+    assert event.shared_chat_unban.user_name == event.shared_chat_untimeout.user_name == "X"
+    notice = ChannelChatNotificationData(source_broadcaster_user_id="2", pay_it_forward={
+        "gifter_is_anonymous": True, "recipient_user_name": "Rita"})
+    assert notice.source_broadcaster_user_id == "2" and notice.pay_it_forward.recipient_user_name == "Rita"

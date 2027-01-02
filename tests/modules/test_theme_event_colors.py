@@ -43,8 +43,12 @@ def test_every_kind_has_a_field_and_feed_kind():
     assert ev.EVENT_COLOR_FIELDS == tuple(f"event_{k}" for k in KEYS)
     for field in ev.EVENT_COLOR_FIELDS:
         assert hasattr(ThemeColors(), field)
-    feed_kinds = {("other" if k == "alert" else k) for k in KIND_META}
-    assert feed_kinds == set(KEYS), "every feed kind has a theme colour"
+    used = {kind: re.search(r"--color-event-(\w+)", meta[1]).group(1) for kind, meta in KIND_META.items()}
+    assert set(used.values()) == set(KEYS), "every feed kind has a theme colour"
+    # Kinds without a colour of their own use the one of the event they belong to.
+    shared = {k: v for k, v in used.items() if k != v}
+    assert shared == {"alert": "other", "upgrade": "sub", "payforward": "giftsub", "bitsbadge": "bits",
+                      "charity": "donation", "kicks": "bits", "jewels": "superchat"}
     groups = ev.event_groups()
     assert [g for g, _ in groups] == ["Twitch", "Tips", "YouTube", "Other"]
     assert sum(len(fields) for _, fields in groups) == 18

@@ -32,11 +32,13 @@ import threading
 import time
 import webbrowser
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Optional, Dict, Any, Set, Tuple
 from urllib.parse import parse_qs, quote, urlparse
 
 import requests
 
+from .coerce import truncated_int_or
 from .dataobjects import YouTubeData, state_manager
 from .hub_safe_lock import HubSafeLock
 from .reconnect import Backoff, network_generation
@@ -124,6 +126,10 @@ _YOUTUBE_VIDEO_PERSIST_FIELDS = (
 _SEEN_MESSAGE_IDS_MAX = 5000
 # How long a message Mycelian posted may take to come back with a chat poll.
 _OWN_MESSAGE_SEC = 120.0
+# YouTube refuses longer chat messages. Each part costs 50 quota units, so not too many of them.
+_CHAT_MESSAGE_LIMIT = 200
+_CHAT_MAX_PARTS = 5
+_CHAT_PART_PAUSE_SEC = 0.5
 
 
 class _YouTubeOAuthTCPServer(socketserver.TCPServer):
@@ -268,6 +274,15 @@ class YouTubeOAuthCallbackServer:
         return {"success": False, "error": "timeout"}
 
 
+def _timestamp(value: Any) -> Optional[float]:
+    """Seconds since 1970 of a time as YouTube writes it, or None."""
+    try:
+        when = datetime.fromisoformat(str(value or "").strip().replace("Z", "+00:00"))
+        return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def _is_youtube_chat_overlay_enabled() -> bool:
     """Read EnableYouTubeChat from chat template config (default False)."""
     try:
@@ -355,7 +370,16 @@ class YouTubeClient:
         self._live_page_token: Optional[str] = None
         self._seen_message_ids: Set[str] = set()
         self._seen_message_id_order: list = []
+        # False until the first page of a chat was read, which is mostly older messages.
         self._live_bootstrap_done = False
+        self._read_chat_id: Optional[str] = None  # the chat the page token and the seen ids belong to
+        # What was sent before both of these is history and never played (YouTube's clock).
+        self._live_started_at: Optional[float] = None
+        self._listening_since: Optional[float] = None
+        self._listening_mark: Optional[float] = None
+        self._live_title = ""
+        # Jewels gifts by message id: the newest (combo count, Jewels) seen.
+        self._gifts_seen: Dict[str, Tuple[int, int]] = {}
         # Why the last _oauth_get returned None: "" (it didn't), "error", "not_found", "bad_page".
         self._oauth_failure = ""
         self._video_update_failed = False
@@ -1669,7 +1693,7 @@ class YouTubeClient:
             setattr(self.youtube_data, name, value)
         state_manager.clear_fields("youtube_data", fields)
         self._on_air = False
-        self._live_chat_id = None
+        self._live_chat_id = self._read_chat_id = None
         self._live_page_token = None
         self._live_bootstrap_done = False
         self._seen_message_ids.clear()
@@ -1784,6 +1808,7 @@ class YouTubeClient:
             response = requests.get(
                 url, headers=self._oauth_headers(), params=params, timeout=15
             )
+            self._note_youtube_time(response)
             if response.status_code == 401:
                 if self._refresh_access_token_locked(attempted_token):
                     response = requests.get(
@@ -1869,6 +1894,27 @@ class YouTubeClient:
             and self.has_oauth_credentials()
         )
 
+    def _begin_listening(self) -> None:
+        """From now on chat counts. What was sent before is history, like on Twitch."""
+        self._listening_since = time.time()
+        self._listening_mark = time.monotonic()
+
+    def _note_youtube_time(self, response: Any) -> None:
+        """Turn "listening since" into YouTube's time, with the first answer after it began.
+
+        This PC's clock may be minutes off, and then old messages would look new. The Date header
+        leaves out fractions of a second, so a whole one is added: better to miss the second in
+        which Mycelian started than to play something twice.
+        """
+        if self._listening_mark is None:
+            return
+        try:
+            now = parsedate_to_datetime(response.headers["Date"]).timestamp()
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return  # keep this PC's time
+        self._listening_since = now + 1.0 - (time.monotonic() - self._listening_mark)
+        self._listening_mark = None
+
     def start_live_chat_monitoring(self) -> None:
         if self._live_running:
             return
@@ -1885,6 +1931,7 @@ class YouTubeClient:
                 self._set_on_air(False)
             return
         self._live_running = True
+        self._begin_listening()
         logger.info("Started YouTube live chat monitoring loop")
         errors = Backoff(_LIVE_CHAT_ERROR_BACKOFF_SEC, _LIVE_OFFLINE_BACKOFF_SEC)
         from_last_run = self._on_air and not self._live_chat_id
@@ -1896,9 +1943,12 @@ class YouTubeClient:
                     continue
 
                 if not self.should_run_live_chat():
+                    self._listening_since = None
                     self.update_field("live_chat_status", "Not authorized")
                     self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
                     continue
+                if self._listening_since is None:  # signed in or turned on again
+                    self._begin_listening()
 
                 if not self._live_chat_id:
                     chat_id = self._discover_active_live_chat_id()
@@ -1937,8 +1987,11 @@ class YouTubeClient:
                         self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
                         continue
                     self._live_chat_id = chat_id
-                    self._live_page_token = None
-                    self._live_bootstrap_done = False
+                    if chat_id != self._read_chat_id:
+                        self._read_chat_id = chat_id
+                        self._live_page_token = None
+                        self._live_bootstrap_done = False
+                    # The same chat again: go on where reading stopped, so nothing is lost or repeated.
                     if prev_status != _LIVE_CHAT_OFF_TEXT:  # then the next poll says if chat is back
                         self.update_field("live_chat_status", "Live")
                     logger.info("YouTube live chat discovered: %s", chat_id)
@@ -1955,13 +2008,17 @@ class YouTubeClient:
                         try:
                             from . import discord_service
 
-                            discord_service.notify_platform_live("youtube")
+                            discord_service.notify_platform_live(
+                                "youtube", title=self._live_title, url=self._live_url()
+                            )
                         except Exception:
                             logger.debug(
                                 "Discord YouTube go-live hook failed",
                                 exc_info=True,
                             )
-                        self._emit_stream_state("youtube_stream_online")
+                        self._emit_stream_state(
+                            "youtube_stream_online", title=self._live_title, url=self._live_url()
+                        )
 
                 interval_ms = self._poll_live_chat_once()
                 if interval_ms is _LIVE_CHAT_ENDED:
@@ -1970,6 +2027,7 @@ class YouTubeClient:
                     was_live = self._on_air
                     self._set_on_air(False)
                     self._live_chat_id = None
+                    self._read_chat_id = None
                     self._live_page_token = None
                     self._live_bootstrap_done = False
                     self.update_field("live_chat_status", "Offline")
@@ -1985,6 +2043,7 @@ class YouTubeClient:
                 elif interval_ms is _LIVE_CHAT_LOST:
                     logger.warning("YouTube live chat not found; looking for it again")
                     self._live_chat_id = None
+                    self._live_page_token = None  # it may be what YouTube no longer knows
                     self._live_sleep(errors.next())
                 elif interval_ms is None:
                     self._live_sleep(errors.next())
@@ -2063,6 +2122,8 @@ class YouTubeClient:
                 self._viewers_read = now
                 data = self._oauth_get("videos", {"part": "liveStreamingDetails", "id": self._live_video_id}) or {}
                 details = next((i.get("liveStreamingDetails") or {} for i in data.get("items") or []), {})
+                if self._live_started_at is None:
+                    self._live_started_at = _timestamp(details.get("actualStartTime"))
                 if "concurrentViewers" in details:  # missing when the channel hides it
                     from .stream_sessions import get_stream_sessions
 
@@ -2107,9 +2168,26 @@ class YouTubeClient:
             chat_id = snippet.get("liveChatId")
             if chat_id:
                 self._live_video_id = str(item.get("id") or "")
+                self._live_title = str(snippet.get("title") or "")
+                self._live_started_at = _timestamp(snippet.get("actualStartTime"))
                 return chat_id
         self._live_without_chat = any(not known or str(i.get("id") or "") == known for i in items)
         return None
+
+    def _live_url(self) -> str:
+        return f"https://www.youtube.com/watch?v={self._live_video_id}" if self._live_video_id else ""
+
+    def _is_history(self, snippet: Dict[str, Any], first_page: bool) -> bool:
+        """True for what was sent before the stream began, or before Mycelian listened.
+
+        Twitch never sends such messages. YouTube does: a chat opens with the waiting room, and its
+        first page brings what was said so far. An item without a time counts as old on that page.
+        """
+        sent = _timestamp(snippet.get("publishedAt"))
+        limits = [t for t in (self._live_started_at, self._listening_since) if t is not None]
+        if sent is None or not limits:
+            return first_page
+        return sent < max(limits)
 
     def _poll_live_chat_once(self) -> Optional[int]:
         """
@@ -2150,34 +2228,19 @@ class YouTubeClient:
         if next_token:
             self._live_page_token = next_token
 
-        items = data.get("items") or []
-        # First page without a prior token is history — mark seen, don't fire alerts
-        is_bootstrap = not self._live_bootstrap_done
+        items = [item for item in data.get("items") or [] if isinstance(item, dict)]
+        first_page = not self._live_bootstrap_done
         for item in items:
-            msg_id = item.get("id") or ""
-            if not msg_id:
-                continue
-            if msg_id in self._seen_message_ids:
-                continue
-            self._remember_message_id(msg_id)
-            if is_bootstrap:
-                continue
             try:
-                self._route_live_chat_message(item)
-            except Exception as e:
+                self._take_live_item(item, first_page)
+            except Exception as e:  # one odd item must not cost the rest of the page
                 logger.error(
                     "Error routing YouTube live chat message: %s", e, exc_info=True
                 )
-
-        if is_bootstrap:
-            self._live_bootstrap_done = True
-            logger.debug(
-                "YouTube live chat bootstrap complete (%s messages marked seen)",
-                len(items),
-            )
+        self._live_bootstrap_done = True
 
         if any(
-            (i.get("snippet") or {}).get("type") == "chatEndedEvent" for i in items
+            isinstance(i.get("snippet"), dict) and i["snippet"].get("type") == "chatEndedEvent" for i in items
         ):
             return _LIVE_CHAT_ENDED
 
@@ -2186,6 +2249,47 @@ class YouTubeClient:
             return int(interval) if interval is not None else 5000
         except (TypeError, ValueError):
             return 5000
+
+    def _take_live_item(self, item: Dict[str, Any], first_page: bool) -> None:
+        """Route one item of a chat page, unless it is history or was handled already."""
+        msg_id = str(item.get("id") or "")
+        if not msg_id:
+            return
+        snippet = item.get("snippet") or {}
+        kind = snippet.get("type")
+        history = self._is_history(snippet, first_page)
+        if kind == "giftEvent":
+            combo, jewels, known = self._new_jewels(msg_id, snippet.get("giftDetails") or {})
+            # A combo that began earlier and goes on now: only what was added since is new.
+            if combo and (known or not history):
+                self._route_live_chat_message({**item, "snippet": {**snippet, "newJewels": jewels}})
+            return
+        # A deleted message comes again under its own id, as a tombstone.
+        key = f"tombstone:{msg_id}" if kind == "tombstone" else msg_id
+        if key in self._seen_message_ids:
+            return
+        self._remember_message_id(key)
+        if not history:
+            self._route_live_chat_message(item)
+
+    def _new_jewels(self, msg_id: str, details: Dict[str, Any]) -> Tuple[int, int, bool]:
+        """(gifts added, Jewels they are worth, whether this message was seen before).
+
+        A combo is one message whose ``comboCount`` grows with every poll (left out: one gift).
+        YouTube's docs call ``jewelsAmount`` "the number of Jewels redeemed for the gift", so it is
+        taken as the price of one gift and counts once for each gift added. Should the amount itself
+        have grown, it is a running total, and the difference is what is new.
+        """
+        combo = max(1, truncated_int_or(details.get("comboCount"), 1))
+        jewels = max(0, truncated_int_or(details.get("jewelsAmount"), 0))
+        seen = self._gifts_seen.pop(msg_id, None)
+        before, jewels_before = seen or (0, jewels)
+        self._gifts_seen[msg_id] = (max(combo, before), max(jewels, jewels_before))
+        while len(self._gifts_seen) > _SEEN_MESSAGE_IDS_MAX:
+            del self._gifts_seen[next(iter(self._gifts_seen))]
+        added = max(0, combo - before)
+        worth = jewels - jewels_before if jewels > jewels_before else jewels * added
+        return added, worth, seen is not None
 
     def _remember_message_id(self, msg_id: str) -> None:
         if msg_id in self._seen_message_ids:
@@ -2224,16 +2328,58 @@ class YouTubeClient:
                 username, snippet, msg_type, event_id=item_id
             )
             return
+        if msg_type == "giftEvent":
+            self._emit_jewels_gift(username, snippet, event_id=item_id)
+            return
+        if msg_type == "giftMembershipReceivedEvent":
+            # The alert comes with the gift itself; this says who got one.
+            self._publish("gift_member_received", item_id, username, {
+                "stats": [self._stat("giftsub_received", username, user_id, 1)]}, user_id=user_id)
+            return
+        if msg_type in ("tombstone", "messageDeletedEvent", "userBannedEvent"):
+            self._emit_moderation(msg_type, snippet, author, item_id)
+
+    def _emit_moderation(self, msg_type: str, snippet: Dict[str, Any], author: Dict[str, Any], item_id: str) -> None:
+        """A deleted message or a banned viewer: overlays take the messages away, as for Twitch."""
+        from .live_platforms import moderation
+
+        who: Dict[str, str] = {}
+        if msg_type != "tombstone":  # here the author is the moderator
+            who = {"moderator_id": str(author.get("channelId") or snippet.get("authorChannelId") or ""),
+                   "moderator_name": str(author.get("displayName") or "")}
+        if msg_type == "userBannedEvent":
+            details = snippet.get("userBannedDetails") or {}
+            banned = details.get("bannedUserDetails") or {}
+            user_id, username = str(banned.get("channelId") or ""), str(banned.get("displayName") or "")
+            viewer = {"user_id": user_id, "user_name": username, "reason": None}
+            if details.get("banType") == "temporary":
+                seconds = truncated_int_or(details.get("banDurationSeconds"), 0)
+                actions = {"timeout": dict(viewer, duration=seconds)}
+            else:
+                actions = {"ban": dict(viewer, permanent=True)}
+            kind, source_id = "banned", item_id
+        else:
+            # Only a tombstone names the writer, and their other messages stay.
+            user_id = str(snippet.get("authorChannelId") or "") if msg_type == "tombstone" else ""
+            username = ""
+            message_id = item_id if msg_type == "tombstone" else str(
+                (snippet.get("messageDeletedDetails") or {}).get("deletedMessageId") or "")
+            if not message_id:
+                return
+            actions = {"delete": {"user_id": user_id, "user_name": "", "message_id": message_id}}
+            kind, source_id = "deleted", f"deleted:{message_id}"
+        self._publish(kind, source_id, username,
+                      {"socket": [("message_moderation", moderation("youtube", actions, **who))]}, user_id=user_id)
 
     def _alerts_enabled(self) -> bool:
         return bool(getattr(self.youtube_data, "alerts_enabled", True))
 
-    def _emit_stream_state(self, event_type: str) -> None:
+    def _emit_stream_state(self, event_type: str, **fields: Any) -> None:
         """Fire "Stream went live" / "Stream ended" for YouTube (only on a real change)."""
         try:
             from .connector_integration import emit_event
 
-            emit_event("youtube", event_type, {})
+            emit_event("youtube", event_type, fields)
         except Exception:
             logger.debug("YouTube %s connector event skipped", event_type, exc_info=True)
 
@@ -2280,11 +2426,42 @@ class YouTubeClient:
         if not self._live_chat_id:
             logger.warning("Cannot send YouTube chat: no active liveChatId")
             return False
-        _own_messages.sending(message)
-        sent = self._post_live_chat_message(message)
-        if not sent:
-            _own_messages.take_text(message)
-        return sent
+        from .chatbot_core import split_chat_message
+
+        for number, part in enumerate(split_chat_message(message, _CHAT_MESSAGE_LIMIT, _CHAT_MAX_PARTS)):
+            if number:
+                time.sleep(_CHAT_PART_PAUSE_SEC)  # YouTube refuses messages that come too quickly
+            _own_messages.sending(part)
+            if not self._post_live_chat_message(part):
+                _own_messages.take_text(part)
+                return False
+        return True
+
+    def moderate_chat(self, action: str, *, message_id: str = "", user_id: str = "", seconds: int = 0) -> bool:
+        """``delete`` a message, or ``timeout`` / ``ban`` a viewer, as the channel. Blocking; never raises."""
+        if action == "delete" and message_id:
+            send, path = requests.delete, "messages"
+            request: Dict[str, Any] = {"params": {"id": message_id}}
+        elif action in ("timeout", "ban") and user_id and self._live_chat_id:
+            snippet: Dict[str, Any] = {"liveChatId": self._live_chat_id, "type": "permanent",
+                                       "bannedUserDetails": {"channelId": user_id}}
+            if action == "timeout":
+                snippet.update(type="temporary", banDurationSeconds=max(1, truncated_int_or(seconds, 1)))
+            send, path = requests.post, "bans"
+            request = {"params": {"part": "snippet"}, "json": {"snippet": snippet}}
+        else:
+            return False
+        try:
+            if self.is_quota_blocked() or not self.ensure_valid_access_token():
+                return False
+            response = send(f"{YOUTUBE_API_BASE}/liveChat/{path}", headers=self._oauth_headers(), timeout=15, **request)
+        except Exception as e:
+            logger.warning("YouTube chat %s failed: %s", action, e)
+            return False
+        if response.status_code in (200, 201, 204):
+            return True
+        logger.warning("YouTube chat %s refused: %s %s", action, response.status_code, response.text[:300])
+        return False
 
     def _post_live_chat_message(self, message: str) -> bool:
         if self._uses_bot():
@@ -2362,9 +2539,12 @@ class YouTubeClient:
             return
 
         payloads["stats"] = chat_stat_calls(username, message, platform="youtube", user_id=str(user_id or ""))
+        command_msg = _youtube_command_message(overlay_msg, author)
+        payloads["gate"] = {"msg": command_msg, "mode": "check"}
+        # Connectors still see messages the filters hide (with blocked: true), like Twitch.
         payloads["connector"] = {"events": [
             EventData.from_youtube_chat(username=username, message=message, user_id=user_id)
-        ]}
+        ], "fire_when_blocked": True}
         payloads["chatbot_events"] = self._chatbot_payload([(
             EventType.YOUTUBE_CHAT_MESSAGE,
             {
@@ -2386,7 +2566,7 @@ class YouTubeClient:
         }
         payloads["chatbot_run"] = {"fn": lambda: _register_youtube_poll_message(poll_msg)}
         if getattr(self.youtube_data, "chat_commands_enabled", False):
-            payloads["chat_command"] = {"msg": _youtube_command_message(overlay_msg, author), "origin": "youtube"}
+            payloads["chat_command"] = {"msg": command_msg, "origin": "youtube"}
         self._publish("chat", item_id, username, payloads, user_id=user_id, message=message)
 
     @staticmethod
@@ -2418,16 +2598,20 @@ class YouTubeClient:
 
         details = snippet.get("newSponsorDetails") or {}
         level = details.get("memberLevelName") or ""
+        is_upgrade = details.get("isUpgrade") is True
+        user_id = str(snippet.get("authorChannelId") or "")
         current_timestamp = time.time()
         message = snippet.get("displayMessage") or ""
 
         connector = EventData.from_youtube_member(
-            username=username, member_level=level, message=message
+            username=username, member_level=level, message=message, is_upgrade=is_upgrade
         )
         chatbot = (
             EventType.YOUTUBE_MEMBERSHIP,
             {
                 "username": username,
+                "user_id": user_id,
+                "is_upgrade": is_upgrade,
                 "tier": 1,
                 "months": 1,
                 "message": message,
@@ -2459,13 +2643,15 @@ class YouTubeClient:
             "timestamp": alert.timestamp,
             "source": "youtube",
             "member_level": level,
+            "is_upgrade": is_upgrade,
         }
+        if is_upgrade:
+            feed_msg = f"{username} upgraded their membership" + (f" to {level}!" if level else "!")
+        else:
+            feed_msg = f"{username} became a channel member" + (f" ({level})!" if level else "!")
         feed = dict(
             alert_type="Membership",
-            message=(
-                f"{username} became a channel member"
-                + (f" ({level})!" if level else "!")
-            ),
+            message=feed_msg,
             badge_type="membership",
             timestamp=str(int(alert.timestamp)),
             tier=1,
@@ -2473,9 +2659,15 @@ class YouTubeClient:
             alert_id=alert.alert_id,
             username=username,
         )
+        if is_upgrade:
+            feed["is_upgrade"] = True
+        alert_payload = self._alert_payload(alert, instant, feed, self._author_images(snippet))
+        if alert_payload and is_upgrade:
+            alert_payload["stored"]["is_upgrade"] = True
         self._publish("member", event_id, username, {
-            "stats": [self._stat("sub", username, snippet.get("authorChannelId"))],
-            "alert": self._alert_payload(alert, instant, feed, self._author_images(snippet)),
+            # Somebody who upgrades was a member already, so they don't count as a new one.
+            "stats": None if is_upgrade else [self._stat("sub", username, user_id)],
+            "alert": alert_payload,
             "chatbot_events": self._chatbot_payload([chatbot]),
             "connector": {"events": [connector]},
         }, message=message)
@@ -2494,9 +2686,9 @@ class YouTubeClient:
             months = 1
         months = max(months, 1)
         level = details.get("memberLevelName") or ""
-        user_msg = details.get("userComment") or ""
         current_timestamp = time.time()
-        message = user_msg or snippet.get("displayMessage") or ""
+        # Not displayMessage: that is YouTube's own line, and it would be read out as theirs.
+        message = details.get("userComment") or ""
 
         connector = EventData.from_youtube_member_milestone(
             username=username,
@@ -2508,6 +2700,7 @@ class YouTubeClient:
             EventType.YOUTUBE_MEMBERSHIP_MILESTONE,
             {
                 "username": username,
+                "user_id": str(snippet.get("authorChannelId") or ""),
                 "tier": 1,
                 "months": months,
                 "cumulative_months": months,
@@ -2601,6 +2794,7 @@ class YouTubeClient:
             EventType.YOUTUBE_GIFT_MEMBERSHIP,
             {
                 "username": username,
+                "user_id": str(snippet.get("authorChannelId") or ""),
                 "tier": 1,
                 "amount": qty,
                 "total_gifts": qty,
@@ -2681,11 +2875,10 @@ class YouTubeClient:
         amount = micros / 1_000_000.0 if micros else 0.0
         currency = details.get("currency") or "USD"
         display_amount = details.get("amountDisplayString") or f"{amount:.2f}"
-        user_msg = details.get("userComment") or ""
-        if msg_type == "superStickerEvent" and not user_msg:
-            meta = details.get("superStickerMetadata") or {}
-            user_msg = meta.get("altText") or snippet.get("displayMessage") or ""
-        message = user_msg or snippet.get("displayMessage") or ""
+        # Not displayMessage: that is YouTube's line with the amount, not what the viewer wrote.
+        message = details.get("userComment") or ""
+        if msg_type == "superStickerEvent" and not message:
+            message = (details.get("superStickerMetadata") or {}).get("altText") or ""
         current_timestamp = time.time()
 
         is_sticker = msg_type == "superStickerEvent"
@@ -2709,6 +2902,7 @@ class YouTubeClient:
             chatbot_type,
             {
                 "username": username,
+                "user_id": str(snippet.get("authorChannelId") or ""),
                 "amount": amount,
                 "currency": currency,
                 "formatted_amount": display_amount,
@@ -2745,6 +2939,49 @@ class YouTubeClient:
         kind = {"superStickerEvent": "supersticker", "fanFundingEvent": "fan_funding"}.get(msg_type, "superchat")
         self._publish(kind, event_id, username, payloads, amount=float(amount), currency=currency,
                       message=message)
+
+
+    def _emit_jewels_gift(self, username: str, snippet: Dict[str, Any], event_id: str = "") -> None:
+        """A gift paid with Jewels. Plays the bits alert for that amount, like Kicks do.
+
+        ``newJewels`` is what this step of a combo added (see ``_new_jewels``). Alerts, connectors
+        and statistics get that amount, so a combo never counts twice; ``combo_count`` is the
+        number of gifts so far.
+        """
+        from .alert_images import first_url
+        from .chatbot_core import EventType
+        from .live_platforms import build_alert, connector_payload
+
+        details = snippet.get("giftDetails") or {}
+        combo = max(1, truncated_int_or(details.get("comboCount"), 1))
+        jewels = snippet.get("newJewels")
+        if jewels is None:
+            jewels = max(0, truncated_int_or(details.get("jewelsAmount"), 0)) * combo
+        gift_name = str(details.get("giftName") or details.get("altText") or "")
+        user_id = str(snippet.get("authorChannelId") or "")
+        gift_url = first_url(details.get("giftUrl"))
+        fields = {"username": username, "user_id": user_id, "gift_name": gift_name, "amount": jewels,
+                  "combo_count": combo, "gift_url": gift_url, "alt_text": str(details.get("altText") or "")}
+
+        alert = None
+        if self._alerts_enabled():
+            shown = {"gift_name": gift_name, "combo_count": combo}
+            feed_message = f"{username} sent {gift_name or 'a gift'}" + (f" x{combo}" if combo > 1 else "")
+            _, alert = build_alert("youtube", "bits", username, amount=max(1, jewels), feed_label="Jewels",
+                                   feed_message=f"{feed_message} ({jewels} Jewels)!", badge_type="youtube_gift",
+                                   amt_cheered=jewels, **shown)
+            # Kept with the alert: after a restart the feed must still know it isn't bits.
+            alert["stored"].update(shown, badge_type="youtube_gift")
+            images = {**self._author_images(snippet), **({"gift": gift_url} if gift_url else {})}
+            if images:
+                alert["instant"]["images"] = images
+        self._publish("jewels", f"{event_id}:{combo}" if event_id else "", username, {
+            "stats": [self._stat("jewels", username, user_id, jewels)],
+            "alert": alert,
+            "chatbot_events": self._chatbot_payload([(EventType.YOUTUBE_GIFT, dict(
+                fields, timestamp=time.time(), source="youtube"))]),
+            "connector": {"events": [connector_payload("youtube_gift", fields, "youtube")]},
+        }, user_id=user_id, amount=float(jewels))
 
 
 def _youtube_command_message(overlay_msg: Dict[str, Any], author: Dict[str, Any]) -> Dict[str, Any]:
@@ -3009,6 +3246,17 @@ def send_youtube_chat_message(message: str) -> bool:
     if not youtube_client:
         return False
     return youtube_client.send_live_chat_message(message)
+
+
+def moderate_chat(action: str, *, message_id: str = "", user_id: str = "", seconds: int = 0) -> bool:
+    """``delete`` a live chat message, or ``timeout`` / ``ban`` a viewer on YouTube itself.
+
+    Blocking (run it on a thread). False when signed out, not live or refused by YouTube.
+    """
+    if not youtube_client:
+        return False
+    return youtube_client.moderate_chat(action, message_id=message_id, user_id=user_id, seconds=seconds)
+
 
 def update_youtube_settings(
     api_key: Optional[str] = None, channel_url: Optional[str] = None

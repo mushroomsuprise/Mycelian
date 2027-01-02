@@ -3,6 +3,9 @@
 # SPDX-License-Identifier: MIT
 """
 Giveaway pool, configuration, and draw logic for the chatbot.
+
+Viewers enter from Twitch, Kick and YouTube chat. The same ID on two platforms is two viewers
+(``broadcast.viewer_key``), and the winners are announced in every chat that entries came from.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from .broadcast import send_to_overlays
+from .broadcast import CHATS, chat_of, send_to_overlays, viewer_key
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 
 logger = logging.getLogger(__name__)
@@ -26,6 +29,7 @@ def format_winners_message(template: str, winners: List[str]) -> str:
     return (template or "").replace("{winners}", names).replace("{winner}", names).replace("{count}", str(len(winners)))
 
 DATA_PATH = "BotData/Giveaway"
+PLATFORM_NAMES = {"twitch": "Twitch", "youtube": "YouTube", "kick": "Kick"}
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "keyword": "",
@@ -43,9 +47,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 
 @dataclass
 class GiveawayEntry:
-    user_id: str
+    user_id: str  # unique over all platforms: the plain ID on Twitch, "kick:<id>" elsewhere
     display_name: str
     entered_at: float = field(default_factory=time.time)
+    platform: str = "twitch"
 
 
 _giveaway_manager: Optional["GiveawayManager"] = None
@@ -75,6 +80,7 @@ class GiveawayManager:
         self._started_at = 0.0
         self._last_draw: Dict[str, Any] = {}
         self._pool: List[GiveawayEntry] = []
+        self._chats: set = set()  # platforms someone entered from in this giveaway
         self._config: Dict[str, Any] = dict(DEFAULT_CONFIG)
         self._last_error: str = ""
         # Config writes run after the state lock is released so chat entries never
@@ -286,9 +292,10 @@ class GiveawayManager:
             return [e.display_name for e in reversed(self._pool)]
 
     def get_pool_details(self) -> List[Dict[str, Any]]:
-        """Entrants newest first: name, user id and when they entered."""
+        """Entrants newest first: name, user id (unique over all platforms), platform and when they entered."""
         with self._lock:
-            return [{"name": e.display_name, "user_id": e.user_id, "entered_at": e.entered_at} for e in reversed(self._pool)]
+            return [{"name": e.display_name, "user_id": e.user_id, "entered_at": e.entered_at,
+                     "platform": e.platform} for e in reversed(self._pool)]
 
     def get_status(self) -> Dict[str, Any]:
         """Everything the Giveaways tab shows in one snapshot."""
@@ -326,19 +333,14 @@ class GiveawayManager:
     def announce_last_draw(self) -> Tuple[bool, str]:
         """Send the last draw's announcement again (chat and, if enabled, the banner)."""
         with self._lock:
-            winners = list(self._last_draw.get("winners") or [])
+            winners = list(self._last_draw.get("names") or self._last_draw.get("winners") or [])
+            chats = list(self._last_draw.get("chats") or ["twitch"])
             template = self._config.get("winning_message_template") or ""
             banner = bool(self._config.get("announce_winners_as_banner"))
         if not winners:
             return False, "No winners to announce yet."
         text = format_winners_message(template, winners)
-        ok = False
-        try:
-            from .chatbot import send_chatbot_announcement
-
-            ok = bool(send_chatbot_announcement(text, "primary"))
-        except Exception as e:
-            logger.error("Giveaway re-announcement error: %s", e, exc_info=True)
+        failed, _error = self._announce(text, chats)
         if banner:
             try:
                 from .chat_banner import emit_chat_banner
@@ -346,7 +348,37 @@ class GiveawayManager:
                 emit_chat_banner(text, source="giveaway")
             except Exception as banner_err:
                 logger.error("Giveaway winner banner failed: %s", banner_err, exc_info=True)
-        return (True, "Announced again.") if ok else (False, "Couldn't send the announcement (check the chatbot connection).")
+        if not failed:
+            return True, "Announced again."
+        if chats == ["twitch"]:
+            return False, "Couldn't send the announcement (check the chatbot connection)."
+        return False, f"Couldn't send the announcement in {self._chat_names(failed)} chat."
+
+    @staticmethod
+    def _chat_names(chats: List[str]) -> str:
+        return " and ".join(PLATFORM_NAMES[c] for c in chats)
+
+    @staticmethod
+    def _announce(text: str, chats: List[str]) -> Tuple[List[str], str]:
+        """Post the winners in each chat and wait for it. Returns (chats it failed in, the error)."""
+        failed: List[str] = []
+        error = ""
+        for chat in chats:
+            try:
+                if chat == "twitch":
+                    from .chatbot import send_chatbot_announcement
+
+                    ok = send_chatbot_announcement(text, "primary")
+                else:
+                    from .chatbot import send_chatbot_response_now
+
+                    ok = send_chatbot_response_now(text, [chat])
+            except Exception as e:
+                logger.error("Giveaway announcement error (%s): %s", chat, e, exc_info=True)
+                ok, error = False, f"{type(e).__name__}: {e}"
+            if not ok:
+                failed.append(chat)
+        return failed, error
 
     def get_overlay_state(self) -> Dict[str, Any]:
         """Snapshot for overlay reconnect (keyword, accepting, pool)."""
@@ -407,6 +439,7 @@ class GiveawayManager:
             self._accepting_entries = True
             if not self._pool:
                 self._started_at = time.time()
+                self._chats = set()
             keyword = self._config["keyword"]
         self._emit_event("giveaway_start", {"keyword": keyword})
         return True, ""
@@ -420,6 +453,7 @@ class GiveawayManager:
     def clear_giveaway(self) -> None:
         with self._lock:
             self._pool.clear()
+            self._chats = set()
             self._config["keyword"] = ""
             self._accepting_entries = False
             self._started_at = 0.0
@@ -438,6 +472,9 @@ class GiveawayManager:
         return u in set(self._config.get("blocked_usernames") or [])
 
     def try_register_entry(self, msg_dict: Dict[str, Any]) -> bool:
+        """Add the sender when the message is the keyword. Twitch's own chat handler calls this, and
+        ``events.sinks`` for Kick and YouTube. YouTube has no VIPs, so that rule never applies there.
+        """
         with self._lock:
             if not self._accepting_entries:
                 return False
@@ -450,7 +487,9 @@ class GiveawayManager:
                 return False
 
             username = msg_dict.get("username") or "Unknown"
-            user_id = str(msg_dict.get("userid") or msg_dict.get("user_id") or username)
+            platform = chat_of(msg_dict)
+            user_id = (str(msg_dict.get("userid") or msg_dict.get("user_id") or username) if platform == "twitch"
+                       else viewer_key({**msg_dict, "username": username}))
 
             if self._is_blocked_user(username):
                 return False
@@ -466,7 +505,8 @@ class GiveawayManager:
                     if e.user_id == user_id:
                         return False
 
-            self._pool.append(GiveawayEntry(user_id=user_id, display_name=username))
+            self._pool.append(GiveawayEntry(user_id=user_id, display_name=username, platform=platform))
+            self._chats.add(platform)
             pool_size = len(self._pool)
             pool_entries = [e.display_name for e in reversed(self._pool)]
             try:
@@ -505,56 +545,47 @@ class GiveawayManager:
             remove_from_pool = bool(self._config.get("remove_winners_from_pool", True))
 
             tickets = list(self._pool)
-            winners: List[str] = []
-            winner_user_ids: List[str] = []
+            picked: List[GiveawayEntry] = []
 
             if unique_per_draw:
                 remaining = tickets[:]
-                while len(winners) < num and remaining:
+                while len(picked) < num and remaining:
                     pick = random.choice(remaining)
-                    winners.append(pick.display_name)
-                    winner_user_ids.append(pick.user_id)
+                    picked.append(pick)
                     uid = pick.user_id
                     remaining = [t for t in remaining if t.user_id != uid]
             else:
                 k = min(num, len(tickets))
-                picks = random.sample(tickets, k=k)
-                winners = [p.display_name for p in picks]
-                winner_user_ids = [p.user_id for p in picks]
+                picked = random.sample(tickets, k=k)
 
+            winners = [p.display_name for p in picked]
             if not winners:
                 self._last_error = "No winners selected."
                 return False, self._last_error, []
 
             if remove_from_pool:
-                winner_id_set = set(winner_user_ids)
+                winner_id_set = {p.user_id for p in picked}
                 self._pool = [e for e in self._pool if e.user_id not in winner_id_set]
 
             pool_size = len(self._pool)
             pool_entries = [e.display_name for e in reversed(self._pool)]
 
-            text = format_winners_message(template, winners)
-            self._last_draw = {"winners": list(winners), "at": time.time(), "announced": True,
+            chats = [c for c in CHATS if c in self._chats | {p.platform for p in picked}]
+            # With entries from several chats, "Mika (Kick)" says which Mika won.
+            names = [f"{p.display_name} ({PLATFORM_NAMES[p.platform]})" for p in picked] if len(chats) > 1 else winners
+            text = format_winners_message(template, names)
+            self._last_draw = {"winners": list(winners), "names": list(names), "chats": list(chats), "failed": [], "at": time.time(), "announced": True,
                                "banner": bool(self._config.get("announce_winners_as_banner"))}
 
-        announce_ok = True
-        try:
-            from .chatbot import send_chatbot_announcement
-
-            ok = send_chatbot_announcement(text, "primary")
-            if not ok:
-                announce_ok = False
-                with self._lock:
-                    self._last_error = "Failed to send announcement (check chatbot connection)."
-                    self._last_draw["announced"] = False
-                logger.warning("Giveaway announcement failed; overlay winners still emitted")
-        except Exception as e:
-            # Only the Giveaways tab draws; it reports this result (one notification).
-            announce_ok = False
-            logger.error("Giveaway announcement error: %s", e, exc_info=True)
+        # The caller reports a failed announcement (one notification).
+        failed, error = self._announce(text, chats)
+        if failed:
             with self._lock:
-                self._last_error = f"{type(e).__name__}: {e}"
-                self._last_draw["announced"] = False
+                self._last_error = error or (
+                    "Failed to send announcement (check chatbot connection)." if chats == ["twitch"]
+                    else f"Failed to send the announcement in {self._chat_names(failed)} chat.")
+                self._last_draw.update(announced=False, failed=failed)
+            logger.warning("Giveaway announcement failed in %s; overlay winners still emitted", ", ".join(failed))
 
         if bool(self._config.get("announce_winners_as_banner")):
             try:
@@ -570,8 +601,11 @@ class GiveawayManager:
             from .statistics_manager import get_statistics_manager
 
             sm = get_statistics_manager()
-            for w in winners:
-                sm.record_giveaway_winner(w)
+            for p in picked:
+                viewer_id = p.user_id.removeprefix(f"{p.platform}:")
+                sm.record_giveaway_winner(
+                    p.display_name, platform=p.platform,
+                    user_id=viewer_id if viewer_id.lower() != p.display_name.lower() else "")
             sm.record_giveaway_round_complete()
         except Exception as e:
             logger.debug("giveaway draw stats: %s", e)
@@ -584,8 +618,9 @@ class GiveawayManager:
                 "pool_entries": pool_entries,
             },
         )
-        if not announce_ok:
+        if failed:
             # Callers check get_status()["last_draw"]["announced"] for this case.
-            return True, "Winners drawn, but the chat announcement didn't send.", winners
+            where = "" if chats == ["twitch"] else f" in {self._chat_names(failed)} chat"
+            return True, f"Winners drawn, but the chat announcement didn't send{where}.", winners
         return True, f"Drew {len(winners)} winner(s).", winners
 

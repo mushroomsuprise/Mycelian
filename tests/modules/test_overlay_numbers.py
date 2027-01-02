@@ -97,7 +97,7 @@ def test_a_follow_asks_again_soon_but_a_raid_of_follows_does_not_storm(monkeypat
     monkeypatch.setattr(on, "_numbers", h.it)
     h.run(30, show=["followers"])
     sink = on.OverlayNumbersSink()
-    assert sink.accepts(Event("twitch", "gift_sub")) and not sink.accepts(Event("twitch", "chat"))
+    assert sink.accepts(Event("twitch", "gift_sub")) and sink.accepts(Event("kick", "gift")) and not sink.accepts(Event("twitch", "chat"))
     for _ in range(60):
         sink.deliver(Event("twitch", "follow"), None)
         h.run(1, show=["followers"])

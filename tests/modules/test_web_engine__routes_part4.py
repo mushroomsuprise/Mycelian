@@ -22,6 +22,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -1176,6 +1177,7 @@ def test_start(engine, monkeypatch):
     FakeThread.instances = []
     monkeypatch.setattr(web_engine.threading, "Thread", FakeThread)
     monkeypatch.setattr(web_engine.time, "sleep", lambda s: None)
+    monkeypatch.setattr(web_engine.chat_session, "get_chat_session", MagicMock())  # it has a thread of its own
     engine.is_running = True
     engine.start()
     (thread,) = FakeThread.instances

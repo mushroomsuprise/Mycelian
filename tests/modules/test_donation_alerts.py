@@ -288,3 +288,19 @@ def test_feed_error_is_logged(rec, monkeypatch, caplog):
     with caplog.at_level("ERROR", logger="modules.events.sinks"):
         da.emit_donation_alert(username="u", amount=1, currency="USD", source="s")
     assert "activity feed entry failed" in caplog.text
+
+
+def test_a_test_tip_does_everything_but_count(rec):
+    alert = da.emit_donation_alert(username="Kevin", amount=5, currency="USD", source="streamlabs", event_id="t", is_test=True)
+    assert rec.stats == []
+    assert alert.is_test is True and rec.stored[0][1]["is_test"] is True and rec.instant[0]["is_test"] is True
+    assert rec.connector[0]["is_test"] is True
+    assert len(rec.enqueued) == len(rec.chatbot) == len(rec.feed) == 1
+
+
+def test_test_tips_always_play_and_never_hide_a_real_one(rec):
+    for is_test in (True, True, False, False):
+        da.emit_donation_alert(username="A", amount=1, currency="USD", source="streamlabs", event_id="same", is_test=is_test)
+    assert [a.is_test for a in rec.enqueued] == [True, True, False]
+    assert len({a.alert_id for a in rec.enqueued}) == 3 and len(rec.stats) == 1
+    assert "is_test" not in rec.instant[-1] and "is_test" not in rec.connector[-1]

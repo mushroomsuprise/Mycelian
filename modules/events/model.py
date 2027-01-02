@@ -46,7 +46,8 @@ class Event:
             member_join, stream_online, stream_offline ...
         source_id: The platform's own id for this event. Empty means it is never deduped.
         raw_type: The platform's own event name (``channel.follow``, ``superChatEvent`` ...).
-        fields: Extra normalized details.
+        fields: Extra normalized details. ``from_shared_chat`` marks a message from the other channel
+            of a Twitch shared chat: only overlays and alerts get it (see ``bus.SHARED_CHAT_SINKS``).
         payloads: Prebuilt legacy payloads, keyed by sink name.
         blocked: Set by the moderation gate; only sinks that take blocked events run after it.
     """

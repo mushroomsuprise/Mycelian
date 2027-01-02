@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 from nicegui import run, ui
 from ..ui_buttons import outline_button, primary_button
 
-from ..giveaway_manager import DEFAULT_CONFIG, format_winners_message, get_giveaway_manager
+from ..giveaway_manager import DEFAULT_CONFIG, PLATFORM_NAMES, format_winners_message, get_giveaway_manager
 from ..notification_engine import nav_actions_settings, notify
 from ..ui_timer import layout_schedule
 from .chatbot_gp_styles import avatar_color, card, copy_text, esc, icon, inject_styles, open_in_spore_studio, overlay_rows, plural, toggle
@@ -54,6 +54,14 @@ def group_entrants(details: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return list(rows.values())
 
 
+def _where(draw: Dict[str, Any]) -> str:
+    """" in YouTube chat" when the announcement failed somewhere else than on Twitch alone."""
+    failed = list(draw.get("failed") or [])
+    if not failed or list(draw.get("chats") or []) == ["twitch"]:
+        return ""
+    return f" in {' and '.join(PLATFORM_NAMES.get(p, p) for p in failed)} chat"
+
+
 def entry_rules_text(cfg: Dict[str, Any]) -> str:
     mods, vips = bool(cfg.get("exclude_mods")), bool(cfg.get("exclude_vips"))
     if mods and vips:
@@ -72,7 +80,15 @@ def names_text(names: List[str], limit: int = 3) -> str:
 
 
 def _warn_announce_failed(message: str, details: str = "") -> None:
-    """Winners exist but the chat announcement (a Twitch announcement) didn't send."""
+    """Winners exist but the chat announcement didn't send (on Twitch: as a Twitch announcement)."""
+    failed = list((get_giveaway_manager().get_status().get("last_draw") or {}).get("failed") or [])
+    if failed and "twitch" not in failed:
+        names = " and ".join(PLATFORM_NAMES.get(p, p) for p in failed)
+        notify(message, type="warning", source="chatbot", title="Giveaway announcement didn't send",
+               hint=f"Check that you are signed in under Settings → {PLATFORM_NAMES.get(failed[0], failed[0])} and live on "
+                    f"{names}, then click Announce again.",
+               details=details or None, actions=nav_actions_settings(PLATFORM_NAMES.get(failed[0], failed[0])))
+        return
     notify(
         message,
         type="warning",
@@ -311,6 +327,8 @@ class GiveawaysPanel(ChatbotPanel):
                      f'<span class="gp-name">{esc(name)}</span>')
             if won:
                 raw_html('<span class="cx-icon gp-trophy" title="Won the last draw">emoji_events</span>')
+            if row.get("platform", "twitch") != "twitch":
+                ui.label(PLATFORM_NAMES.get(row["platform"], row["platform"])).classes("gp-badge").tooltip("The chat they entered from")
             if row.get("tickets", 1) > 1:
                 ui.label(f"×{row['tickets']}").classes("gp-badge").tooltip("Entries in the pool")
             ui.label(_ago(now - entered) if entered else "").classes("gp-when")
@@ -356,7 +374,7 @@ class GiveawaysPanel(ChatbotPanel):
                 at = datetime.fromtimestamp(draw.get("at") or time.time())
                 where = "chat and the banner" if draw.get("banner", cfg.get("announce_winners_as_banner")) else "chat"
                 note = (f"Drawn at {at:%H:%M} · announced in {where}" if draw.get("announced", True)
-                        else f"Drawn at {at:%H:%M} · the chat announcement didn't send")
+                        else f"Drawn at {at:%H:%M} · the chat announcement didn't send{_where(draw)}")
                 raw_html(f'<div class="gp-row">{icon("schedule")}<span>{esc(note)}</span></div>', "")
                 with ui.element("div").classes("gp-btns"):
                     ui.button("Announce again", icon="campaign", on_click=self._announce_again).props("outline no-caps dense color=primary")
@@ -401,7 +419,7 @@ class GiveawaysPanel(ChatbotPanel):
             self.keyword_input = ui.input(value=cfg.get("keyword") or "", placeholder="!enter").props("outlined dense").classes("gp-mono")
             self.keyword_input.on("blur", lambda: self._save_keyword())
             self.keyword_input.on("keydown.enter", lambda: self._save_keyword())
-            ui.label("Viewers send exactly this message to enter (any letter case).").classes("gp-hint")
+            ui.label("Viewers send exactly this message in Twitch, Kick or YouTube chat to enter (any letter case).").classes("gp-hint")
             with ui.element("div").classes("gp-row"):
                 ui.label("Winners per draw").classes("gp-lbl gp-grow")
                 with ui.element("div").classes("gp-step"):
@@ -488,7 +506,7 @@ class GiveawaysPanel(ChatbotPanel):
                 ("unique_winners_per_draw", "Can't win twice in one draw", "Each winner in a draw is a different viewer"),
                 ("remove_winners_from_pool", "Remove winners after a draw", "So Draw again picks someone new"),
                 ("exclude_mods", "Moderators can't enter", ""),
-                ("exclude_vips", "VIPs can't enter", ""),
+                ("exclude_vips", "VIPs can't enter", "For Twitch and Kick. YouTube has no VIPs"),
             ):
                 toggle(label, hint, bool(cfg.get(field)), lambda v, f=field: self._save(f, v))
             ui.label("Blocked viewers").classes("gp-lbl").style("margin-top: 4px")
@@ -569,7 +587,7 @@ class GiveawaysPanel(ChatbotPanel):
             notify(f"Drew {plural(len(winners), 'winner')}", type="success", source="chatbot")
         else:
             _warn_announce_failed(
-                f"Drew {plural(len(winners), 'winner')}, but the chat announcement didn't send.",
+                f"Drew {plural(len(winners), 'winner')}, but the chat announcement didn't send{_where(gm.get_status().get('last_draw') or {})}.",
                 details=gm.get_last_error(),
             )
         if self._root_gone():

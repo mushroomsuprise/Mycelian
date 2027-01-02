@@ -248,12 +248,13 @@ def _contributors_text(contributions: Any) -> str:
     return ", ".join(parts)
 
 
-def _is_own_chat_echo(user_id: Any, message: str) -> bool:
+def _is_own_chat_echo(user_id: Any, message: str, is_action: bool = False) -> bool:
     """True for chat the app itself sent (see chatbot.is_own_chat_message)."""
     try:
         from .chatbot import is_own_chat_message
 
-        return bool(is_own_chat_message(user_id, message))
+        return bool(is_own_chat_message(user_id, message)
+                    or (is_action and is_own_chat_message(user_id, f"/me {message}")))
     except Exception:
         return False
 
@@ -354,13 +355,15 @@ def _enqueue_connector_event(event_data: Dict[str, Any]) -> str:
 
 
 def _twitch_bits_event(data) -> Dict[str, Any]:
+    from .twitch_eventsub_patch import is_anonymous_cheerer
+
     event = data.event
-    is_anonymous = bool(getattr(event, "is_anonymous", False))
+    is_anonymous = is_anonymous_cheerer(event)
     return EventData.from_twitch_bits(
         bits_amount=int(str(event.bits)),
         username=(event.user_name if not is_anonymous else None) or "Anonymous",
         message=_message_text(getattr(event, "message", None)),
-        user_id=getattr(event, "user_id", None) or "",
+        user_id=(getattr(event, "user_id", None) if not is_anonymous else "") or "",
         is_anonymous=is_anonymous,
         bits_type=str(getattr(event, "type", "") or ""),
     )
@@ -421,14 +424,18 @@ async def _twitch_chat_event(data) -> Optional[Dict[str, Any]]:
 
     Messages the app itself sent (the dedicated chatbot account, or an echo of a
     message it just sent from the broadcaster account) give None, so a chat
-    connector cannot trigger itself.
+    connector cannot trigger itself. Messages from another channel in a shared chat do too.
     """
-    message = _message_text(data.event.message)
+    from .twitch_eventsub_patch import shared_chat_source, split_me_message
+
+    if shared_chat_source(data.event):
+        return None
+    message, is_action = split_me_message(_message_text(data.event.message))
     is_command = message.startswith("!")
     command = message[1:].split()[0] if is_command and len(message) > 1 else ""
     user_id = data.event.chatter_user_id
     badges = getattr(data.event, "badges", None) or []
-    if _is_own_chat_echo(user_id, message):
+    if _is_own_chat_echo(user_id, message, is_action):
         logger.debug("Skipping connector chat event for the app's own message")
         return None
 
@@ -444,7 +451,7 @@ async def _twitch_chat_event(data) -> Optional[Dict[str, Any]]:
         user_id, badges=badges, broadcaster_id=broadcaster_id
     )
 
-    return EventData.from_twitch_chat(
+    event_data = EventData.from_twitch_chat(
         username=data.event.chatter_user_name,
         message=message,
         is_command=is_command,
@@ -455,6 +462,8 @@ async def _twitch_chat_event(data) -> Optional[Dict[str, Any]]:
         is_moderator=is_moderator,
         message_id=str(getattr(data.event, "message_id", "") or ""),
     )
+    event_data["is_action"] = is_action
+    return event_data
 
 
 def _twitch_hype_train_start_event(data) -> Dict[str, Any]:

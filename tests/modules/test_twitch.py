@@ -526,11 +526,10 @@ def test_prune_recent_gift_recipients(monkeypatch):
     assert tw._recent_gift_recipients == []
 
 
-def test_take_and_peek_recent_recipient():
+def test_take_recent_recipient():
     now = time.time()
     tw._recent_gift_recipients.append({"recipient": " r1 ", "gifter_login": "g", "gifter_id": None, "ts": now})
-    assert tw._peek_matching_recent_recipient("g") == "r1"
-    assert tw._peek_matching_recent_recipient("other", "9") == ""
+    assert tw._take_matching_recent_recipient("other", "9") == ""
     assert tw._take_matching_recent_recipient("g") == "r1"
     assert tw._recent_gift_recipients == []
     # Two ambiguous matches: nothing taken.
@@ -539,7 +538,6 @@ def test_take_and_peek_recent_recipient():
         {"recipient": "b", "gifter_login": None, "gifter_id": None, "ts": now},
     ])
     assert tw._take_matching_recent_recipient("g") == ""
-    assert tw._peek_matching_recent_recipient("g") == ""
     assert len(tw._recent_gift_recipients) == 2
 
 

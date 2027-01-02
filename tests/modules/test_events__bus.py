@@ -213,3 +213,32 @@ def test_dispatch_async_awaits_the_hook_like_publish_async():
     ev = Event(platform="twitch", kind="chat", payloads={"chatbot_run": 1, "connector": 2})
     asyncio.run(bus.dispatch_async(ev))
     assert [name for name, _ in log] == ["chatbot_run", "hook", "connector"]
+
+
+def test_a_message_from_the_other_shared_chat_channel_is_shown_but_never_counted():
+    seen = []
+
+    class Any_(Sink):
+        def __init__(self, name):
+            self.name = name
+
+        def accepts(self, ev):
+            return True
+
+        def deliver(self, ev, payload):
+            seen.append(self.name)
+
+    bus = EventBus()
+    names = ["gate", "overlay_chat", "socket", "alert", "stats", "chat_pulse", "stream_sessions", "bingo", "chat_command",
+             "chat_entries", "minigames", "chatbot_events", "chatbot_run", "connector"]
+    for name in names:
+        bus.register(Any_(name))
+    bus.publish(Event("twitch", "chat", fields={"from_shared_chat": True}))
+    assert sorted(seen) == ["alert", "gate", "overlay_chat", "socket"]
+    seen.clear()
+    shared = Event("twitch", "chat", fields={"from_shared_chat": True})
+    bus.deliver(shared, {"connector": {"events": []}})  # fired while it is handled
+    assert "connector" not in seen
+    seen.clear()
+    bus.publish(Event("twitch", "chat"))
+    assert sorted(seen) == sorted(names)

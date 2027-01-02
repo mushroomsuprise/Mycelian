@@ -150,7 +150,7 @@ class Spotlight(Drawn):
 
 def spotlight_picks_for(have: Any) -> List[Tuple[str, str]]:
     """(key, label) of the Spotlight picks that make sense with these services."""
-    needs = {"bits": METRIC_NEEDS["bits"], "streak": METRIC_NEEDS["points"]}
+    needs = {"bits": METRIC_NEEDS["bits"], "streak": ("twitch",)}
     return [(key, kicker) for key, kicker, *_rest in SPOTLIGHT_PICKS if key not in needs or set(needs[key]) & set(have)]
 
 

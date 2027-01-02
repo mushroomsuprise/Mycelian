@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlparse
 import requests
 import websocket
 
+from .coerce import bool_or
 from .donation_settings import clear_secret, get_settings, set_status, update_settings
 from .hub_safe_lock import HubSafeLock
 from .reconnect import Backoff, StopSignal, run_websocket
@@ -132,6 +133,8 @@ def normalize_streamlabs_donation(item: dict) -> dict:
     avatar = first_url(item.get("avatar"), item.get("profile_image_url"))
     return {
         **({"images": {"avatar": avatar}} if avatar else {}),
+        # "Test donation" on Streamlabs' own site.
+        **({"is_test": True} if bool_or(item.get("isTest"), False) else {}),
         "username": name,
         "amount": amount,
         "currency": currency,
@@ -636,7 +639,8 @@ class StreamlabsClient:
 
     def _handle_socket_event(self, event: dict) -> None:
         for donation in iter_streamlabs_donations(event):
-            if self._deduper.accept_live(donation):
+            # Tests are often the same tip again, and must not hide a real one.
+            if donation.get("is_test") or self._deduper.accept_live(donation):
                 self._emit(donation)
 
     def _emit(self, donation: dict) -> None:
@@ -650,6 +654,7 @@ class StreamlabsClient:
             source="streamlabs",
             event_id=donation["event_id"],
             **({"images": donation["images"]} if donation.get("images") else {}),
+            **({"is_test": True} if donation.get("is_test") else {}),
         )
 
     def _poll_loop(self) -> None:

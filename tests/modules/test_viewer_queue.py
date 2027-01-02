@@ -32,7 +32,8 @@ def store(monkeypatch):
 def queue(store, monkeypatch):
     q = vq.ViewerQueue(clock=Clock())
     q.said, q.emits = [], []
-    monkeypatch.setattr(q, "_say", lambda text: q.said.append(text) if text else None)
+    q.chats = []
+    monkeypatch.setattr(q, "_say", lambda text, platforms=None: (q.said.append(text), q.chats.append(platforms)) if text else None)
     monkeypatch.setattr(q, "_emit", lambda: q.emits.append(q.state()))
     q.load()
     q.settings.enabled = True
@@ -144,3 +145,58 @@ def test_join_and_pick_fire_connector_triggers(queue, connector_events):
                                                             "random": False, "queue_size": 0})
     count = len(connector_events)
     assert queue.pick() == [] and len(connector_events) == count  # nobody waiting: nothing fires
+
+
+def kick(q, text, user="Ann", uid="5", badges="", platform="kick"):
+    q.on_chat({"username": user, "user_id": uid, "message": text, "badges": badges, "platform": platform})
+
+
+def test_the_answer_goes_to_the_chat_the_viewer_wrote_in(queue):
+    queue.settings.enabled = True
+    queue.set_open(True)
+    assert queue.chats == [None]  # for everyone: say_in_chat gets the live chats
+    queue.chats.clear()
+    kick(queue, "!join")
+    kick(queue, "!position")
+    kick(queue, "!join", user="Yuki", uid="UC1", platform="youtube")
+    kick(queue, "!leave", user="Yuki", uid="UC1", platform="youtube")
+    chat(queue, "Tim", "!join")
+    assert queue.chats == [("kick",), ("kick",), ("youtube",), ("youtube",), ("twitch",)]
+
+
+def test_picked_viewers_are_called_in_their_own_chats(queue):
+    queue.settings.enabled = True
+    queue.set_open(True)
+    queue.settings.pick_count = 2
+    kick(queue, "!join")
+    kick(queue, "!join", user="Yuki", uid="UC1", platform="youtube")
+    queue.pick()
+    assert queue.said[-1] == "You're up: @Ann, @Yuki!" and queue.chats[-1] == {"kick", "youtube"}
+
+
+def test_the_same_id_on_two_platforms_takes_two_places(queue):
+    queue.settings.enabled = True
+    queue.set_open(True)
+    kick(queue, "!join", user="Ann", uid="5")
+    queue.on_chat({"username": "Tim", "user_id": "5", "message": "!join"})
+    assert [e["key"] for e in queue.entries] == ["kick:5", "5"]
+
+
+def test_a_place_saved_before_keys_named_the_platform_is_kept(queue):
+    queue.settings.enabled = True
+    queue.is_open = True
+    queue.entries = [{"key": "5", "name": "Ann", "note": ""}]
+    kick(queue, "!position")
+    assert queue.said[-1] == "@Ann you're #1 of 1 in the queue."
+    kick(queue, "!join")
+    assert len(queue.entries) == 1
+
+
+def test_open_and_close_go_to_every_live_chat_where_viewers_can_join(monkeypatch):
+    sent = []
+    monkeypatch.setattr(vq, "live_chats", lambda commands=False: ["twitch", "kick"] if commands else [])
+    monkeypatch.setattr(vq, "say_in_chat", lambda text, source, platforms=None: sent.append((text, platforms)))
+    q = vq.ViewerQueue()
+    q._say("Open!")
+    q._say("@Ann hi", ("kick",))
+    assert sent == [("Open!", ["twitch", "kick"]), ("@Ann hi", ("kick",))]

@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 5;
+  var VERSION = 6;
   if (window.MycelianFeed && window.MycelianFeed.version >= VERSION) { return; }
 
   var FILTERS = [
@@ -48,6 +48,12 @@
     giftmember: ['card_giftcard', 'var(--color-event-giftmember, var(--color-success))', 'Gift', 'giftsubs', 'gifted memberships'],
     superchat: ['chat', 'var(--color-event-superchat, var(--color-success))', 'Super Chat', 'donations', 'sent a Super Chat'],
     supersticker: ['sticky_note_2', 'var(--color-event-supersticker, var(--color-warning))', 'Super Sticker', 'donations', 'sent a Super Sticker'],
+    upgrade: ['upgrade', 'var(--color-event-sub, var(--color-info))', 'Sub upgrade', 'subs', 'moved to a paid sub'],
+    payforward: ['volunteer_activism', 'var(--color-event-giftsub, var(--color-success))', 'Paid forward', 'giftsubs', 'is paying forward a gifted sub'],
+    bitsbadge: ['military_tech', 'var(--color-event-bits, var(--color-warning))', 'Bits badge', 'bits', 'earned a new bits badge'],
+    charity: ['favorite_border', 'var(--color-event-donation, var(--color-success))', 'Charity', 'donations', 'donated to charity'],
+    kicks: ['bolt', 'var(--color-event-bits, var(--color-warning))', 'Kicks', 'bits', 'sent Kicks'],
+    jewels: ['redeem', 'var(--color-event-superchat, var(--color-success))', 'Jewels', 'donations', 'sent Jewels'],
     alert: ['notifications', 'var(--color-event-other, var(--color-primary))', 'Alert', '', 'alert']
   };
   var ALIASES = {
@@ -57,7 +63,9 @@
     hype_train_progress: 'hype', hype_train_end: 'hype', modiversary: 'modiversary', membership: 'member',
     member: 'member', 'member milestone': 'milestone', member_milestone: 'milestone', 'gift membership': 'giftmember',
     gift_membership: 'giftmember', 'super chat': 'superchat', superchat: 'superchat', 'super sticker': 'supersticker',
-    supersticker: 'supersticker'
+    supersticker: 'supersticker', hype_train_level: 'hype', sub_upgrade: 'upgrade', upgrade: 'upgrade', pay_it_forward: 'payforward',
+    payforward: 'payforward', bits_badge: 'bitsbadge', bitsbadge: 'bitsbadge', charity_donation: 'charity', charity: 'charity',
+    kicks: 'kicks', youtube_gift: 'jewels', jewels: 'jewels'
   };
   var TW = '<svg class="plat" viewBox="0 0 24 24" aria-label="Twitch"><path fill="#9146FF" d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg>';
   var SL = '<svg class="plat" viewBox="0 0 24 24" aria-label="Streamlabs"><path fill="#80F5D2" d="M8.6878 1.3459a1.365 1.365 0 0 0-.2734.0058c-.528.066-1.0133.1616-1.4843.3086A10.0568 10.0568 0 0 0 .3208 8.2697c-.147.471-.2445.9583-.3105 1.4863-.091.734.431 1.4041 1.166 1.4961.734.091 1.404-.43 1.496-1.164.05-.406.119-.7316.209-1.0196A7.3736 7.3736 0 0 1 7.727 4.221c.288-.09.6145-.157 1.0195-.207.735-.092 1.255-.7631 1.164-1.4981a1.3394 1.3394 0 0 0-1.2226-1.17Zm4.0488 5.2226c-2.629 0-3.9432.0007-4.9472.5117A4.684 4.684 0 0 0 5.7406 9.131c-.512 1.004-.5117 2.3183-.5117 4.9473v4.289c0 1.502-.001 2.2542.291 2.8282.257.505.6679.9149 1.1719 1.1719.574.292 1.326.291 2.828.291h6.9706c2.628 0 3.9442.0012 4.9472-.5098a4.6883 4.6883 0 0 0 2.0507-2.0508c.512-1.004.5117-2.3182.5117-4.9472v-1.0723c0-2.629.0003-3.9433-.5117-4.9473a4.6883 4.6883 0 0 0-2.0507-2.0508c-1.003-.511-2.3193-.5117-4.9472-.5117zm.537 6.7051c.741 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5988 1.3399-1.3398 1.3399-.74 0-1.3418-.5999-1.3418-1.3399v-2.6836c0-.74.6018-1.3398 1.3418-1.3398zm5.3632 0c.74 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5999 1.3399-1.3399 1.3399-.741 0-1.3398-.5999-1.3398-1.3399v-2.6836c0-.74.5989-1.3398 1.3398-1.3398z"/></svg>';
@@ -149,6 +157,8 @@
     sub: ['months in advance', 'mo up front'], resub: ['months paid ahead', 'mo ahead'],
     gift: ['months gifted', 'mo gift'], each: ['months each', 'mo each']
   };
+  /* Kinds without an on-screen alert. */
+  var NO_REPLAY = ['upgrade', 'payforward', 'bitsbadge', 'charity', 'modiversary'];
   /* Fallback for payloads without a precomputed row (older senders). */
   function rowFromAlert(a) {
     if (a && a.row && a.row.kind) { return a.row; }
@@ -156,6 +166,7 @@
     a = a || {};
     var kind = kindOf(a.badge_type) !== 'alert' ? kindOf(a.badge_type) : kindOf(a.type || a.alert_type);
     if (kind === 'bits' && String(a.power_up_type || '').trim()) { kind = 'powerup'; }
+    if (kind === 'bits' && String(a.source || '').toLowerCase() === 'kick') { kind = 'kicks'; }
     var m = meta(kind);
     var user = a.username || String(a.message || '').split(/\s+/)[0] || 'Someone';
     var what = String(a.message || '');
@@ -168,6 +179,7 @@
     var capKind = !months ? '' : (kind === 'giftsub' ? (parseInt(a.gift_qty, 10) > 1 ? 'each' : 'gift') : (kind === 'resub' ? 'resub' : 'sub'));
     var dur = months ? months + ' ' + DURATION_CAPTIONS[capKind][0] : '';
     return {
+      can_replay: !!id && NO_REPLAY.indexOf(kind) === -1,
       id: id || ('row-' + Math.round(ts * 1000)), alert_id: id, kind: kind, icon: m[0], color: m[1], label: m[2],
       filter: m[3], user: user, what: what, amount: '', tier: null, msg: a.user_message || '', ts: ts,
       months: months, duration: dur, duration_short: months ? months + ' ' + DURATION_CAPTIONS[capKind][1] : '', duration_kind: capKind,
@@ -672,7 +684,7 @@
   Feed.prototype.rowHtml = function (it) {
     var a = it.row, st = this.s.settings, q = this.s.queue, tag = it.tag;
     var queued = tag && tag.state === 'queued', playing = tag && tag.state === 'playing';
-    var replayable = !!a.alert_id && !a.synthetic;
+    var replayable = !!a.alert_id && !a.synthetic && a.can_replay !== false;
     var isNew = !a.restored && !a.synthetic && st.new_minutes > 0 && (nowSec() - Number(a.ts || 0)) < st.new_minutes * 60;
     var tierTxt = a.tier ? esc(a.tier) : '';
     var ico = st.icons ? '<span class="ico">' + mi(a.icon) + (tierTxt ? '<span class="tb">' + tierTxt + '</span>' : '') + '</span>' : '';

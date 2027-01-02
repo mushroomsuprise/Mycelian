@@ -1069,7 +1069,8 @@ class StatisticsManager:
                 raid, watch_streak, connector, chatbot_command, chatbot_event, quote_redeem,
                 chat_message, giveaway_entry, giveaway_win, giveaway_draw_complete,
                 poll_complete, poll_win, prediction_complete, prediction_win, game_unlock,
-                game_completed, game_started, game_milestone).
+                game_completed, game_started, game_milestone, kicks, jewels,
+                sub_upgrade, charity).
             amount: Numeric amount (bits, gift quantity, points, etc.).
             alert_name: Name of the alert that was triggered.
             unit: What ``amount`` is in, when that differs (a tip's currency, a sub's tier).

@@ -251,3 +251,13 @@ def test_the_last_board_is_kept_for_overlays_that_load_later(make):
     assert again.state()["last_board"] == after["last_board"]
     game.start()
     assert "last_board" not in game.state()
+
+
+def test_new_events_tick_the_squares_they_belong_to(make):
+    game = make(size=3, squares=nine(s1={"when": "sub"}, s2={"when": "bits", "amount": 100}))
+    game.start()
+    game.on_event("youtube_gift", {"amount": 50})
+    assert not game.find_square("Square 2")["done"]
+    game.on_event("youtube_gift", {"amount": 100})
+    game.on_event("twitch_sub_upgrade", {"upgrade_type": "prime"})
+    assert game.find_square("Square 2")["done"] and game.find_square("Square 1")["done"]

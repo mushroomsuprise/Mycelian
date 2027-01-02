@@ -406,3 +406,39 @@ def test_a_game_that_starts_while_the_last_one_ends_still_runs(monkeypatch):
     g._thread = mg.threading.current_thread()
     g._run()  # no game is on, so the thread says goodbye
     assert waits == [1] and g._thread is None
+
+
+def test_kick_subs_gifts_kicks_and_rewards_count_like_twitchs(game):
+    tug(game, bits_weight=1, sub_weight=500, points_weight=0.01, win_lead=0)
+    for event, fields in (("kick_subscription", {"months": 9}), ("kick_gift_subscription", {"count": 3}),
+                          ("kick_kicks_gifted", {"amount": 250}), ("kick_reward", {"cost": 1000, "status": "pending"}),
+                          ("kick_reward", {"cost": 9000, "status": "rejected"})):
+        game.on_event(event, {"username": "Ann", "user_id": "5", **fields})
+    assert game.players["kick:5"]["value"] == 500 + 1500 + 250 + 10
+
+
+def test_a_kick_gift_without_an_id_goes_to_the_player_of_that_name(game):
+    tug(game, teams=["Red", "Blue"], win_lead=0)
+    game.on_chat({"username": "Ann", "user_id": "5", "message": "!pull blue", "platform": "kick"})
+    game.on_chat({"username": "Ann", "user_id": "5", "message": "!pull red"})  # another Ann, on Twitch
+    game.on_event("kick_kicks_gifted", {"username": "ann", "user_id": "", "amount": 100})
+    assert set(game.players) == {"kick:5", "5"}
+    assert game.players["kick:5"]["value"] == 110 and game.players["5"]["value"] == 10  # a pull is 10
+
+
+def test_the_kick_events_exist_and_carry_their_amount():
+    from modules import connector_variables
+
+    for event, (counts_as, field) in mg.KICK_EVENTS.items():
+        known = {v["key"] for v in connector_variables.variables_for(event)}
+        assert known, event
+        assert not field or field in known
+        assert counts_as in ("bits", "subscription", "gift_subscription", "channel_point_redemption")
+
+
+def test_games_speak_in_every_live_chat_where_viewers_can_play(monkeypatch):
+    sent = []
+    monkeypatch.setattr(mg, "live_chats", lambda commands=False: ["twitch", "kick"] if commands else [])
+    monkeypatch.setattr(mg, "say_in_chat", lambda text, source, platforms=None: sent.append((text, platforms)))
+    mg.MiniGames()._say("Go!")
+    assert sent == [("Go!", ["twitch", "kick"])]

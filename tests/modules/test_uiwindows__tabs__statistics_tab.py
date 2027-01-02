@@ -521,4 +521,4 @@ def test_the_image_leaves_out_what_is_not_connected(ctx):
     tab = tabmod.StatisticsTab()
     tab.have = ctx.have
     _highlights, _source, extra = tab._export_inputs(tab.date_range())
-    assert {"bits"} <= set(extra["hidden_kpis"]) and {"cheerers", "points"} <= set(extra["hidden_boards"]) and "clips" in extra["hidden_sections"]
+    assert {"bits"} <= set(extra["hidden_kpis"]) and {"cheerers"} <= set(extra["hidden_boards"]) and "clips" in extra["hidden_sections"]

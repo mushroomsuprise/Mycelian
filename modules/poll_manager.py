@@ -148,7 +148,7 @@ def earliest_category(message: str, categories: List[Dict[str, Any]]) -> Optiona
 def voter_identity(msg_dict: Dict[str, Any]) -> str:
     """Stable ``platform:id`` key. Twitch is the default when platform is omitted."""
     platform = str(msg_dict.get("platform") or msg_dict.get("source") or "").strip().lower()
-    if platform not in ("twitch", "youtube"):
+    if platform not in ("twitch", "youtube", "kick"):
         platform = "twitch"
     user_id = str(msg_dict.get("userid") or msg_dict.get("user_id") or "").strip()
     username = str(msg_dict.get("username") or "").strip().lower()
@@ -1373,9 +1373,10 @@ class PollManager:
                 )
         if config.get("announce_winners_in_chat"):
             try:
+                from .broadcast import can_post_in
                 from .chatbot import dispatch_chatbot_response
 
-                dispatch_chatbot_response(message, ["twitch", "youtube"])
+                dispatch_chatbot_response(message, ["twitch", "youtube"] + (["kick"] if can_post_in("kick") else []))
             except Exception as exc:
                 logger.error("Poll winner chat failed: %s", exc, exc_info=True)
 

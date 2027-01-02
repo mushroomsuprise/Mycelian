@@ -69,6 +69,7 @@ socket.on('connect', () =&gt; {
     <tr><td><code>next_alert</code></td><td>The next alert in the queue should play</td><td>Alert object (below)</td></tr>
     <tr><td><code>instant_alert</code></td><td>An alert that skips the queue</td><td>Alert object</td></tr>
     <tr><td><code>activity_feed_alert</code></td><td>An alert to list in the Activity Feed</td><td>Alert object</td></tr>
+    <tr><td><code>activity_feed_row</code></td><td>An event that only belongs in the Activity Feed, such as a sub upgrade or a Hype Train level. The chat overlay leaves it out.</td><td>Alert object</td></tr>
     <tr><td><code>alert_complete_ack</code></td><td>Reply to your <code>alert_complete</code></td><td><code>{ queue_seq }</code></td></tr>
     <tr><td><code>alerts_skip_alert</code></td><td>An alert was skipped. Stop it now if <code>queue_seq</code> is the one you are showing.</td><td><code>{ queue_seq, alert_id, source }</code></td></tr>
     <tr><td><code>instant_alert_replay</code></td><td>An alert was replayed from the Activity Feed (the instant-alert copy of a replay)</td><td>Alert object with <code>is_replay: true</code></td></tr>

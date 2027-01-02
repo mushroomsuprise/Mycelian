@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+import uuid
 from collections import OrderedDict
 from typing import Any, Dict, Optional, Tuple
 
@@ -54,6 +55,7 @@ def build_donation(
     images: Optional[Dict[str, str]] = None,
     sticker_id: str = "",
     user_id: str = "",
+    is_test: bool = False,
 ) -> Tuple[object, Dict[str, Any]]:
     """The donation alert matched in the user's currency, and the event-bus payloads for it.
 
@@ -61,6 +63,7 @@ def build_donation(
     trigger and Statistics always; with ``enqueue`` also the alert (stored, queued, instant
     alert and Activity Feed). A failed queue shows a notice and skips the instant alert and
     the feed row. *images* are picture links the service sent (see :mod:`alert_images`).
+    *is_test*: a test tip from the service's own site does everything but count in Statistics.
     """
     donor = (username or "").strip() or "Anonymous"
     note = (message or "").strip()
@@ -112,6 +115,7 @@ def build_donation(
         # Not an AlertObj field: rides along on the object, the stored record,
         # instant_alert and the feed row so every surface labels it a Super Sticker.
         alert.is_supersticker = True
+    alert.is_test = bool(is_test)
 
     payloads: Dict[str, Any] = {
         "chatbot_events": _chatbot_payload(
@@ -124,6 +128,10 @@ def build_donation(
     connector = _connector_event(
         donor, match_amount, match_currency, note, source, original_amount, source_currency, phrase
     )
+    if is_test:
+        del payloads["stats"]
+        if connector is not None:
+            connector["is_test"] = True
     if connector is not None:
         payloads["connector"] = {"events": [connector]}
     if enqueue:
@@ -136,6 +144,7 @@ def build_donation(
                 _instant_payload(alert, source, phrase),
                 **({"images": images} if images else {}),
                 **({"sticker_id": sticker_id} if sticker_id else {}),
+                **({"is_test": True} if is_test else {}),
             ),
             "feed": _feed_kwargs(alert, phrase),
             "abort_on_enqueue_failure": True,
@@ -155,13 +164,17 @@ def emit_donation_alert(
     enqueue: bool = True,
     is_supersticker: bool = False,
     images: Optional[Dict[str, str]] = None,
+    is_test: bool = False,
 ) -> Optional[object]:
     """Match a donation alert in the user's currency and show it.
 
     Chatbot and connector donation events still fire when ``enqueue`` is false,
     so a disabled YouTube alert switch does not drop the chatbot event.
-    Returns the alert, or None for a donation already handled.
+    Returns the alert, or None for a donation already handled. Test tips always
+    play, also when the service repeats their id, and never count in Statistics.
     """
+    if is_test:
+        event_id = f"test-{uuid.uuid4().hex}"
     if event_id and _remember_event(f"{source}:{event_id}"):
         logger.debug("Skipping duplicate donation %s:%s", source, event_id)
         return None
@@ -178,6 +191,7 @@ def emit_donation_alert(
         enqueue=enqueue,
         is_supersticker=is_supersticker,
         images=images,
+        is_test=is_test,
     )
     report = publish(Event(
         source,

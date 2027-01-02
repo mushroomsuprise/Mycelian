@@ -887,3 +887,15 @@ def test_end_to_end_save_round_trip(env, m):
     assert again.get_greeting_by_user_id("u1").username == "Ann"
     assert again.quote_cooldown_seconds == 4 and again.add_quote_permission == "vip"
     assert isinstance(again.get_all_greetings()["" + next(iter(again.greetings))], Greeting)
+
+
+def test_a_reply_that_waits_for_a_lookup_uses_the_callers_delivery(m, env, lookups, chat):
+    """Sent later from another thread, it still goes where the caller's other replies go."""
+    m.events["l"] = _evt("l", "kick_follow", response_text="It is {temp}", lookup={"id": "weather"})
+    got = []
+    with cm.event_replies_through(got.append):
+        assert m.process_event(EventType.KICK_FOLLOW, {"username": "Ann"}) is None
+    env.threads[-1].run()
+    assert got == [("It is 20C", ["twitch"], [], "chat")] and chat.sent == []
+    m._fill_in_and_deliver([("Hi", ["twitch"], [], "chat")], {}, got.append)
+    assert got[-1] == [("Hi", ["twitch"], [], "chat")]

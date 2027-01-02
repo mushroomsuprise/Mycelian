@@ -4,7 +4,8 @@
 """
 MIT License — same as repository root.
 
-Runtime patches for twitchAPI gaps (EventSub payloads, sign-in scopes and token refresh):
+Runtime patches for twitchAPI gaps (EventSub payloads, sign-in scopes and token refresh), and a few
+helpers that read EventSub payloads (anonymous cheers, /me messages, shared chat):
 
 1. ChannelChatNotificationData omits Twitch's ``watch_streak`` and ``modiversary``
    payload fields, so TwitchObject drops them during deserialization.
@@ -19,7 +20,11 @@ Runtime patches for twitchAPI gaps (EventSub payloads, sign-in scopes and token 
    viewer who hides their streak.
 6. AuthScope omits ``channel:manage:clips`` (Get Clips Download), so it could neither be
    requested nor recognised on a token.
-7. ``Twitch.refresh_used_token`` keeps its "a refresh is running" flag set when the refresh
+7. ChannelModerateData omits the ``shared_chat_*`` actions (what a moderator of another channel in a
+   shared chat did), so a message they removed stayed on the overlays.
+8. PayItForwardNoticeMetadata omits who the sub was passed on to, and ChannelChatNotificationData
+   which channel of a shared chat a notice comes from.
+9. ``Twitch.refresh_used_token`` keeps its "a refresh is running" flag set when the refresh
    fails, so every later refresh waits forever. The app token refresh does the same.
 
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-chat-notification-event
@@ -27,6 +32,7 @@ https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelhype_tra
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-chat-message-event
 https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelbitsuse
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-subscription-message-event
+https://dev.twitch.tv/docs/eventsub/reference/channel-moderation#channel-moderate-v2
 https://dev.twitch.tv/docs/authentication/scopes/
 """
 
@@ -34,19 +40,27 @@ from __future__ import annotations
 
 import functools
 import logging
-from typing import Any, Awaitable, Callable, List, Optional
+import re
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from twitchAPI.eventsub.base import EventSubBase
 from twitchAPI.object.base import TwitchObject
 from twitchAPI.object.eventsub import (
     ChannelBitsUseData,
     ChannelChatNotificationData,
+    ChannelModerateData,
     ChannelSubscriptionMessageData,
     ChatMessageFragment,
     HypeTrainData,
     HypeTrainEndData,
     HypeTrainEndEvent,
     HypeTrainEvent,
+    ModerateMetadataBan,
+    ModerateMetadataDelete,
+    ModerateMetadataTimeout,
+    ModerateMetadataUnban,
+    ModerateMetadataUntimeout,
+    PayItForwardNoticeMetadata,
 )
 from twitchAPI.twitch import Twitch
 from twitchAPI.type import AuthScope
@@ -122,6 +136,56 @@ class CustomPowerUpData(TwitchObject):
 # twitchAPI TwitchObject reads __annotations__ directly and cannot resolve
 # postponed (string) annotations from ``from __future__ import annotations``.
 CustomPowerUpData.__annotations__ = {"title": str, "reward_id": str}
+
+
+# ----- reading what the payloads don't say outright
+
+# The account Twitch uses for anonymous cheers.
+_ANONYMOUS_CHEERER_ID = "407665396"
+_ANONYMOUS_CHEERER_LOGIN = "ananonymouscheerer"
+
+
+def is_anonymous_cheerer(event: Any) -> bool:
+    """Whether the bits in a channel.cheer or channel.bits.use event are anonymous.
+
+    Only channel.cheer says so itself. channel.bits.use has no user then, or Twitch's own account.
+    """
+    if bool(getattr(event, "is_anonymous", False)):
+        return True
+    user_id = str(getattr(event, "user_id", "") or "")
+    names = [str(getattr(event, key, "") or "").lower() for key in ("user_login", "user_name")]
+    if not user_id and not any(names):
+        return True
+    return user_id == _ANONYMOUS_CHEERER_ID or _ANONYMOUS_CHEERER_LOGIN in names
+
+
+_ME_MESSAGE_RE = re.compile("\x01ACTION ?(.*?)\x01?", re.DOTALL)
+
+
+def split_me_message(text: Any) -> tuple:
+    """(what the viewer wrote, whether it was sent with /me).
+
+    Twitch wraps the text of a /me message in control characters. Its fragments have no wrapper.
+    """
+    match = _ME_MESSAGE_RE.fullmatch(text) if isinstance(text, str) else None
+    return (match.group(1), True) if match else (text, False)
+
+
+def shared_chat_source(event: Any) -> Optional[Dict[str, str]]:
+    """The other channel a shared chat message or notice was sent in; None when it was sent in this one."""
+    source_id = getattr(event, "source_broadcaster_user_id", None)
+    if not isinstance(source_id, str) or not source_id:
+        return None
+    if source_id == str(getattr(event, "broadcaster_user_id", "") or ""):
+        return None
+    login = str(getattr(event, "source_broadcaster_user_login", "") or "")
+    return {
+        "source_channel": str(getattr(event, "source_broadcaster_user_name", "") or "") or login,
+        "source_channel_login": login,
+    }
+
+
+# ----- the patches
 
 
 def _force_annotation(cls: type, field: str, desired: Any, patched_attr: str) -> None:
@@ -240,6 +304,35 @@ def _merge_annotations(cls: type, extra: dict) -> None:
         if key not in merged:
             merged[key] = value
     cls.__annotations__ = merged
+
+
+def ensure_channel_moderate_shared_chat_patch() -> None:
+    """Read the ``shared_chat_*`` actions of ``channel.moderate``. They look like the normal ones."""
+    _merge_annotations(ChannelModerateData, {
+        "source_broadcaster_user_id": Optional[str],
+        "source_broadcaster_user_login": Optional[str],
+        "source_broadcaster_user_name": Optional[str],
+        "shared_chat_ban": Optional[ModerateMetadataBan],
+        "shared_chat_unban": Optional[ModerateMetadataUnban],
+        "shared_chat_timeout": Optional[ModerateMetadataTimeout],
+        "shared_chat_untimeout": Optional[ModerateMetadataUntimeout],
+        "shared_chat_delete": Optional[ModerateMetadataDelete],
+    })
+
+
+def ensure_channel_chat_notification_source_patch() -> None:
+    """Read who a gifted sub was passed on to (None: the whole community), and which channel of a
+    shared chat a notice comes from (None: this one)."""
+    _merge_annotations(PayItForwardNoticeMetadata, {
+        "recipient_user_id": Optional[str],
+        "recipient_user_name": Optional[str],
+        "recipient_user_login": Optional[str],
+    })
+    _merge_annotations(ChannelChatNotificationData, {
+        "source_broadcaster_user_id": Optional[str],
+        "source_broadcaster_user_login": Optional[str],
+        "source_broadcaster_user_name": Optional[str],
+    })
 
 
 def ensure_hype_train_v2_patch() -> None:

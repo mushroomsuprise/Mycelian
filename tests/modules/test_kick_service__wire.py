@@ -60,7 +60,7 @@ def test_our_own_message_with_an_emote_is_still_recognised(svc):  # noqa: F811
     assert connectors(svc) == []
 
 
-@pytest.mark.parametrize("name", ["chatroom_updated", "reward_redeemed", "kicks_leaderboard"])
+@pytest.mark.parametrize("name", ["chatroom_updated", "kicks_leaderboard"])
 def test_other_frames_are_ignored(svc, name):  # noqa: F811
     send(svc, name)
     assert svc.events == []
@@ -131,7 +131,79 @@ def test_a_gift_counts_every_sub_and_not_only_the_named_viewers(svc):  # noqa: F
 def test_a_big_gift_in_two_parts_is_one_alert(svc):  # noqa: F811
     send(svc, "gifted_subs_first_part")
     send(svc, "gifted_subs_second_part")
-    assert [c["count"] for c in connectors(svc)] == [150]
+    assert [c["count"] for c in connectors(svc)] == [150] and len(alerts(svc)) == 1
+    gift, rest = svc.events
+    assert set(rest.payloads) == {"stats"}  # only who else got one
+    got = [call for ev in (gift, rest) for call in ev.payloads["stats"]]
+    assert [(args[0], who["username"], who["amount"]) for _name, args, who in got] == [
+        ("giftsub", "MorelSupport", 150), ("giftsub_received", "d_viewer", 1), ("giftsub_received", "e_viewer", 1)]
+
+
+def test_a_gift_to_one_viewer_names_them(svc):  # noqa: F811
+    send(svc, "gifted_subs", gifted_usernames=["a_viewer"], gifted_total=1)
+    send(svc, "gifted_subs")
+    one, many = alerts(svc)
+    for part in (vars(one["obj"]), one["stored"], one["instant"], one["feed"]):
+        assert part["recipient"] == "a_viewer"
+    assert many["feed"]["recipient"] == "" and many["feed"]["recipients"] == "a_viewer, b_viewer, c_viewer"
+
+
+def test_kicks_name_the_gift_and_who_sent_it(svc):  # noqa: F811
+    send(svc, "kicks_gifted")
+    (alert,), (ev,) = alerts(svc), svc.events
+    for part in (alert["stored"], alert["instant"], alert["feed"]):
+        assert (part["gift_name"], part["source"]) == ("Rage Quit", "kick")
+    assert ev.user_id == ev.payloads["stats"][0][2]["user_id"] == connectors(svc)[0]["user_id"] == "505"
+
+
+def test_statistics_and_connectors_hear_of_the_emotes(svc):  # noqa: F811
+    from modules import emote_stats
+    from modules.emote_catalog import EmoteCatalog
+
+    send(svc, "chat_emotes")
+    assert connectors(svc)[0]["emotes"] == "KEKW,KEKW,POLICE"
+    text = svc.events[0].payloads["stats"][1][2]["message"]
+    counted = emote_stats.find("kick", text, (), EmoteCatalog(Path("nowhere.json")))
+    assert {(e.service, e.id, e.name): n for e, n in counted.items()} == {
+        ("kick", "37226", "KEKW"): 2, ("kick", "37230", "POLICE"): 1}
+
+
+def test_a_reply_says_what_it_answers(svc):  # noqa: F811
+    send(svc, "chat", type="reply", metadata={
+        "original_sender": {"id": 502, "username": "SporeSprout"},
+        "original_message": {"id": "01a2bf3c-0002", "content": "so good [emote:37226:KEKW]"}})
+    send(svc, "chat", id="x2")
+    reply, plain = svc.events
+    assert reply.payloads["overlay_chat"]["msg"]["reply"] == {
+        "parent_message_id": "01a2bf3c-0002", "parent_message_body": "so good KEKW", "parent_user_name": "SporeSprout",
+        "parent_user_login": "sporesprout", "thread_message_id": "01a2bf3c-0002"}
+    assert reply.payloads["stats"][1][2]["reply_to"] == ("502", "SporeSprout")
+    assert "reply" not in plain.payloads["overlay_chat"]["msg"] and "reply_to" not in plain.payloads["stats"][1][2]
+
+
+def test_a_reward_reaches_every_destination(svc):  # noqa: F811
+    svc.settings.chatbot_events_enabled = True
+    send(svc, "reward_redeemed", user_input="Drink [emote:1:Water]")
+    (ev,) = svc.events
+    (fields,), ((etype, said),) = connectors(svc), ev.payloads["chatbot_events"]["events"]
+    assert (fields["event_type"], fields["username"], fields["user_id"], fields["reward_title"], fields["user_input"]) == (
+        "kick_reward", "LilTruffle", "504", "Hydrate", "Drink Water")
+    assert (fields["cost"], fields["status"]) == (0, "")  # this frame doesn't have them
+    assert etype.value == "kick_reward" and (said["reward_title"], said["message"]) == ("Hydrate", "Drink Water")
+    assert ev.payloads["stats"] == [("record_event", ["point_redeem"], {
+        "username": "LilTruffle", "amount": 0, "platform": "kick", "user_id": "504", "alert_name": "Hydrate"})]
+    feed = ev.payloads["alert"]["feed"]
+    assert (feed["badge_type"], feed["source"], feed["user_message"]) == ("points", "kick", "Drink Water")
+
+
+def test_one_redemption_counts_once_whatever_its_status_becomes(svc):  # noqa: F811
+    webhook_names = {"reward_title": None, "reward": {"id": "r1", "title": "Hydrate", "cost": 100}}
+    send(svc, "reward_redeemed", id="red-1", status="pending", **webhook_names)
+    send(svc, "reward_redeemed", id="red-1", status="accepted", **webhook_names)
+    send(svc, "reward_redeemed", id="red-2", status="pending", **webhook_names)
+    send(svc, "reward_redeemed")
+    send(svc, "reward_redeemed")  # without an id: redeemed twice
+    assert [(c["cost"], c["status"]) for c in connectors(svc)] == [(100, "pending"), (100, "pending"), (0, ""), (0, "")]
 
 
 @pytest.mark.parametrize("name", ["subscription", "host", "gifted_subs", "kicks_gifted"])
@@ -197,6 +269,59 @@ def test_a_stream_that_ended_while_disconnected_is_ended_on_reconnect(svc, sessi
     assert not svc.live and [ev.kind for ev in svc.events] == ["stream_offline"]
     lookup(svc, livestream=None)
     assert len(svc.events) == 1  # said once
+
+
+LIVE = {"id": 11, "is_live": True, "session_title": "Spores", "start_time": "2026-12-28 18:00:00"}
+
+
+def kinds(svc):  # noqa: F811
+    return [ev.kind for ev in svc.events]
+
+
+def started(svc, stream_id=11):  # noqa: F811
+    svc.on_frame(json.dumps({"event": "App\\Events\\StreamerIsLive", "channel": "channel.9",
+                             "data": json.dumps({"livestream": {"id": stream_id, "session_title": "Spores"}})}))
+
+
+def test_a_stream_that_started_while_disconnected_is_told_on_reconnect(svc, sessions):  # noqa: F811
+    lookup(svc, livestream=None)
+    lookup(svc, livestream=LIVE)
+    assert kinds(svc) == ["stream_online"] and connectors(svc)[0]["title"] == "Spores"
+    assert sessions[-1][:2] == ("live", "kick") and sessions[-1][2] > 0  # with the real start time
+    lookup(svc, livestream=LIVE)
+    started(svc)
+    assert kinds(svc) == ["stream_online"]  # said once, whoever says it again
+
+
+def test_a_start_the_websocket_told_is_not_told_again(svc, sessions):  # noqa: F811
+    lookup(svc, livestream=None)
+    started(svc)
+    started(svc)
+    lookup(svc, livestream=LIVE)
+    lookup(svc, livestream=LIVE)
+    assert kinds(svc) == ["stream_online"]
+    lookup(svc, livestream=dict(LIVE, id=12))  # it ended and another one started meanwhile
+    assert kinds(svc) == ["stream_online"] * 2
+
+
+def test_a_stream_found_at_the_first_look_can_still_be_announced_once(svc, sessions):  # noqa: F811
+    lookup(svc, livestream=LIVE)
+    assert svc.live and svc.events == []
+    started(svc)  # Mycelian connected in the seconds before Kick told
+    started(svc)
+    assert kinds(svc) == ["stream_online"]
+
+
+def test_another_channel_starts_without_the_old_ones_stream(svc, sessions):  # noqa: F811
+    lookup(svc, livestream=LIVE)
+    other = ks.settings_from_dict({**vars(svc.settings), "channel_slug": "robin"})
+    svc.save_settings(other, restart=False)
+    assert not svc.live
+    svc.http.routes = [("GET", "/channels/robin", Resp(200, {"id": 8, "chatroom": {"id": 2}, "livestream": dict(LIVE, id=99)}))]
+    assert svc.resolve_channel() and svc.live and svc.events == []  # it was live already: no news
+    svc.http.routes[0][2]._body["livestream"] = None
+    svc.resolve_channel()
+    assert kinds(svc) == ["stream_offline"]
 
 
 def test_a_stream_that_ended_while_mycelian_was_closed_ends_its_report_quietly(svc, sessions):  # noqa: F811

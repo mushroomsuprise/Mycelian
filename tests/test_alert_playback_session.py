@@ -127,10 +127,12 @@ class AlertPlaybackSessionTests(unittest.TestCase):
         self.assertFalse(session.note_playing("sid-other", "roulette", now=self.t0))
         self.assertTrue(session.note_playing("sid-boo", "boo game", now=self.t0))
 
-    def test_disconnect_counts_as_done(self) -> None:
+    def test_disconnect_counts_as_done_after_the_wait(self) -> None:
         session = self._session()
         session.note_playing("sid-a", "alerts", now=self.t0)
-        self.assertTrue(session.note_disconnect("sid-a", now=self.t0 + 0.2))
+        self.assertFalse(session.note_disconnect("sid-a", now=self.t0 + 0.2))
+        self.assertFalse(session.tick(now=self.t0 + 5.1))
+        self.assertTrue(session.tick(now=self.t0 + 5.3))
         self.assertTrue(session.finished)
 
     def test_silent_sid_dropped(self) -> None:

@@ -214,6 +214,9 @@
     <tr><td><strong>VIP added or removed</strong> *</td><td>Viewer, Viewer's login name, Viewer's user ID, Added</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{added}</code></td></tr>
     <tr><td><strong>Moderator added or removed</strong> *</td><td>Viewer, Viewer's login name, Viewer's user ID, Added</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{added}</code></td></tr>
     <tr><td><strong>Watch streak shared</strong></td><td>Username, Streams in a row, Channel points they got, Their message</td><td><code>{username}</code> <code>{user_id}</code> <code>{streak_count}</code> <code>{channel_points}</code> <code>{message}</code></td></tr>
+    <tr><td><strong>Sub upgraded</strong></td><td>Username, Login name, Upgraded from (prime / gift), New tier, Who gave the gifted sub, Their message</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{upgrade_type}</code> <code>{tier}</code> <code>{gifter_name}</code> <code>{message}</code></td></tr>
+    <tr><td><strong>Gifted sub paid forward</strong></td><td>Username, Login name, Who gave them their sub, Who gets one now, Their message</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{gifter_name}</code> <code>{recipient_name}</code> <code>{message}</code></td></tr>
+    <tr><td><strong>Bits badge earned</strong></td><td>Username, Login name, Bits badge, Their message</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{threshold}</code> <code>{message}</code></td></tr>
     <tr><td><strong>Creator goal progress</strong></td><td>Goal type, Goal description, Now, Target, Percent done, Started or progress (begin / progress)</td><td><code>{goal_type}</code> <code>{description}</code> <code>{current_amount}</code> <code>{target_amount}</code> <code>{percent}</code> <code>{stage}</code></td></tr>
     <tr><td><strong>Creator goal ended</strong></td><td>Goal type, Goal description, Final amount, Target, Percent done, Goal reached (true/false)</td><td><code>{goal_type}</code> <code>{description}</code> <code>{current_amount}</code> <code>{target_amount}</code> <code>{percent}</code> <code>{is_achieved}</code></td></tr>
     <tr><td><strong>Subscription ended</strong></td><td>Username, Login name, Tier (1-3)</td><td><code>{username}</code> <code>{user_login}</code> <code>{user_id}</code> <code>{tier}</code></td></tr>
@@ -245,7 +248,8 @@
     <tr><td><strong>Gifted memberships</strong></td><td>Gifter, Number of gifts, Membership level</td><td><code>{username}</code> (the gifter) <code>{gift_count}</code> <code>{quantity}</code> <code>{member_level}</code></td></tr>
     <tr><td><strong>Super Chat</strong></td><td>Amount, Currency, Username, Message, Amount as shown</td><td><code>{username}</code> <code>{amount}</code> <code>{currency}</code> <code>{display_amount}</code> (e.g. $5.00) <code>{message}</code></td></tr>
     <tr><td><strong>Super Sticker</strong></td><td>Same as Super Chat</td><td>Same as Super Chat</td></tr>
-    <tr><td><strong>Stream went live</strong></td><td>—</td><td>—</td></tr>
+    <tr><td><strong>Jewels gift</strong></td><td>Username, Gift, Jewels, Times in a row, Channel ID</td><td><code>{username}</code> <code>{gift_name}</code> <code>{amount}</code> <code>{combo_count}</code> <code>{user_id}</code></td></tr>
+    <tr><td><strong>Stream went live</strong></td><td>—</td><td><code>{title}</code> <code>{url}</code></td></tr>
     <tr><td><strong>Stream ended</strong></td><td>—</td><td>—</td></tr>
     </tbody>
     </table></div>
@@ -257,12 +261,13 @@
     <div class="hx-table-wrap"><table>
     <thead><tr><th>Trigger</th><th>Condition fields</th><th>Variables</th></tr></thead>
     <tbody>
-    <tr><td><strong>Chat message</strong></td><td>Username, Message, Starts with ! (true/false), Command word (without !), Badges, User ID, Message ID</td><td><code>{username}</code> <code>{message}</code> <code>{is_command}</code> <code>{command}</code> <code>{badges}</code> <code>{user_id}</code> <code>{message_id}</code></td></tr>
+    <tr><td><strong>Chat message</strong></td><td>Username, Message, Starts with ! (true/false), Command word (without !), Badges, Emotes used, User ID, Message ID</td><td><code>{username}</code> <code>{message}</code> <code>{is_command}</code> <code>{command}</code> <code>{badges}</code> <code>{emotes}</code> <code>{user_id}</code> <code>{message_id}</code></td></tr>
     <tr><td><strong>New follower</strong></td><td>Username</td><td><code>{username}</code></td></tr>
     <tr><td><strong>Subscription</strong></td><td>Username, Months</td><td><code>{username}</code> <code>{months}</code></td></tr>
     <tr><td><strong>Gifted subs</strong></td><td>Username, Subs gifted, Who got them</td><td><code>{username}</code> (the gifter) <code>{count}</code> <code>{recipients}</code></td></tr>
     <tr><td><strong>Host / raid</strong></td><td>Username, Viewers, Message</td><td><code>{username}</code> <code>{viewers}</code> <code>{message}</code></td></tr>
     <tr><td><strong>Kicks gifted</strong></td><td>Username, Kicks, Gift, Message</td><td><code>{username}</code> <code>{amount}</code> <code>{gift_name}</code> <code>{message}</code></td></tr>
+    <tr><td><strong>Channel points reward</strong></td><td>Username, Reward, What they typed, Channel points, Status</td><td><code>{username}</code> <code>{reward_title}</code> <code>{user_input}</code> <code>{cost}</code> <code>{status}</code> <code>{user_id}</code></td></tr>
     <tr><td><strong>Stream went live</strong></td><td>Title</td><td><code>{title}</code></td></tr>
     <tr><td><strong>Stream ended</strong></td><td>—</td><td>—</td></tr>
     </tbody>

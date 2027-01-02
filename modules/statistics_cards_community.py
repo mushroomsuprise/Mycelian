@@ -120,10 +120,19 @@ def _amounts_note(q: Query) -> str:
     return q.counted_since("amounts", "Amounts are")
 
 
-def _tips(q: Query) -> CardData:
-    rows = [{"username": currency.upper(), "value": round(total, 2), "text": format_money(total, currency), "viewer": False,
-             "detail": f"{n:,} tip{'s' if n != 1 else ''}"} for currency, n, total in community.by_label(q.manager, q.rng, ("donation",), "unit", q.without)]
-    return CardData(rows=rows, unit="received", note=_amounts_note(q), empty="No tips in this range.")
+def _money(types: Tuple[str, ...], one: str, empty: str) -> Callable[[Query], CardData]:
+    """Totals per currency, for events whose amount is money."""
+    def read(q: Query) -> CardData:
+        rows = [{"username": currency.upper(), "value": round(total, 2), "text": format_money(total, currency), "viewer": False,
+                 "detail": f"{n:,} {one}{'s' if n != 1 else ''}"}
+                for currency, n, total in community.by_label(q.manager, q.rng, types, "unit", q.without)]
+        return CardData(rows=rows, unit="received", note=_amounts_note(q), empty=empty)
+
+    return read
+
+
+_tips = _money(("donation",), "tip", "No tips in this range.")
+_charity = _money(("charity",), "donation", "No charity donations in this range.")
 
 
 def _tippers(q: Query) -> CardData:
@@ -154,6 +163,15 @@ def _tiers(q: Query) -> CardData:
         counts[_TIERS.get(tier.upper(), tier)] += n
     rows = [{"username": tier, "value": n, "viewer": False} for tier, n in counts.most_common()]
     return CardData(rows=rows, unit="subs", total=sum(counts.values()), note=_amounts_note(q), empty="No subs in this range yet.")
+
+
+_UPGRADES = {"prime": "From Prime", "gift": "From a gifted sub"}
+
+
+def _upgrades(q: Query) -> CardData:
+    rows = [{"username": _UPGRADES.get(how, how), "value": n, "viewer": False}
+            for how, n, _total in community.by_label(q.manager, q.rng, ("sub_upgrade",), "unit", q.without)]
+    return CardData(rows=rows, unit="upgrades", total=sum(r["value"] for r in rows), empty="No sub upgrades in this range.")
 
 
 def _rewards(q: Query) -> CardData:
@@ -206,6 +224,10 @@ SUPPORT_CARDS: List[CardSpec] = [
     _support("sub_months", "Longest subscribers", "workspace_premium", _top(("resub",), "max", "months", note=True), _LISTS, _CHAT, rows=10,
              platforms=_CHAT),
     _support("sub_tiers", "Subs by tier", "stars", _tiers, ("donut", "bars", "table"), _TWITCH),
-    _support("rewards", "Favorite rewards", "toll", _rewards, RANKED, _TWITCH, rows=10),
+    _support("sub_upgrades", "Sub upgrades", "upgrade", _upgrades, ("donut", "bars", "table"), _TWITCH,
+             sub="Prime and gifted subs that became paid ones"),
+    _support("charity", "Charity donations", "favorite_border", _charity, ("list", "table"), _TWITCH),
+    _support("top_jewels", "Most Jewels given", "redeem", _top(("jewels",), "sum", "Jewels"), _LISTS, ("youtube",), rows=10),
+    _support("rewards", "Favorite rewards", "toll", _rewards, RANKED, ("twitch", "kick"), rows=10, platforms=("twitch", "kick")),
     _support("hype_record", "Hype train record", "train", _hype, ("facts",), _TWITCH, ranged=False),
 ]

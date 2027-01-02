@@ -119,7 +119,7 @@ def test_frames_subscribe_pong_and_route(svc):
     show = ev.payloads["overlay_chat"]
     assert show["msg"]["platform"] == "kick" and show["flag"] == "EnableKickChat"
     assert ev.payloads["gate"] == {"msg": show["msg"], "mode": "check"}
-    assert ev.payloads["chat_command"] == {"msg": show["msg"], "origin": "kick"}
+    assert ev.payloads["chat_command"] == {"msg": show["msg"], "origin": "kick", "lane": "kick"}
     (conn,) = connectors(svc)
     assert conn["event_type"] == "kick_chat_message" and conn["command"] == "hello"
     assert ev.payloads["connector"]["fire_when_blocked"] is True
@@ -148,6 +148,7 @@ def test_events_become_alerts_and_connectors(svc):
     svc.handle("follow", {"username": "f2"})
     last = alerts(svc)[-1]
     assert last["obj"] is None and last["instant"] is None and last["feed"]["username"] == "f2"
+    assert last["feed"]["alert_id"] is None  # nothing is stored, so there is nothing to replay
     svc.handle("online", {"title": "T"})
     assert svc.live and connectors(svc)[-1]["event_type"] == "kick_stream_online"
     assert svc.events[-1].kind == "stream_online"
@@ -242,6 +243,7 @@ def test_send_chat_prefers_the_bot_and_refreshes(svc):
     assert svc.send_chat("hi " * 300)
     assert posts[0]["headers"]["Authorization"] == "Bearer botnew"
     assert posts[0]["json"]["broadcaster_user_id"] == 77 and len(posts[0]["json"]["content"]) == 500
+    assert " ".join(p["json"]["content"] for p in posts) == ("hi " * 300).strip()
     svc.http.routes = [("POST", "/public/v1/chat", lambda kw: posts.append(kw) or Resp(401 if "botnew" in kw["headers"]["Authorization"] else 200, {}))]
     assert svc.send_chat("again")  # the bot failed; the channel account posted
     assert posts[-1]["headers"]["Authorization"] == "Bearer main"
@@ -270,6 +272,7 @@ def test_own_kick_messages_dont_trigger_connectors(svc):
     # and the command keeps its case like Twitch chat.
     assert [c["message"] for c in conns] == ["!Hello there"] and conns[0]["command"] == "Hello"
     assert sum("overlay_chat" in ev.payloads for ev in svc.events) == 2
+    assert ["chat_command" in ev.payloads for ev in svc.events] == [False, True]  # nor does it run a command
     # The same text later (a viewer typing it) counts again.
     svc.handle("chat", {"id": "e3", "username": "Viewer", "user_id": "5", "message": "Thanks for the follow!"})
     assert len(connectors(svc)) == 2
@@ -461,3 +464,56 @@ def test_another_channel_name_drops_the_old_channels_ids(svc, monkeypatch):
     assert svc.resolve_channel() is False  # Kick blocks the lookup (404): nothing old is read instead
     svc.save_settings(ks.KickSettings(enabled=True, channel_slug="mika", chatroom_id="777"))
     assert svc.settings.chatroom_id == "777"  # typed in together with the name
+
+
+@pytest.fixture
+def signed_in(svc):
+    svc.settings.broadcaster_user_id, svc.settings.access_token, svc.settings.token_expires_at = "77", "main", 9e12
+    return svc
+
+
+def test_every_part_of_a_long_reply_is_recognised_as_our_own(signed_in):
+    svc, posts = signed_in, []
+    svc.http.routes += [("POST", "/public/v1/chat", lambda kw: posts.append(kw["json"]["content"]) or Resp(200, {}))]
+    assert svc.send_chat("!hug " * 200)  # two equal parts
+    assert len(posts) == 2 and all(len(p) <= ks.CHAT_LIMIT for p in posts)
+    for n, text in enumerate([*posts, posts[0]]):
+        svc.handle("chat", {"id": f"e{n}", "username": "Me", "user_id": "77", "message": text})
+    assert ["chat_command" in ev.payloads for ev in svc.events] == [False, False, True]
+
+
+def test_a_long_reply_fails_when_a_part_is_not_sent(signed_in):
+    svc, posts = signed_in, []
+    svc.http.routes += [("POST", "/public/v1/chat", lambda kw: posts.append(kw) or Resp(200 if len(posts) != 2 else 500))]
+    assert not svc.send_chat("word " * 300)
+    assert len(posts) == 2  # the third part would make no sense without the second
+
+
+def test_a_message_kick_accepts_but_doesnt_post_is_a_failure(signed_in):
+    answer = {"data": {"is_sent": False, "message_id": ""}, "message": "OK"}
+    signed_in.http.routes += [("POST", "/public/v1/chat", Resp(200, answer))]
+    assert not signed_in.send_chat("Hello!") and not signed_in.is_own_echo("Hello!")
+    answer["data"]["is_sent"] = True
+    assert signed_in.send_chat("Hello!")
+
+
+def test_rewards_find_their_alert_by_name(svc, monkeypatch):
+    from modules import alertutils
+
+    entry = {"alert_name": "Hydrate!", "twitch_reward_id": "tw-1", "enable_alert": True, "gif_name": "water.gif"}
+    monkeypatch.setattr(alertutils, "alert_state_manager", alertutils.AlertStateManager())
+    monkeypatch.setattr(alertutils.alert_state_manager, "initialize", lambda: None)
+    monkeypatch.setattr(alertutils.alert_state_manager, "get_alerts_by_type", lambda kind, **kw: {"tw-1": entry})
+    svc.handle("reward", {"username": "a", "title": "hydrate! ", "user_input": "now", "cost": 50})
+    svc.handle("reward", {"username": "a", "title": "Dance", "user_input": "", "cost": 0})
+    entry["enable_alert"] = False
+    svc.handle("reward", {"username": "a", "title": "Hydrate!", "user_input": ""})
+    found, unknown, off = alerts(svc)
+    assert (found["obj"].alert_type, found["obj"].gif_name, found["obj"].point_cost, found["obj"].message) == ("point", "water.gif", 50, "now")
+    assert found["stored"]["twitch_reward_id"] == "tw-1" and found["instant"]["type"] == "points"
+    for payload in (unknown, off):  # like Twitch: kept and sent to overlays, but not queued
+        assert payload["obj"] is None and payload["stored"]["alert_id"] == payload["alert_id"] == payload["instant"]["alert_id"]
+    svc.settings.alerts_enabled = False
+    svc.handle("reward", {"username": "a", "title": "Hydrate!", "user_input": ""})
+    silent = alerts(svc)[-1]
+    assert (silent["obj"], silent["stored"], silent["instant"], silent["feed"]["alert_id"]) == (None, None, None, None)

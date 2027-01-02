@@ -29,7 +29,8 @@ import json
 import logging
 import threading
 import time
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from collections import deque
+from typing import Any, Deque, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import database_manager
 from .connector_actions import create_action
@@ -51,6 +52,9 @@ LONG_KEYS_S = 1.0
 _current_run: "contextvars.ContextVar[Optional[asyncio.Task]]" = contextvars.ContextVar("connector_current_run", default=None)
 # Most events a backed-up queue holds before the oldest are dropped.
 MAX_QUEUED_EVENTS = 1000
+# Events that come in while the connectors are still starting wait here and run once they are up.
+MAX_HELD_EVENTS = 200
+HELD_EVENT_SECONDS = 120.0
 
 
 def _runs_long(connector: Connector) -> bool:
@@ -236,6 +240,9 @@ class ConnectorManager:
         self.connector_thread = None
         self.connector_loop: Optional[asyncio.AbstractEventLoop] = None
         self.is_running = False
+        self._stopped = False  # by stop(); before the first start, events are held for it
+        self._starting = False  # start() is still reading the connectors
+        self._held_events: Deque[Tuple[float, Dict[str, Any]]] = deque(maxlen=MAX_HELD_EVENTS)
         self._lock = HubSafeRLock()
         self.hotkey_listener = get_listener()
         self._loop_mismatch_errors = 0
@@ -276,19 +283,28 @@ class ConnectorManager:
             logger.warning("Connector manager is already running")
             return
 
+        self._starting = True
         self.is_running = True
+        self._stopped = False
         logger.info("Starting connector manager")
 
         # Load connectors from database
-        self.load_connectors()
+        try:
+            self.load_connectors()
+        finally:
+            self._starting = False
         # Event processing runs only on the dedicated connector thread
         # (see start_connector_thread); do not attach tasks to NiceGUI's loop.
         self.processing_task = None
-        # Started again after stop(): stop() dropped the queue, so rebuild it
-        # on the connector loop (thread-safe) or events would be dropped.
+        # The loop can be up already: its thread started first, or this is a start after
+        # stop(), which dropped the queue. Get events going there (thread-safe).
         loop = self.connector_loop
-        if loop is not None and loop.is_running() and self.event_queue is None:
-            loop.call_soon_threadsafe(self.ensure_processing_task)
+        if loop is not None and loop.is_running():
+            loop.call_soon_threadsafe(self._begin_processing)
+
+    def _begin_processing(self) -> None:
+        self.ensure_processing_task()
+        self._replay_held_events()
 
     def _reset_event_pipeline(self, loop: asyncio.AbstractEventLoop) -> None:
         """Bind a fresh queue + single processing task to the connector loop."""
@@ -302,6 +318,39 @@ class ConnectorManager:
         self.processing_task = loop.create_task(self._process_events())
         self._scheduler_task = loop.create_task(self._connector_scheduler_loop())
         self._loop_mismatch_errors = 0
+        loop.call_soon(self._replay_held_events)
+
+    def hold_event(self, event_data: Dict[str, Any]) -> bool:
+        """Keep an event that came in before the connector loop runs (app start, or a loop restart).
+
+        Held events run in order once the loop is up; ones that waited too long are dropped. False
+        when connectors were stopped. Safe from any thread and never waits.
+        """
+        if self._stopped:
+            return False
+        self._held_events.append((time.monotonic(), event_data))
+        loop = self.connector_loop
+        if self.is_running and loop is not None and loop.is_running() and self.event_queue is not None:
+            # The loop came up in the meantime: its own replay may have been just before this one.
+            try:
+                loop.call_soon_threadsafe(self._replay_held_events)
+            except RuntimeError:
+                pass  # the loop closed again; its next start replays
+        return True
+
+    def _replay_held_events(self) -> None:
+        """Queue the held events, oldest first (on the connector loop)."""
+        if not self.is_running or self._starting or self.event_queue is None:
+            return  # start() replays them
+        stale = 0
+        while self._held_events:
+            held_at, event_data = self._held_events.popleft()
+            if time.monotonic() - held_at > HELD_EVENT_SECONDS:
+                stale += 1
+                continue
+            self._put_event_nowait(event_data)
+        if stale:
+            logger.info("Dropped %d connector events that waited too long for the start", stale)
 
     def start_connector_thread(self):
         """Start connector processing in a separate thread with its own event loop.
@@ -414,7 +463,7 @@ class ConnectorManager:
     def _schedule_event_on_connector_loop(self, event_data: Dict[str, Any]) -> bool:
         """Enqueue an event on the connector thread's loop (thread-safe)."""
         loop = self.connector_loop
-        if loop is None or not loop.is_running() or self.event_queue is None:
+        if loop is None or not loop.is_running() or self.event_queue is None or self._starting:
             return False
 
         def _put() -> None:
@@ -467,6 +516,8 @@ class ConnectorManager:
             return
 
         self.is_running = False
+        self._stopped = True
+        self._held_events.clear()
         logger.info("Stopping connector manager")
 
         if self.processing_task:

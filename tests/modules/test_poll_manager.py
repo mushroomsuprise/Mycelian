@@ -266,7 +266,8 @@ def test_earliest_category_skips_non_dicts_and_misses():
     [
         ({"platform": "YouTube", "userid": "7"}, "youtube:7"),
         ({"source": "twitch", "user_id": "9"}, "twitch:9"),
-        ({"platform": "kick", "username": " Bob "}, "twitch:bob"),
+        ({"platform": "kick", "username": " Bob "}, "kick:bob"),
+        ({"platform": "streamlabs", "username": "Bob"}, "twitch:bob"),
         ({}, ""),
     ],
 )
@@ -1300,3 +1301,15 @@ def test_start_and_stop_fire_connector_triggers(env, clock, monkeypatch):
     m.stop_poll("poll")
     assert seen[-1] == ("chatbot_poll_ended", {"template": "poll", "winner": "Yes", "winner_votes": 1,
                                                "total_votes": 1, "options": "Yes, No"})
+
+
+@pytest.mark.parametrize("signed_in,targets", [(False, ["twitch", "youtube"]), (True, ["twitch", "youtube", "kick"])])
+def test_the_winner_is_posted_on_kick_too_when_signed_in(env, monkeypatch, signed_in, targets):
+    from modules import broadcast, chatbot
+
+    sent = []
+    monkeypatch.setattr(broadcast, "can_post_in", lambda platform: signed_in)
+    monkeypatch.setattr(chatbot, "dispatch_chatbot_response", lambda text, where: sent.append(where))
+    m = _ready_poll(env, announce_winners_in_chat=True)
+    m._announce("poll", {"winners": [{"name": "A", "keyword": "#a", "votes": 1}]})
+    assert sent == [targets]

@@ -67,6 +67,7 @@
             var REPLAY_REASONS = {
                 not_found: "Its saved details were cleaned up or couldn't be read.",
                 no_config: "There's no alert set up for this kind of event any more.",
+                no_alert: 'This kind of event has no on-screen alert.',
                 missing_id: 'It was saved without the details needed to play it again.',
                 forbidden: 'Only this computer can replay alerts.'
             };
@@ -206,9 +207,10 @@
                 if (feed.mode() === 'person' && before !== 'person') { watchPerson(); }
             });
 
-            socket.on('activity_feed_alert', function (alertData) {
-                feed.set('add', alertData);
-            });
+            function addToFeed(alertData) { feed.set('add', alertData); }
+            socket.on('activity_feed_alert', addToFeed);
+            // Events the chat overlay doesn't write a line for
+            socket.on('activity_feed_row', addToFeed);
 
             socket.on('condensed_view_alerts', function (data) {
                 lastPersonAt = Date.now();

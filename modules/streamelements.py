@@ -5,6 +5,9 @@
 The old realtime.streamelements.com gateway is Socket.IO v2 and drops modern
 clients before any tip arrives. Astro is a plain WebSocket. Only tip topics
 are subscribed, so follows and subs stay on the Twitch connection.
+
+Neither socket repeats what it sent while it was down, so after a reconnect the
+list of recent tips is read for the ones that came in meanwhile.
 """
 
 from __future__ import annotations
@@ -16,6 +19,8 @@ import ssl
 import threading
 import time
 import uuid
+from datetime import datetime
+from email.utils import parsedate_to_datetime
 from typing import Any, Optional
 from urllib.parse import quote
 
@@ -33,9 +38,17 @@ logger = logging.getLogger(__name__)
 ASTRO_URL = "wss://astro.streamelements.com/"
 REALTIME_URL = "wss://realtime.streamelements.com/socket.io/?EIO=4&transport=websocket"
 CHANNELS_ME = "https://api.streamelements.com/kappa/v2/channels/me"
+TIPS_URL = "https://api.streamelements.com/kappa/v2/tips/{channel}"
+TIPS_PAGE = 25
+TIPS_PAGES = 8  # looked through at most after an outage
 TIP_TOPICS = ("channel.tips", "channel.tips.moderation")
+# What each tip is called on: Astro (the tips list has the same ids) and the realtime socket.
+ASTRO_FEED, REALTIME_FEEDS = "astro", ("realtime latest", "realtime activity")
 # How long one tip can take to arrive on both sockets and still count as one tip.
 TIP_MATCH_SECONDS = 600.0
+# A tip this old in the list won't arrive on a socket anymore.
+TIP_SETTLED_SECONDS = 60.0
+TIPS_REMEMBERED = 500
 
 _client: Optional["StreamElementsClient"] = None
 _start_lock = HubSafeLock()
@@ -264,15 +277,18 @@ class TipMatcher:
         self._lock = HubSafeLock()
         self._tips: list[dict] = []
 
-    def is_repeat(self, tip: dict, feed: str) -> bool:
-        """True when *tip* was already seen, on another feed or with the same id."""
+    def is_repeat(self, tip: dict, feed: str, age: float = 0.0) -> bool:
+        """True when *tip* was already seen, on another feed or with the same id.
+
+        *age*: how many seconds ago it was given, for a tip read from the list of recent tips.
+        """
         donor = str(tip.get("username") or "").strip().casefold()
         cents = round(_tip_amount(tip.get("amount")) * 100)
         currency = str(tip.get("currency") or "").strip().upper()
         tip_id = str(tip.get("event_id") or "")
-        now = time.monotonic()
+        at = time.monotonic() - age
         with self._lock:
-            self._tips = [seen for seen in self._tips if now - seen["at"] < TIP_MATCH_SECONDS]
+            del self._tips[:-TIPS_REMEMBERED]
             if tip_id:
                 for seen in self._tips:
                     if tip_id in seen["ids"]:
@@ -280,6 +296,8 @@ class TipMatcher:
                         return True
             for seen in self._tips:
                 if feed in seen["feeds"] or (donor, cents) != (seen["donor"], seen["cents"]):
+                    continue
+                if abs(at - seen["at"]) >= TIP_MATCH_SECONDS:
                     continue
                 if currency and seen["currency"] and currency != seen["currency"]:
                     continue
@@ -292,10 +310,28 @@ class TipMatcher:
                 "cents": cents,
                 "currency": currency,
                 "ids": {tip_id} if tip_id else set(),
-                "feeds": {feed},
-                "at": now,
+                # The next equal tip on a socket is a new one when this one is long over.
+                "feeds": {feed, *(REALTIME_FEEDS if age > TIP_SETTLED_SECONDS else ())},
+                "at": at,
             })
             return False
+
+
+def _tip_time(data: Any) -> float:
+    """When StreamElements says a tip was given (its own clock), 0 when it doesn't."""
+    text = str(data.get("createdAt") or "") if isinstance(data, dict) else ""
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return 0.0
+
+
+def _server_time(response: Any) -> float:
+    """StreamElements' clock at the moment it answered; this computer's may be wrong."""
+    try:
+        return parsedate_to_datetime(response.headers["Date"]).timestamp()
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return time.time()
 
 
 class StreamElementsClient:
@@ -312,6 +348,9 @@ class StreamElementsClient:
         self._reconnect_token = ""
         self._realtime_authenticated = False
         self._lock = HubSafeLock()
+        self._missed_lock = HubSafeLock()
+        # When the newest tip from before this run was given, None until the list was read once.
+        self._history_until: Optional[float] = None
 
     def status(self) -> str:
         return get_settings().streamelements_connection_status or "Disconnected"
@@ -342,6 +381,7 @@ class StreamElementsClient:
             if stopping:
                 # Clearing the old signal could revive a worker that is still closing.
                 self._stop = StopSignal()
+                self._history_until = None  # maybe another channel
             self._realtime_authenticated = False
             self._gate = TipGate()
             if not astro_alive:
@@ -370,6 +410,65 @@ class StreamElementsClient:
 
     def _note_connected(self) -> None:
         set_status("streamelements", "Connected", "")
+        self._look_for_missed()
+
+    # ----- tips from while the connection was down -----------------------------------------
+
+    def _look_for_missed(self) -> None:
+        """Read the recent tips on a thread: the sockets go on meanwhile."""
+        threading.Thread(target=self._read_missed, args=(self._stop,), name="StreamElementsMissed", daemon=True).start()
+
+    def _read_missed(self, stop: Any) -> None:
+        """Show the tips given while no socket was open. The first time only says what is history."""
+        with self._missed_lock:
+            if stop.is_set():
+                return
+            try:
+                first = self._history_until is None
+                found = self._recent_tips(0.0 if first else self._history_until, 1 if first else TIPS_PAGES)
+                if found is None or stop.is_set():
+                    return
+                if first:
+                    self._history_until = max((_tip_time(data) for data, _age in found), default=0.0)
+                    return
+                # The newest is first in the list; tips show in the order they were given.
+                for data, age in reversed(found):
+                    donation = self._gate.consider(data)
+                    if donation:
+                        self._emit_once(donation, ASTRO_FEED, age)
+            except Exception:
+                logger.warning("StreamElements tips from before the reconnect could not be read", exc_info=True)
+
+    def _recent_tips(self, after: float, pages: int) -> Optional[list]:
+        """[(tip, seconds ago)] given after *after*, newest first. None when StreamElements doesn't say."""
+        settings = get_settings()
+        jwt = settings.streamelements_jwt.strip()
+        channel = settings.streamelements_channel_id.strip() or channel_id_from_jwt(jwt)
+        if not jwt or not channel:
+            return None
+        found: list = []
+        for page in range(pages):
+            try:
+                response = requests.get(
+                    TIPS_URL.format(channel=quote(channel, safe="")),
+                    headers={"Authorization": f"Bearer {jwt}", "Accept": "application/json"},
+                    params={"sort": "-createdAt", "limit": TIPS_PAGE, "offset": page * TIPS_PAGE},
+                    timeout=20,
+                )
+                payload = response.json() if response.status_code == 200 else None
+            except (requests.RequestException, ValueError) as exc:
+                logger.warning("StreamElements recent tips could not be read: %s", type(exc).__name__)
+                return None
+            rows = payload.get("docs") if isinstance(payload, dict) else None
+            if not isinstance(rows, list):
+                logger.warning("StreamElements recent tips: HTTP %s", response.status_code)
+                return None
+            now = _server_time(response)
+            new = [(row, max(0.0, now - _tip_time(row))) for row in rows if _tip_time(row) > after]
+            found += new
+            if len(new) < TIPS_PAGE:
+                break
+        return found
 
     def _note_failure(self, status: str, error: str) -> None:
         if self._realtime_authenticated and status not in {
@@ -589,11 +688,11 @@ class StreamElementsClient:
         donation = self._gate.consider(data)
         if not donation:
             return
-        self._emit_once(donation, "astro")
+        self._emit_once(donation, ASTRO_FEED)
 
-    def _emit_once(self, donation: dict, feed: str) -> None:
+    def _emit_once(self, donation: dict, feed: str, age: float = 0.0) -> None:
         """Alert a real tip unless another feed already delivered it."""
-        repeat = self._matcher.is_repeat(donation, feed)
+        repeat = self._matcher.is_repeat(donation, feed, age)
         logger.info(
             "StreamElements tip from %s %.2f %s (%s, id %s)%s",
             donation["username"],
@@ -619,6 +718,7 @@ class StreamElementsClient:
             source="streamelements",
             event_id=event_id,
             **({"images": donation["images"]} if donation.get("images") else {}),
+            **({"is_test": True} if donation.get("is_test") else {}),
         )
 
     def _realtime_loop(self) -> None:
@@ -703,10 +803,10 @@ class StreamElementsClient:
                 return
             if name == "event:test":
                 logger.info("StreamElements test tip from %s", donation["username"])
-                self._emit_normalized(donation)
+                self._emit_normalized({**donation, "is_test": True})
                 return
             latest = payload.get("listener") == "tip-latest"
-            self._emit_once(donation, "realtime latest" if latest else "realtime activity")
+            self._emit_once(donation, REALTIME_FEEDS[0 if latest else 1])
 
         def on_error(_ws, error) -> None:
             text = str(error)

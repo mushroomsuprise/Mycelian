@@ -143,10 +143,31 @@
  "obs_scene_changed": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "obs_scene_changed",
     "scene_name": "Main",
     "source": "obs",
     "timestamp": "<v>"
+   }
+  ],
+  "socket:obs_scene_changed": [
+   {
+    "previous_scene": "",
+    "scene": "Main"
+   }
+  ],
+  "socket:stream_state": [
+   {
+    "live": false,
+    "now": "<v>",
+    "obs": {
+     "connected": true,
+     "muted": {},
+     "recording": false,
+     "scene": "Main"
+    },
+    "platforms": [],
+    "started_at": 0
    }
   ]
  },

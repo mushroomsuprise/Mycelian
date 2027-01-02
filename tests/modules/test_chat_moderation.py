@@ -28,7 +28,8 @@ def mod(monkeypatch):
     monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     m = cm.ChatModeration(clock=Clock())
     m.said = []
-    monkeypatch.setattr(m, "_say", lambda text: m.said.append(text) if text else None)
+    m.chats = []
+    monkeypatch.setattr(m, "_say", lambda text, platform="twitch": (m.said.append(text), m.chats.append(platform)) if text else None)
     monkeypatch.setattr(cm, "_chatbot_user_id", lambda: "bot1")
     m.load()
     m.settings.enabled = True
@@ -234,3 +235,103 @@ def test_a_running_action_is_held_until_it_is_done(mod, monkeypatch):
         assert mod._tasks == set()
 
     asyncio.run(run())
+
+
+def test_kick_and_youtube_owners_and_mods_are_exempt_but_not_a_twitch_id(mod, monkeypatch):
+    from modules import chatbot_core
+
+    monkeypatch.setattr(chatbot_core, "_broadcaster_user_id", lambda: "42")
+    mod.settings.links.enabled = True
+    for platform in ("kick", "youtube"):
+        for badges in ("broadcaster/1", "moderator/1"):
+            assert mod.check(msg("www.evil.com/x", badges=badges, platform=platform)) is None
+        for own_twitch_id in ("bot1", "42"):  # another person's account there
+            assert mod.check(msg("www.evil.com/x", user_id=own_twitch_id, platform=platform)).filter == "links"
+
+
+def test_permits_and_repeats_are_kept_per_platform(mod):
+    mod.settings.links.enabled = mod.settings.spam.enabled = True
+    mod.check(msg("!permit @Two Words", user="Boss", badges="moderator/1", platform="youtube"))
+    assert mod.chats == ["youtube"]
+    assert mod.check(msg("www.evil.com/x", user="Two Words")).filter == "links"  # a Twitch viewer
+    assert mod.check(msg("www.evil.com/x", user="@Two Words", platform="youtube")) is None
+    for platform in ("twitch", "kick", "youtube"):
+        assert mod.check(msg("same text", user="Ann", platform=platform)) is None
+    assert mod.recent[0]["platform"] == "twitch" and mod.recent[0]["action"] == "delete"
+
+
+@pytest.fixture
+def youtube_actions(monkeypatch):
+    from types import SimpleNamespace
+
+    from modules import youtube
+    from modules.events import lanes
+
+    done = []
+    monkeypatch.setattr(youtube, "moderate_chat", lambda action, **kw: done.append((action, kw)) or True, raising=False)
+    monkeypatch.setattr(lanes, "get_lane", lambda name: SimpleNamespace(submit=lambda fn: fn()))
+    return done
+
+
+def test_youtube_is_only_acted_on_when_that_is_turned_on(mod, youtube_actions):
+    assert cm.settings_from_dict({"enabled": True}).youtube_actions is False  # saved before the switch existed
+    mod.settings.links.enabled = True
+    message = msg("www.evil.com/x", platform="youtube")
+    mod.act_on_youtube(mod.check(message), message)
+    assert youtube_actions == [] and mod.said == [] and mod.recent[0]["action"] == "hide"
+    mod.settings.youtube_actions = True
+    mod.act_on_youtube(mod.check(message), message)
+    assert youtube_actions == [("delete", {"message_id": "m1", "user_id": "u1", "seconds": 0})]
+    assert mod.said == ["Viewer, please ask before posting links."] and mod.chats == ["youtube"]
+
+
+def test_youtube_timeouts_warn_first_and_warn_only_calls_nothing(mod, youtube_actions):
+    mod.settings.youtube_actions = True
+    mod.settings.links.enabled, mod.settings.links.action, mod.settings.links.timeout_seconds = True, "timeout", 30
+    message = msg("www.evil.com/x", platform="youtube")
+    for _ in range(2):
+        mod.act_on_youtube(mod.check(message), message)
+    assert [(a, kw["seconds"]) for a, kw in youtube_actions] == [("delete", 0), ("timeout", 30)]
+    assert mod.said[0].endswith("(warning)")
+    mod.settings.links.action = "warn"
+    mod.act_on_youtube(mod.check(message), message)
+    assert len(youtube_actions) == 2 and len(mod.said) == 3
+
+
+def test_a_youtube_failure_is_logged_and_the_warning_still_goes_out(mod, youtube_actions, monkeypatch):
+    from modules import youtube
+
+    def refuse(action, **kw):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(youtube, "moderate_chat", refuse, raising=False)
+    message = msg("www.evil.com/x", platform="youtube")
+    mod.settings.links.enabled = True
+    assert mod._enforce_on_youtube(mod.check(message), message) is False
+    assert len(mod.said) == 1
+
+
+def test_the_permit_answer_is_not_sent_while_the_lock_is_held(mod, monkeypatch):
+    """A slow chat would keep Twitch's loop waiting for the lock."""
+    import threading
+
+    free = []
+
+    def say(text, platform="twitch"):
+        t = threading.Thread(target=lambda: free.append(mod._lock.acquire(timeout=1) and (mod._lock.release() or True)))
+        t.start()
+        t.join()
+
+    monkeypatch.setattr(mod, "_say", say)
+    mod.settings.links.enabled = True
+    mod.check(msg("!permit ann", badges="moderator/1", platform="kick"))
+    assert free == [True]
+
+
+def test_hide_only_gives_no_warning_and_no_permit(mod):
+    """A message from the other channel of a shared chat is hidden; its writer is not ours to warn."""
+    mod.settings.links.enabled, mod.settings.links.action, mod.settings.warn_first = True, "timeout", True
+    for _ in range(2):
+        assert mod.check(msg("www.evil.com"), hide_only=True).warned_only is False
+    assert mod._warned == {}
+    assert mod.check(msg("!permit friend", badges="moderator/1"), hide_only=True) is None and mod.said == []

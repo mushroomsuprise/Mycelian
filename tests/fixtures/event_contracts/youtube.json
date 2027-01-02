@@ -1,10 +1,35 @@
 {
+ "banned": {
+  "socket:message_moderation": [
+   {
+    "action": "timeout",
+    "actions": {
+     "timeout": {
+      "duration": 300,
+      "reason": null,
+      "user_id": "UCbad",
+      "user_name": "Bad"
+     }
+    },
+    "event_id": "<v>",
+    "message_id": "",
+    "moderator_id": "UCv",
+    "moderator_name": "Viewer",
+    "platform": "youtube",
+    "timestamp": "<v>",
+    "type": "moderation",
+    "user_id": "UCbad"
+   }
+  ]
+ },
  "chat_bot": {
   "new-message": [
    {
+    "avatar": "",
     "badges": "",
     "color": "",
     "emotes": "",
+    "event_id": "<v>",
     "fragments": null,
     "id": "I1",
     "message": "Thanks!",
@@ -23,7 +48,9 @@
   "chatbot_event": [
    {
     "data": {
+     "event_id": "<v>",
      "message": "hi",
+     "platform": "youtube",
      "source": "youtube",
      "timestamp": "<v>",
      "user_id": "UCv",
@@ -35,6 +62,7 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_chat_message",
     "message": "hi",
     "source": "youtube",
@@ -45,9 +73,11 @@
   ],
   "new-message": [
    {
+    "avatar": "",
     "badges": "",
     "color": "",
     "emotes": "",
+    "event_id": "<v>",
     "fragments": null,
     "id": "I1",
     "message": "hi",
@@ -109,7 +139,9 @@
   "chatbot_event": [
    {
     "data": {
+     "event_id": "<v>",
      "message": "!hello world",
+     "platform": "youtube",
      "source": "youtube",
      "timestamp": "<v>",
      "user_id": "UCv",
@@ -121,6 +153,7 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_chat_message",
     "message": "!hello world",
     "source": "youtube",
@@ -131,9 +164,11 @@
   ],
   "new-message": [
    {
+    "avatar": "",
     "badges": "",
     "color": "",
     "emotes": "",
+    "event_id": "<v>",
     "fragments": null,
     "id": "I1",
     "message": "!hello world",
@@ -191,6 +226,28 @@
    }
   ]
  },
+ "deleted": {
+  "socket:message_moderation": [
+   {
+    "action": "delete",
+    "actions": {
+     "delete": {
+      "message_id": "m1",
+      "user_id": "UCv",
+      "user_name": ""
+     }
+    },
+    "event_id": "<v>",
+    "message_id": "m1",
+    "moderator_id": "",
+    "moderator_name": "",
+    "platform": "youtube",
+    "timestamp": "<v>",
+    "type": "moderation",
+    "user_id": "UCv"
+   }
+  ]
+ },
  "fan_funding": {
   "chatbot_event": [
    {
@@ -199,10 +256,13 @@
      "currency": "USD",
      "display_amount": "1.00",
      "donation_message": "thanks",
+     "event_id": "<v>",
      "formatted_amount": "1.00",
      "message": "thanks",
+     "platform": "youtube",
      "source": "youtube",
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_superchat"
@@ -230,6 +290,7 @@
     "amount": 1.0,
     "currency": "USD",
     "display_amount": "1.00",
+    "event_id": "<v>",
     "event_type": "youtube_superchat",
     "message": "thanks",
     "source": "youtube",
@@ -274,6 +335,7 @@
     "message": "thanks",
     "original_amount": 1.0,
     "original_currency": "USD",
+    "platform": "youtube",
     "source": "youtube",
     "timestamp": "<v>",
     "type": "donation",
@@ -319,13 +381,16 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "thanks",
     "message_template": "",
     "months_prepaid": 0,
     "original_amount": 1.0,
     "original_currency": "USD",
+    "platform": "youtube",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -410,13 +475,16 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "thanks",
     "message_template": "",
     "months_prepaid": 0,
     "original_amount": 1.0,
     "original_currency": "USD",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -455,12 +523,15 @@
    {
     "data": {
      "amount": 5,
+     "event_id": "<v>",
      "member_level": "Gold",
+     "platform": "youtube",
      "quantity": 5,
      "source": "youtube",
      "tier": 1,
      "timestamp": "<v>",
      "total_gifts": 5,
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_gift_membership"
@@ -468,6 +539,7 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_gift_membership",
     "gift_count": 5,
     "member_level": "Gold",
@@ -482,6 +554,7 @@
     "alert_id": "<v>",
     "alert_type": "Gift Membership",
     "badge_type": "gift_membership",
+    "event_id": "<v>",
     "message": "Viewer gifted 5 memberships (Gold)!",
     "tier": 1,
     "timestamp": "<v>",
@@ -491,8 +564,10 @@
   "instant_alert": [
    {
     "alert_id": "<v>",
+    "event_id": "<v>",
     "gift_qty": 5,
     "member_level": "Gold",
+    "platform": "youtube",
     "source": "youtube",
     "tier": 1,
     "timestamp": "<v>",
@@ -520,6 +595,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -538,7 +614,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "Gold",
     "message": "gifted!",
@@ -546,6 +624,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "youtube",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -611,6 +690,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -629,7 +709,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "Gold",
     "message": "gifted!",
@@ -637,6 +719,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -675,12 +758,15 @@
    {
     "data": {
      "amount": 5,
+     "event_id": "<v>",
      "member_level": "Gold",
+     "platform": "youtube",
      "quantity": 5,
      "source": "youtube",
      "tier": 1,
      "timestamp": "<v>",
      "total_gifts": 5,
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_gift_membership"
@@ -688,6 +774,7 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_gift_membership",
     "gift_count": 5,
     "member_level": "Gold",
@@ -712,17 +799,292 @@
    }
   ]
  },
+ "gift_received": {
+  "stats": [
+   {
+    "args": [
+     "giftsub_received"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 1,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   }
+  ]
+ },
+ "jewels": {
+  "chatbot_event": [
+   {
+    "data": {
+     "alt_text": "A rose",
+     "amount": 100,
+     "combo_count": 2,
+     "event_id": "<v>",
+     "gift_name": "Rose",
+     "gift_url": "https://yt3.example/rose.png",
+     "platform": "youtube",
+     "source": "youtube",
+     "timestamp": "<v>",
+     "user_id": "UCv",
+     "username": "Viewer"
+    },
+    "type": "youtube_gift"
+   }
+  ],
+  "connector": [
+   {
+    "alt_text": "A rose",
+    "amount": 100,
+    "combo_count": 2,
+    "event_id": "<v>",
+    "event_type": "youtube_gift",
+    "gift_name": "Rose",
+    "gift_url": "https://yt3.example/rose.png",
+    "platform": "youtube",
+    "source": "youtube",
+    "timestamp": "<v>",
+    "user_id": "UCv",
+    "username": "Viewer"
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Jewels",
+    "amt_cheered": 100,
+    "badge_type": "youtube_gift",
+    "combo_count": 2,
+    "event_id": "<v>",
+    "gift_name": "Rose",
+    "message": "Viewer sent Rose x2 (100 Jewels)!",
+    "source": "youtube",
+    "timestamp": "<v>",
+    "user_message": null,
+    "username": "Viewer"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "amount": 100,
+    "amt_cheered": 100,
+    "combo_count": 2,
+    "event_id": "<v>",
+    "gift_name": "Rose",
+    "images": {
+     "gift": "https://yt3.example/rose.png"
+    },
+    "message": "",
+    "months": 1,
+    "platform": "youtube",
+    "source": "youtube",
+    "timestamp": "<v>",
+    "type": "bits",
+    "username": "Viewer"
+   }
+  ],
+  "next_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "",
+    "alert_type": "bit",
+    "amount": 100,
+    "amt_cheered": 100,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "event_id": "<v>",
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_prime": false,
+    "is_replay": false,
+    "is_simulation": false,
+    "is_test": false,
+    "message": "",
+    "message_template": "",
+    "months": 1,
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "platform": "youtube",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "quantity": 100,
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Viewer",
+    "volume": 0
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "jewels"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 100,
+     "platform": "youtube",
+     "user_id": "UCv",
+     "username": "Viewer"
+    }
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "",
+    "alert_type": "bit",
+    "amount": 100,
+    "amt_cheered": 100,
+    "anonymous": false,
+    "audio_only": false,
+    "badge_type": "youtube_gift",
+    "channel_points_awarded": 0,
+    "combo_count": 2,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "event_id": "<v>",
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_name": "Rose",
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_prime": false,
+    "is_replay": false,
+    "is_simulation": false,
+    "is_test": false,
+    "message": "",
+    "message_template": "",
+    "months": 1,
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "platform": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "quantity": 100,
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "source": "youtube",
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Viewer",
+    "volume": 0
+   }
+  ]
+ },
  "milestone_1": {
   "chatbot_event": [
    {
     "data": {
      "cumulative_months": 1,
+     "event_id": "<v>",
      "member_level": "",
      "message": "",
      "months": 1,
+     "platform": "youtube",
      "source": "youtube",
      "tier": 1,
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_membership_milestone"
@@ -730,6 +1092,7 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_member_milestone",
     "member_level": "",
     "message": "",
@@ -744,6 +1107,7 @@
     "alert_id": "<v>",
     "alert_type": "Membership",
     "badge_type": "membership",
+    "event_id": "<v>",
     "message": "Viewer became a channel member!",
     "tier": 1,
     "timestamp": "<v>",
@@ -754,8 +1118,10 @@
   "instant_alert": [
    {
     "alert_id": "<v>",
+    "event_id": "<v>",
     "member_level": "",
     "message": "",
+    "platform": "youtube",
     "source": "youtube",
     "tier": 1,
     "timestamp": "<v>",
@@ -783,6 +1149,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -801,7 +1168,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "",
     "message": "",
@@ -809,6 +1178,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "youtube",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -874,6 +1244,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -892,7 +1263,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "",
     "message": "",
@@ -900,6 +1273,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -938,12 +1312,15 @@
    {
     "data": {
      "cumulative_months": 12,
+     "event_id": "<v>",
      "member_level": "Gold",
      "message": "still here",
      "months": 12,
+     "platform": "youtube",
      "source": "youtube",
      "tier": 1,
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_membership_milestone"
@@ -951,6 +1328,7 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_member_milestone",
     "member_level": "Gold",
     "message": "still here",
@@ -965,6 +1343,7 @@
     "alert_id": "<v>",
     "alert_type": "Member Milestone",
     "badge_type": "member_milestone",
+    "event_id": "<v>",
     "message": "Viewer continued membership for 12 months (Gold)!",
     "tier": 1,
     "timestamp": "<v>",
@@ -976,8 +1355,10 @@
    {
     "alert_id": "<v>",
     "cumulative_months": 12,
+    "event_id": "<v>",
     "member_level": "Gold",
     "message": "still here",
+    "platform": "youtube",
     "source": "youtube",
     "tier": 1,
     "timestamp": "<v>",
@@ -1005,6 +1386,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1023,7 +1405,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "Gold",
     "message": "still here",
@@ -1031,6 +1415,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "youtube",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1096,6 +1481,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1114,7 +1500,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "Gold",
     "message": "still here",
@@ -1122,6 +1510,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1160,12 +1549,15 @@
    {
     "data": {
      "cumulative_months": 12,
+     "event_id": "<v>",
      "member_level": "Gold",
      "message": "still here",
      "months": 12,
+     "platform": "youtube",
      "source": "youtube",
      "tier": 1,
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_membership_milestone"
@@ -1173,6 +1565,7 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_member_milestone",
     "member_level": "Gold",
     "message": "still here",
@@ -1201,12 +1594,16 @@
   "chatbot_event": [
    {
     "data": {
+     "event_id": "<v>",
+     "is_upgrade": false,
      "member_level": "Gold",
      "message": "hey",
      "months": 1,
+     "platform": "youtube",
      "source": "youtube",
      "tier": 1,
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_membership"
@@ -1214,7 +1611,9 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_member",
+    "is_upgrade": false,
     "member_level": "Gold",
     "message": "hey",
     "source": "youtube",
@@ -1227,6 +1626,7 @@
     "alert_id": "<v>",
     "alert_type": "Membership",
     "badge_type": "membership",
+    "event_id": "<v>",
     "message": "Viewer became a channel member (Gold)!",
     "tier": 1,
     "timestamp": "<v>",
@@ -1237,8 +1637,11 @@
   "instant_alert": [
    {
     "alert_id": "<v>",
+    "event_id": "<v>",
+    "is_upgrade": false,
     "member_level": "Gold",
     "message": "hey",
+    "platform": "youtube",
     "source": "youtube",
     "tier": 1,
     "timestamp": "<v>",
@@ -1266,6 +1669,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1284,7 +1688,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "Gold",
     "message": "hey",
@@ -1292,6 +1698,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "youtube",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1357,6 +1764,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1375,7 +1783,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "member_level": "Gold",
     "message": "hey",
@@ -1383,6 +1793,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1420,12 +1831,16 @@
   "chatbot_event": [
    {
     "data": {
+     "event_id": "<v>",
+     "is_upgrade": false,
      "member_level": "Gold",
      "message": "hey",
      "months": 1,
+     "platform": "youtube",
      "source": "youtube",
      "tier": 1,
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_membership"
@@ -1433,7 +1848,9 @@
   ],
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "youtube_member",
+    "is_upgrade": false,
     "member_level": "Gold",
     "message": "hey",
     "source": "youtube",
@@ -1456,6 +1873,231 @@
    }
   ]
  },
+ "sponsor_upgrade": {
+  "chatbot_event": [
+   {
+    "data": {
+     "event_id": "<v>",
+     "is_upgrade": true,
+     "member_level": "Gold",
+     "message": "",
+     "months": 1,
+     "platform": "youtube",
+     "source": "youtube",
+     "tier": 1,
+     "timestamp": "<v>",
+     "user_id": "UCv",
+     "username": "Viewer"
+    },
+    "type": "youtube_membership"
+   }
+  ],
+  "connector": [
+   {
+    "event_id": "<v>",
+    "event_type": "youtube_member",
+    "is_upgrade": true,
+    "member_level": "Gold",
+    "message": "",
+    "source": "youtube",
+    "timestamp": "<v>",
+    "username": "Viewer"
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_type": "Membership",
+    "badge_type": "membership",
+    "event_id": "<v>",
+    "is_upgrade": true,
+    "message": "Viewer upgraded their membership to Gold!",
+    "tier": 1,
+    "timestamp": "<v>",
+    "user_message": "",
+    "username": "Viewer"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "event_id": "<v>",
+    "is_upgrade": true,
+    "member_level": "Gold",
+    "message": "",
+    "platform": "youtube",
+    "source": "youtube",
+    "tier": 1,
+    "timestamp": "<v>",
+    "type": "sub",
+    "username": "Viewer"
+   }
+  ],
+  "next_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "",
+    "alert_type": "sub",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "event_id": "<v>",
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_prime": false,
+    "is_replay": false,
+    "is_simulation": false,
+    "is_test": false,
+    "member_level": "Gold",
+    "message": "",
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "platform": "youtube",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 1,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Viewer",
+    "volume": 0
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "",
+    "alert_type": "sub",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "event_id": "<v>",
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_prime": false,
+    "is_replay": false,
+    "is_simulation": false,
+    "is_test": false,
+    "is_upgrade": true,
+    "member_level": "Gold",
+    "message": "",
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "platform": "",
+    "played": false,
+    "point_cost": 0,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "source": "youtube",
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 1,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "Viewer",
+    "volume": 0
+   }
+  ]
+ },
  "superchat": {
   "chatbot_event": [
    {
@@ -1464,10 +2106,13 @@
      "currency": "USD",
      "display_amount": "$5.00",
      "donation_message": "gg",
+     "event_id": "<v>",
      "formatted_amount": "$5.00",
      "message": "gg",
+     "platform": "youtube",
      "source": "youtube",
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_superchat"
@@ -1495,6 +2140,7 @@
     "amount": 5.0,
     "currency": "USD",
     "display_amount": "$5.00",
+    "event_id": "<v>",
     "event_type": "youtube_superchat",
     "message": "gg",
     "source": "youtube",
@@ -1539,6 +2185,7 @@
     "message": "gg",
     "original_amount": 5.0,
     "original_currency": "USD",
+    "platform": "youtube",
     "source": "youtube",
     "timestamp": "<v>",
     "type": "donation",
@@ -1584,13 +2231,16 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "gg",
     "message_template": "",
     "months_prepaid": 0,
     "original_amount": 5.0,
     "original_currency": "USD",
+    "platform": "youtube",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1675,13 +2325,16 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "gg",
     "message_template": "",
     "months_prepaid": 0,
     "original_amount": 5.0,
     "original_currency": "USD",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1723,10 +2376,13 @@
      "currency": "USD",
      "display_amount": "$5.00",
      "donation_message": "gg",
+     "event_id": "<v>",
      "formatted_amount": "$5.00",
      "message": "gg",
+     "platform": "youtube",
      "source": "youtube",
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_superchat"
@@ -1754,6 +2410,7 @@
     "amount": 5.0,
     "currency": "USD",
     "display_amount": "$5.00",
+    "event_id": "<v>",
     "event_type": "youtube_superchat",
     "message": "gg",
     "source": "youtube",
@@ -1798,10 +2455,13 @@
      "currency": "USD",
      "display_amount": "2.50",
      "donation_message": "dancing cat",
+     "event_id": "<v>",
      "formatted_amount": "2.50",
      "message": "dancing cat",
+     "platform": "youtube",
      "source": "youtube",
      "timestamp": "<v>",
+     "user_id": "UCv",
      "username": "Viewer"
     },
     "type": "youtube_supersticker"
@@ -1829,6 +2489,7 @@
     "amount": 2.5,
     "currency": "USD",
     "display_amount": "2.50",
+    "event_id": "<v>",
     "event_type": "youtube_supersticker",
     "message": "dancing cat",
     "source": "youtube",
@@ -1874,6 +2535,7 @@
     "message": "dancing cat",
     "original_amount": 2.5,
     "original_currency": "USD",
+    "platform": "youtube",
     "source": "youtube",
     "timestamp": "<v>",
     "type": "donation",
@@ -1919,7 +2581,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_supersticker": true,
     "is_test": false,
     "message": "dancing cat",
@@ -1927,6 +2591,7 @@
     "months_prepaid": 0,
     "original_amount": 2.5,
     "original_currency": "USD",
+    "platform": "youtube",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -2011,7 +2676,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_supersticker": true,
     "is_test": false,
     "message": "dancing cat",
@@ -2019,6 +2686,7 @@
     "months_prepaid": 0,
     "original_amount": 2.5,
     "original_currency": "USD",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",

@@ -189,6 +189,20 @@ def test_enqueue_snapshot_and_remove(eng):
     assert eng.names().count("broadcast") == 3
 
 
+@pytest.mark.parametrize("kind", ["sub_upgrade", "pay_it_forward", "bits_badge", "charity_donation", "modiversary"])
+def test_events_without_an_alert_never_enter_the_queue(eng, kind):
+    ap.enqueue_alert(_alert("A", alert_type=kind))
+    assert ap.snapshot_alert_queue() == [] and eng.calls == []
+
+
+def test_the_timer_starts_over_with_an_alert_that_was_sent_again(eng, monkeypatch):
+    monkeypatch.setattr(ap, "_current_alert", {"queue_seq": 4, "started_at_ms": 1})
+    ap.note_current_alert_restarted(3)
+    assert ap._current_alert["started_at_ms"] == 1 and eng.calls == []
+    ap.note_current_alert_restarted(4)
+    assert ap._current_alert["started_at_ms"] > 1 and eng.names() == ["broadcast"]
+
+
 def test_play_order_snapshot(eng):
     a = _alert("A")
     s = _alert("S", stackable=True)
@@ -539,6 +553,18 @@ def test_slow_alert_warns(eng, tied, caplog):
     assert "held the queue 12." in caplog.text
     assert "expected about 3." in caplog.text
     assert "(done, tied to 'wheel')" in caplog.text
+
+
+def test_an_alert_that_started_over_is_not_reported_as_slow(eng, caplog):
+    session = aps.begin_session(1, ["alerts"], 3.0, 0.0)
+    session.started_at -= 30
+    with caplog.at_level("WARNING", logger=ap.logger.name):
+        session.resends = 1
+        ap._log_queue_hold(_alert("P"), session, 1)
+        assert "held the queue" not in caplog.text
+        session.resends = 0
+        ap._log_queue_hold(_alert("P"), session, 1)
+    assert "held the queue" in caplog.text
 
 
 def test_skipped_slow_alert_is_not_reported(eng, tied, caplog):

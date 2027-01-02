@@ -1156,3 +1156,20 @@ def test_enums_have_expected_values():
     assert core.VariableType("usage_left") is core.VariableType.USAGE_LEFT
     assert core.PERMISSION_CHOICES == ("everyone", "subscriber", "vip", "moderator")
     assert core.PERMISSION_LEVELS["broadcaster"] > core.PERMISSION_LEVELS["moderator"]
+
+
+def test_a_kick_or_youtube_id_never_passes_for_the_twitch_broadcaster(monkeypatch):
+    monkeypatch.setattr(core, "_broadcaster_user_id", lambda: "42")
+    assert core.user_permission_level({"user_id": "42"}) == "broadcaster"
+    assert core.user_permission_level({"user_id": "42", "platform": "kick"}) == "everyone"
+    assert core.user_permission_level({"user_id": "42", "platform": "kick", "badges": "broadcaster/1"}) == "broadcaster"
+
+
+def test_the_listed_chat_limits_are_the_ones_the_services_split_at():
+    from modules import discord_service, kick_service, youtube
+
+    limits = core.CHAT_MESSAGE_LIMITS
+    assert limits["twitch"] == (core.TWITCH_MESSAGE_LIMIT, core.TWITCH_MAX_PARTS)
+    assert limits["kick"] == (kick_service.CHAT_LIMIT, core.TWITCH_MAX_PARTS)
+    assert limits["youtube"] == (youtube._CHAT_MESSAGE_LIMIT, youtube._CHAT_MAX_PARTS)
+    assert limits["discord"] == (discord_service.DISCORD_MESSAGE_LIMIT, discord_service._MESSAGE_MAX_PARTS)

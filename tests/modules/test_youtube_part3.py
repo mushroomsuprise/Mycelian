@@ -97,12 +97,19 @@ def _no_jitter(monkeypatch):
     monkeypatch.setattr(reconnect.random, "uniform", lambda a, b: 0.0)
 
 
+@pytest.fixture(autouse=True)
+def _no_chat_from_earlier_tests(monkeypatch):
+    from modules import chat_pulse
+
+    monkeypatch.setattr(chat_pulse, "_pulse", None)  # the same text again would add a chat combo
+
+
 @pytest.fixture
 def discord(monkeypatch):
     from modules import discord_service
 
     calls = []
-    monkeypatch.setattr(discord_service, "notify_platform_live", lambda p: calls.append(("live", p)))
+    monkeypatch.setattr(discord_service, "notify_platform_live", lambda p, **k: calls.append(("live", p)))
     monkeypatch.setattr(discord_service, "notify_platform_offline", lambda p: calls.append(("offline", p)))
     return calls
 
@@ -192,7 +199,7 @@ def test_live_loop_hooks_and_errors_are_contained(client, monkeypatch):
     from modules import discord_service
 
     _live_ready(client)
-    boom = lambda p: (_ for _ in ()).throw(RuntimeError("discord down"))
+    boom = lambda p, **k: (_ for _ in ()).throw(RuntimeError("discord down"))
     monkeypatch.setattr(discord_service, "notify_platform_live", boom)
     monkeypatch.setattr(discord_service, "notify_platform_offline", boom)
     driver = _LoopDriver(client, 2)
@@ -682,7 +689,7 @@ def test_membership_resub_alert_no_level_and_disabled(client, collab, alert_sink
     monkeypatch.setattr(alertutils, "fetch_resub_alert", lambda m: tmpl)
     client._emit_membership_resub_alert("Fan", {"memberMilestoneChatDetails": {"memberMonth": 3},
                                                 "displayMessage": "display"})
-    assert alert_sinks["queued"][0] is tmpl and tmpl.message == "display"
+    assert alert_sinks["queued"][0] is tmpl and tmpl.message == ""  # not YouTube's own line
     assert alert_sinks["feed"][0]["message"] == "Fan continued membership for 3 months!"
 
     monkeypatch.setattr(alertutils, "fetch_resub_alert", lambda m: _SlottedAlert())
@@ -777,7 +784,7 @@ def test_supersticker_alt_text_and_defaults(client, collab, donations):
 def test_supersticker_without_meta_and_fan_funding(client, collab, donations):
     client._emit_superchat_donation_alert("D", {"superStickerDetails": {}, "displayMessage": "sticker!"},
                                           "superStickerEvent")
-    assert donations[0]["message"] == "sticker!" and donations[0]["amount"] == 0.0
+    assert donations[0]["message"] == "" and donations[0]["amount"] == 0.0
     client._emit_superchat_donation_alert("D", {"fanFundingEventDetails": {"amountMicros": "oops",
                                                                             "userComment": "thanks"}},
                                           "fanFundingEvent")

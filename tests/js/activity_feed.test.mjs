@@ -682,6 +682,20 @@ test("clicking a replayable row asks for a replay; other clicks do nothing", () 
     assert.equal(s.sent.length, 1);
 });
 
+test("rows without an on-screen alert can't be replayed", () => {
+    const s = feed();
+    s.f.set("live", [row({ can_replay: false }), row({ id: "r2", alert_id: "a2", can_replay: true })]);
+    const rows = s.qa(".afx-row");
+    assert.deepEqual(rows.map((r) => r.classList.contains("is-click")), [false, true]);
+    assert.match(rows[0].getAttribute("title"), /can't be replayed/);
+    rows[0].click();
+    assert.deepEqual(s.sent, []);
+    const { F } = setup();
+    const can = (badge_type) => F.rowFromAlert({ badge_type, username: "Mo", alert_id: "a1" }).can_replay;
+    assert.deepEqual(["sub_upgrade", "pay_it_forward", "bits_badge", "charity_donation", "modiversary"].map(can), Array(5).fill(false));
+    assert.deepEqual(["follow", "bits", "youtube_gift", "kicks"].map(can), Array(4).fill(true));
+});
+
 test("filters menu: toggling, 'all', count badge, outside click closes, clear filters", () => {
     const s = feed();
     s.f.set("live", [row()]);
@@ -855,7 +869,7 @@ test("bindHosts creates one Feed per host, applies changed slots and re-binds a 
     const host = s.doc.querySelector(".afx-host");
     const inst = host.__afx;
     assert.ok(inst);
-    assert.equal(host.getAttribute("data-afx-bound"), "5");
+    assert.equal(host.getAttribute("data-afx-bound"), "6");
     assert.equal(inst.s.settings.layout, "cards");
     assert.equal(host.querySelector(".afx-row .user").textContent, "Host'User");
     assert.ok(s.win.__console.some(([k, a]) => k === "warn" && a[0] === "activity feed: bad slot"));
@@ -885,7 +899,7 @@ test("health reports bound and painted hosts", () => {
     host._rect = { width: 300, height: 400 };
     s.F.bindHosts();
     const h = plain(s.F.health());
-    assert.deepEqual(h, { ok: true, version: 5, hosts: 1, bound: 1, painted: 1, rows: 1, visible: 1 });
+    assert.deepEqual(h, { ok: true, version: 6, hosts: 1, bound: 1, painted: 1, rows: 1, visible: 1 });
 });
 
 test("a newer copy already on the page wins; the binder interval is installed once", () => {
@@ -898,7 +912,7 @@ test("a newer copy already on the page wins; the binder interval is installed on
     s.win.MycelianFeed = { version: 1 };
     loadScript(s.win, FILE);
     assert.equal(s.win.__mycelianFeedBinder, binder);
-    assert.equal(s.win.MycelianFeed.version, 5);
+    assert.equal(s.win.MycelianFeed.version, 6);
 });
 
 test("a binder failure is swallowed until the next tick", () => {

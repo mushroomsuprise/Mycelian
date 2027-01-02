@@ -38,7 +38,21 @@ New Features:
 -Category statistics: how many categories you streamed, the time and number of streams in each, average viewers and new follows
 -Stream statistics: hours live, average and peak viewers, follower and subscriber growth, records, and your best day and time to stream
 -Community statistics: your regulars, attendance streaks, regulars you haven't seen lately, new and returning viewers, top words (can be turned off) and the busiest minutes in chat
--More leaderboards: tips, Kicks, biggest raids, gift subs received, longest subscribers, favorite rewards and your hype train record
+-More leaderboards: tips, Kicks, YouTube Jewels, Twitch charity donations, upgraded subs, biggest raids, gift subs received, longest subscribers, favorite rewards and your hype train record
+-YouTube Jewels gifts now work everywhere: alerts, Activity Feed, statistics, chatbot replies and connectors
+-Twitch: the Activity Feed shows when a viewer turns a Prime or gifted sub into a paid one, passes on a gift sub or earns a bits badge. Chatbot replies and connectors can react to all three, and upgraded subs have their own statistic
+-Twitch charity donations show in the Activity Feed, count in Statistics and can have a chatbot reply
+-Kick channel point rewards: play the alert with the same name as the reward, show in the Activity Feed and Statistics, and start chatbot replies and connectors
+-Kick replies now show which message they answer on your chat overlay
+-Giveaways take entries from Kick and YouTube chat too, and the winner is announced in every chat that joined
+-Kick viewers can vote in chat polls
+-Chat filters now check YouTube too. Mycelian only acts on those messages when you turn on Also act on YouTube (Chatbot > Moderation)
+-Kick subs, gifted subs, Kicks and channel points now count in the marble race, bits race and Plinko
+-The chatbot editor warns you when a reply is too long for one of the chats it goes to
+-YouTube members who move up a level get their own text in the Activity Feed
+-Discord go-live posts and stream recaps can use the title and link of your YouTube stream
+-Connectors for Discord messages get names instead of codes for people, channels and roles, and the links of attached files
+-Twitch shared chat: messages from the other channels show on your chat overlay, but no longer run your commands or count in your statistics, giveaways and polls. Your chat filters still hide them
 -Arrange Statistics the way you want with Edit layout: show, hide, move and resize cards, and pick the chart type, rows, services and period for each one
 -Viewers who change their name now stay one person in your statistics, and their new name appears by itself. For names changed long ago, use Combine with another viewer in Viewer lookup
 -Statistics only show the services you are connected to. Numbers from others are kept and come back when you connect them again
@@ -238,6 +252,34 @@ Bugfixes:
 -Kick chat now starts right after your first sign-in, and changing your Kick channel name no longer keeps reading the old channel
 -Signing in or out on the YouTube, Kick and Discord pages no longer throws away changes you haven't saved
 -The Spotify market country and turning off Discord messages or new members now work right away
+-YouTube: messages and Super Chats from the first minute, or sent while the connection was down for a moment, are no longer lost. Nothing from before your stream started, or from before you opened Mycelian, shows up or plays an alert
+-Messages deleted on YouTube, and all messages of a viewer who is banned there, now leave your chat overlay
+-Long chatbot replies on YouTube, Kick and Discord are sent in parts instead of being cut off or not sent at all
+-Super Chats and member milestones without a message no longer show YouTube's own text as if the viewer wrote it
+-Gifted YouTube memberships now count in Statistics
+-Fixed the chatbot answering Mycelian's own messages in Kick chat, and one slow command holding up the rest of Kick chat
+-Big Kick gifts now count every viewer who got a sub, and the sub number stays right after gifts
+-Mycelian notices that you went live on Kick when that happened during a connection problem
+-StreamElements tips that come in during a connection problem play once it is back. Test tips always play and are never counted
+-Alerts tied to each other no longer play on top of each other
+-Refreshing the alerts source in OBS during an alert plays that alert again instead of losing it
+-Alerts that couldn't be read at startup are tried again, and alerts that come in meanwhile wait for them
+-Alerts no longer get stuck when the computer voice never reports that it is done
+-Raid alerts no longer wait for Twitch to send the raider's details
+-The Activity Feed only offers Replay on rows that can be replayed
+-Twitch: cheers of the same size that come right after each other keep their own message, and anonymous cheers work in connectors
+-Commands, chat filters and connectors now work on /me messages
+-Emotes in resub messages show in the right place, also after an emoji
+-Messages that a moderator of another channel deletes in a shared chat now leave your chat overlay
+-Your first hype train no longer plays the record alert, and the thank-you names the viewer who gave the most
+-Mod anniversaries and hype train contributors are remembered when Mycelian restarts
+-Thank-you messages for a single gift sub name the viewer who got it
+-A viewer's new sub no longer shows the months of an earlier one
+-Messages about automatic ads no longer name you as the one who started them
+-Connectors for a new title or category only run when it really changed, and connectors for the end of a poll run once
+-Connectors no longer miss events that come in while Mycelian is starting
+-The viewer queue and mini-games answer in the chat the viewer wrote in
+-Delayed chatbot replies to events go to the right service
 -Changing an alert's amount now moves the alert to the new amount instead of leaving the old one behind
 -A new alert no longer replaces an existing alert with the same amount without asking
 -Fixed alerts that couldn't be opened any more after a number field was left empty

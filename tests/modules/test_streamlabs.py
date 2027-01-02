@@ -1187,3 +1187,11 @@ def test_status_recovers_when_a_later_token_refresh_works(env, fake_ws, monkeypa
     env.settings.streamlabs_connection_status = "Connecting"
     client._refresh_access_token()  # no open socket: the socket says when it is connected
     assert env.settings.streamlabs_connection_status == "Connecting"
+
+
+def test_a_repeated_test_tip_plays_each_time_and_a_real_one_once(env):
+    c = sl.StreamlabsClient()
+    tip = {"name": "Kevin", "amount": 5, "currency": "USD", "message": "This is a test", "_id": "same"}
+    for extra in ({"isTest": True}, {"isTest": True}, {}, {}):
+        c._handle_socket_event({"type": "donation", "message": [{**tip, **extra}]})
+    assert [a.get("is_test") for a in env.alerts] == [True, True, None]

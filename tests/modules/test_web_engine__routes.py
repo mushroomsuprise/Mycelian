@@ -1034,8 +1034,8 @@ class FakeSession:
     def note_playing(self, sid, route, is_preview=False):
         self.calls.append(("playing", route, is_preview))
 
-    def note_progress(self, sid, is_preview=False):
-        self.calls.append(("progress", is_preview))
+    def note_progress(self, sid, route=None, is_preview=False):
+        self.calls.append(("progress", route, is_preview))
 
     def note_complete(self, sid, route, is_preview=False):
         self.calls.append(("complete", route, is_preview))
@@ -1069,9 +1069,64 @@ def test_alert_playing_and_progress(engine, sio, handshake, monkeypatch):
     handshake.session = FakeSession(5)
     monkeypatch.setattr(web_engine, "EXPECTED_ALERT_COMPLETE_SEQ", 5)
     sio.emit("alert_playing", {"queue_seq": "5", "route": "/ff7"})
-    sio.emit("alert_progress", {"queue_seq": 5})
-    assert handshake.session.calls == [("playing", "ff7", False), ("tick",), ("progress", False), ("tick",)]
+    sio.emit("alert_progress", {"queue_seq": 5, "route": "/ff7"})
+    assert handshake.session.calls == [("playing", "ff7", False), ("tick",), ("progress", "ff7", False), ("tick",)]
     assert handshake.finished == [False, False]
+
+
+@pytest.fixture
+def interrupted(engine, monkeypatch):
+    """Alert 5 played on a page that is gone; returns its session."""
+    from modules import alert_playback_session as aps
+
+    monkeypatch.setattr(web_engine, "EXPECTED_ALERT_COMPLETE_SEQ", 5)
+    monkeypatch.setattr(web_engine, "ALERT_PLAYING", True)
+    session = aps.begin_session(5, ["alerts"], 10.0)
+    aps.keep_payload({"queue_seq": 5, "alert_id": "A5", "username": "ann"})
+    session.note_playing("gone", "alerts")
+    assert session.note_disconnect("gone") is False
+    yield session
+    aps.reset_session_for_tests()
+
+
+def test_a_refreshed_overlay_gets_the_interrupted_alert_again(engine, sio, interrupted):
+    sio.emit("overlay_hello", {"path": "/ff7"})
+    flush(engine)
+    assert received(sio, "next_alert") == []  # another overlay
+    sio.emit("overlay_hello", {"path": "/alerts"})
+    flush(engine)
+    assert [a["username"] for a in received(sio, "next_alert")] == ["ann"]
+    sio.emit("alert_playing", {"queue_seq": 5})
+    sio.emit("overlay_hello", {"path": "/alerts"})
+    flush(engine)
+    assert received(sio, "next_alert") == [] and not interrupted.finished
+    sio.emit("alert_complete", {"queue_seq": 5})
+    assert interrupted.finish_reason == "all_holders_done"
+
+
+def test_a_page_that_kept_playing_is_not_sent_the_alert_again(engine, sio, interrupted):
+    sio.emit("alert_progress", {"queue_seq": 5, "route": "alerts"})
+    sio.emit("overlay_hello", {"path": "/alerts"})
+    flush(engine)
+    assert received(sio, "next_alert") == [] and not interrupted.finished
+
+
+def test_a_preview_is_never_sent_an_interrupted_alert(engine, sio, interrupted):
+    engine._register_preview_iframe_sid("tok", _sid(engine, sio))
+    engine._resend_interrupted_alert(_sid(engine, sio), "alerts")
+    flush(engine)
+    assert received(sio, "next_alert") == []
+
+
+@pytest.mark.parametrize("badge,event", [
+    ("sub_upgrade", "activity_feed_row"), ("pay_it_forward", "activity_feed_row"), ("bits_badge", "activity_feed_row"),
+    ("charity_donation", "activity_feed_row"), ("hype_train_level", "activity_feed_row"),
+    ("modiversary", "activity_feed_alert"), ("bits", "activity_feed_alert"), ("youtube_gift", "activity_feed_alert"),
+])
+def test_rows_for_the_feed_only_do_not_reach_the_chat_overlay(engine, sio, badge, event):
+    assert engine.activity_feed_alert({"badge_type": badge})
+    flush(engine)
+    assert received(sio, event) == [{"badge_type": badge}]
 
 
 def test_alert_handshake_rejects_mismatches(engine, sio, handshake, monkeypatch):

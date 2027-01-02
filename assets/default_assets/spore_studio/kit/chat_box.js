@@ -330,10 +330,9 @@
         if (shown === "none") { parts = [{ text: message }]; } else {
             parts = K.messageParts(raw.message ? raw : { message: message }, { kick: true, "7tv": all, bttv: all, ffz: all });
         }
-        var first = parts[0], last = parts[parts.length - 1], me = false;
+        var first = parts[0], last = parts[parts.length - 1], me = raw.is_action === true;
         if (first && !first.url) {
-            me = /^\s*(\u0001ACTION |\/me )/i.test(first.text);
-            if (me) { first.text = first.text.replace(/^\s*\S+\s+/, ""); }
+            if (/^\s*(\u0001ACTION |\/me )/i.test(first.text)) { me = true; first.text = first.text.replace(/^\s*\S+\s+/, ""); }
             var reply = raw.reply || {};
             [reply.parent_user_login, reply.parent_user_name].filter(Boolean).some(function (name) {
                 var start = "@" + String(name).toLowerCase(), text = first.text.replace(/^\s+/, "");

@@ -24,13 +24,15 @@ class FakeStats:
     def __init__(self):
         self.entries = []
         self.winners = []
+        self.winner_ids = []
         self.rounds = 0
 
     def record_giveaway_entry(self, name, **who):
         self.entries.append(name)
 
-    def record_giveaway_winner(self, name):
+    def record_giveaway_winner(self, name, **who):
         self.winners.append(name)
+        self.winner_ids.append(who)
 
     def record_giveaway_round_complete(self):
         self.rounds += 1
@@ -696,3 +698,83 @@ def test_giveaway_steps_fire_connector_triggers(env, monkeypatch):
     et, fields = seen[-1]
     assert et == "giveaway_winner"
     assert fields["winner"] == "alice" and fields["winners"] == "alice" and fields["winner_count"] == 1
+
+
+# --------------------------------------------------------------------------- Kick and YouTube
+
+
+@pytest.fixture
+def other_chats(env, monkeypatch):
+    sent = []
+    ok = {"youtube": True, "kick": True}
+    monkeypatch.setattr(chatbot, "send_chatbot_response_now",
+                        lambda text, targets: sent.append((text, targets)) or all(ok[t] for t in targets))
+    return SimpleNamespace(sent=sent, ok=ok)
+
+
+def _enter(m, platform, user="Mika", uid="1", badges=""):
+    return m.try_register_entry({**_msg("!join", user, uid, badges), "platform": platform})
+
+
+def test_the_same_id_on_three_platforms_is_three_entries(env):
+    m = _active(env)
+    assert all(_enter(m, p) for p in ("twitch", "kick", "youtube"))
+    assert not any(_enter(m, p) for p in ("twitch", "kick", "youtube"))  # one entry each
+    assert [(d["user_id"], d["platform"]) for d in reversed(m.get_pool_details())] == [
+        ("1", "twitch"), ("kick:1", "kick"), ("youtube:1", "youtube")]
+    assert m.remove_entry("kick:1") and m.get_pool_size() == 2
+
+
+def test_rules_use_the_badges_of_each_platform(env):
+    m = _active(env, exclude_mods=True, exclude_vips=True, blocked_usernames=["nightbot"])
+    assert not _enter(m, "youtube", badges="moderator/1")
+    assert not _enter(m, "kick", badges="vip/1")
+    assert not _enter(m, "kick", user="NightBot", uid="9")
+    assert _enter(m, "youtube", badges="subscriber/1")
+
+
+def test_a_kick_only_giveaway_is_announced_on_kick_only(env, other_chats):
+    m = _active(env)
+    _enter(m, "kick")
+    ok, message, winners = m.draw_winners()
+    assert ok and winners == ["Mika"]
+    assert other_chats.sent == [("Congratulations Mika!", ["kick"])] and env.announcements == []
+    assert env.stats.winner_ids == [{"platform": "kick", "user_id": "1"}]
+
+
+def test_mixed_entries_are_announced_everywhere_and_say_which_viewer_won(env, other_chats, monkeypatch):
+    m = _active(env)
+    _enter(m, "twitch")
+    _enter(m, "kick")
+    monkeypatch.setattr(gmod.random, "choice", lambda items: items[-1])
+    ok, _message, winners = m.draw_winners()
+    assert winners == ["Mika"]  # overlays and connectors keep the plain name
+    assert env.announcements == [("Congratulations Mika (Kick)!", "primary")]
+    assert other_chats.sent == [("Congratulations Mika (Kick)!", ["kick"])]
+    m.draw_winners()  # only the Twitch viewer is left, but Kick took part
+    assert other_chats.sent[-1] == ("Congratulations Mika (Twitch)!", ["kick"])
+    assert m.announce_last_draw() == (True, "Announced again.")
+
+
+def test_a_failed_chat_is_named(env, other_chats):
+    m = _active(env)
+    _enter(m, "twitch")
+    _enter(m, "youtube")
+    other_chats.ok["youtube"] = False
+    ok, message, _winners = m.draw_winners()
+    draw = m.get_status()["last_draw"]
+    assert ok and message == "Winners drawn, but the chat announcement didn't send in YouTube chat."
+    assert draw["announced"] is False and draw["failed"] == ["youtube"]
+    assert "YouTube" in m.get_last_error()
+    assert m.announce_last_draw() == (False, "Couldn't send the announcement in YouTube chat.")
+
+
+def test_a_new_giveaway_forgets_the_last_ones_chats(env, other_chats):
+    m = _active(env)
+    _enter(m, "kick")
+    m.clear_giveaway()
+    m.set_config_field("keyword", "!join")
+    m.start_giveaway()
+    _enter(m, "twitch")
+    m.draw_winners()
+    assert other_chats.sent == [] and len(env.announcements) == 1

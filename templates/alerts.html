@@ -688,6 +688,7 @@
         var silentPointHoldId = 0; // When incremented, in-flight silent pollers stop; next_alert can sync multi-source
         var isHoldQueueOnly = false; // Server: dedicated template — main overlay only holds queue duration
         var pendingQueueCompletionSeq = null; // Echo in alert_complete for current queue item
+        var playingAlertId = null; // alert_id of the alert pendingQueueCompletionSeq belongs to
         var pendingCompleteTimeout = null; // Final delay before alert_complete (must clear on new alert)
         var alertShowGeneration = 0; // Bumps per showAlert so stale complete/exit timers are ignored
         var audioResolvePending = false; // True while folder/static audio source is still being resolved
@@ -902,6 +903,8 @@
         var videoFreezeTimeout = null;
         var activeSpeechUtterance = null;
         var ttsActive = false;
+        var ttsGaveUp = false; // The browser never said this text ended; stop waiting for it
+        var ttsWatchTimer = null;
         var alertsMuted = false;
         window.alertConfig = window.alertConfig || {
             ttsRate: {{ TtsRate | default(1.0) }},
@@ -1055,7 +1058,52 @@
             if (!('speechSynthesis' in window)) {
                 return ttsActive;
             }
-            return ttsActive || window.speechSynthesis.speaking;
+            return ttsActive || (!ttsGaveUp && window.speechSynthesis.speaking);
+        }
+
+        // Speech that never starts (a browser without voices) is given up after this long.
+        const TTS_START_MS = 6000;
+        // Slowest normal speech per character, and the longest an alert waits for its speech.
+        const TTS_MS_PER_CHAR = 130;
+        const TTS_LONGEST_MS = 300000;
+
+        function stopSpeechWatch() {
+            if (ttsWatchTimer) {
+                clearInterval(ttsWatchTimer);
+                ttsWatchTimer = null;
+            }
+        }
+
+        /* Some browsers lose the "end" event, which would hold the queue for minutes. Text that is
+           still being spoken is never cut before twice the time it should take. */
+        function watchSpeech(utterance, text) {
+            stopSpeechWatch();
+            const startedAt = Date.now();
+            const rate = Math.max(0.1, Number(utterance.rate) || 1);
+            const expected = Math.min(TTS_LONGEST_MS, 5000 + text.length * TTS_MS_PER_CHAR / rate);
+            const longest = Math.min(TTS_LONGEST_MS, expected * 2);
+            let heard = false;
+            let quietSince = null;
+            ttsWatchTimer = setInterval(() => {
+                if (activeSpeechUtterance !== utterance || !ttsActive) {
+                    stopSpeechWatch();
+                    return;
+                }
+                const now = Date.now();
+                const synth = window.speechSynthesis;
+                heard = heard || utterance.mycelianStarted || synth.speaking;
+                quietSince = synth.speaking || synth.pending ? null : (quietSince || now);
+                const silent = quietSince !== null && now - quietSince >= (heard ? 2000 : TTS_START_MS);
+                if (!silent && now - startedAt < longest) {
+                    return;
+                }
+                console.warn('The browser never reported the end of the speech; the alert goes on');
+                stopSpeechWatch();
+                ttsGaveUp = true;
+                ttsActive = false;
+                activeSpeechUtterance = null;
+                try { synth.cancel(); } catch (error) {}
+            }, 500);
         }
 
         function getConfigElementValue(config, id) {
@@ -1239,7 +1287,7 @@
             }
 
             utterance.onstart = () => {
-                ttsActive = true;
+                utterance.mycelianStarted = true;
             };
             utterance.onend = () => {
                 ttsActive = false;
@@ -1257,10 +1305,12 @@
 
             activeSpeechUtterance = utterance;
             ttsActive = true;
+            ttsGaveUp = false;
 
             try {
                 window.speechSynthesis.cancel();
                 window.speechSynthesis.speak(utterance);
+                watchSpeech(utterance, text);
                 return true;
             } catch (error) {
                 console.warn('Unable to start TTS playback:', error);
@@ -1517,6 +1567,14 @@
             // Update alertData with determined type
             alertData.alert_type = alertType;
 
+            // The same alert again: the connection dropped for a moment, but this page kept playing it.
+            const sameSeq = MycelianOverlay.alertQueue.parseSeq(alertData.queue_seq);
+            if (sameSeq != null && sameSeq >= 0 && sameSeq === pendingQueueCompletionSeq
+                    && alertData.alert_id && alertData.alert_id === playingAlertId) {
+                alertQueueClient.playing(sameSeq);
+                return;
+            }
+
             // If a queue timing hold is active, a new next_alert overrides: complete the current slot first.
             if (isSilentEmptyPoint || isHoldQueueOnly) {
                 clearPendingCompletionTimer();
@@ -1536,7 +1594,15 @@
                 exitAnimationStartTime = null;
             }
 
+            playingAlertId = alertData.alert_id || null;
             emitQueueAlertPlaying(alertData);
+
+            // Another overlay shows this alert; this page keeps its place in the queue, also for
+            // types it doesn't show itself. Finishing at once would start the next alert on top.
+            if (alertData.hold_queue_only) {
+                void showAlert(alertData);
+                return;
+            }
 
             // Skip live follow alerts on main overlay (dedicated sources use instant_alert).
             // Allow is_test so Test Alert can preview follow settings on /alerts.

@@ -24,6 +24,8 @@ SOFTWARE.
 """
 
 import asyncio
+import contextlib
+import contextvars
 import copy
 import json
 import logging
@@ -34,7 +36,7 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from .chatbot_core import (
     ChatCommand,
@@ -81,6 +83,24 @@ def _database_backend_token() -> tuple:
         )
     except Exception:
         return (object(),)
+
+
+_event_delivery: "contextvars.ContextVar[Optional[Callable[[Any], None]]]" = contextvars.ContextVar(
+    "mycelian_event_delivery", default=None)
+
+
+@contextlib.contextmanager
+def event_replies_through(deliver: Callable[[Any], None]) -> Iterator[None]:
+    """While open, event replies that :meth:`ChatbotManager.process_event` can't return are sent with *deliver*.
+
+    A reply that waits for a lookup is posted later from another thread. *deliver* gets it in the
+    shape ``process_event`` returns, so it reaches the platform the event came from.
+    """
+    token = _event_delivery.set(deliver)
+    try:
+        yield
+    finally:
+        _event_delivery.reset(token)
 
 
 def _setting_int(value: Any, default: int) -> int:
@@ -1453,13 +1473,17 @@ class ChatbotManager:
         returned: their lookup and delivery run on a background thread so the
         caller (often the EventSub loop) never waits for Twitch. When a reply has a
         custom variable that asks Twitch and the caller is the EventSub loop, all replies
-        are delivered in order on the chatbot lane instead, and nothing is returned. Timer events
-        (INTERVAL / SPECIFIC_TIME) only fire from their schedulers.
+        are delivered in order on the chatbot lane instead, and nothing is returned. Those late
+        replies go through the caller's :func:`event_replies_through`, when it set one, so they
+        reach the same chats as the returned ones. Timer events (INTERVAL / SPECIFIC_TIME) only
+        fire from their schedulers.
         """
+        deliver = _event_delivery.get()
         try:
-            from .minigames import get_minigames
+            from .minigames import KICK_EVENTS, get_minigames
 
-            get_minigames().on_event(event_type.value, event_data)
+            if event_type.value not in KICK_EVENTS:  # those come from the event bus (MiniGameSink)
+                get_minigames().on_event(event_type.value, event_data)
         except Exception:
             logger.debug("mini-game event hook failed", exc_info=True)
         try:
@@ -1496,7 +1520,7 @@ class ChatbotManager:
             for event in deferred:
                 threading.Thread(
                     target=self._lookup_and_deliver_event,
-                    args=(event, dict(event_data or {})),
+                    args=(event, dict(event_data or {}), deliver),
                     daemon=True,
                     name=f"ChatbotEventLookup-{event.name}",
                 ).start()
@@ -1506,7 +1530,7 @@ class ChatbotManager:
                     from .twitch import run_on_chatbot_lane
 
                     data = dict(event_data)
-                    run_on_chatbot_lane(lambda: self._fill_in_and_deliver(matches, data))
+                    run_on_chatbot_lane(lambda: self._fill_in_and_deliver(matches, data, deliver))
                     return None
                 matches = self._filled_in(matches, event_data)
             if not matches:
@@ -1525,12 +1549,14 @@ class ChatbotManager:
         replies = [(m[0] if isinstance(m[0], str) else m[0].render_response(data), *m[1:]) for m in matches]
         return [r for r in replies if str(r[0] or "").strip()]
 
-    def _fill_in_and_deliver(self, matches: List[tuple], data: Dict[str, Any]) -> None:
+    def _fill_in_and_deliver(self, matches: List[tuple], data: Dict[str, Any],
+                             deliver: Optional[Callable[[Any], None]] = None) -> None:
         from .chatbot import dispatch_process_event_result
 
-        dispatch_process_event_result(self._filled_in(matches, data))
+        (deliver or dispatch_process_event_result)(self._filled_in(matches, data))
 
-    def _lookup_and_deliver_event(self, event: ChatEvent, data: Dict[str, Any]) -> None:
+    def _lookup_and_deliver_event(self, event: ChatEvent, data: Dict[str, Any],
+                                  deliver: Optional[Callable[[Any], None]] = None) -> None:
         """Run an event's lookup and send the reply (background thread)."""
         try:
             from .chatbot_lookups import run_lookup_blocking
@@ -1539,14 +1565,10 @@ class ChatbotManager:
             response = event.respond_after_lookup(data, lookup_vars)
             if not str(response or "").strip():
                 return
-            from .chatbot import deliver_chatbot_output
+            from .chatbot import dispatch_process_event_result
 
-            deliver_chatbot_output(
-                response,
-                list(event.reply_targets),
-                discord_channels=list(event.discord_channels or []),
-                output_mode=event.output_mode,
-            )
+            (deliver or dispatch_process_event_result)(
+                (response, list(event.reply_targets), list(event.discord_channels or []), event.output_mode or "chat"))
         except Exception as e:
             logger.error("Event %s lookup/delivery failed: %s", event.name, e, exc_info=True)
 

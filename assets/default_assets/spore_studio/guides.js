@@ -400,7 +400,7 @@
                         title: "Choose how long messages stay", say: "Set “Fade out after (seconds)” to " + secs + ".",
                         test: function (el) { return Number((el.props || {}).cb_fade_s) === secs; },
                         put: function (el) { el.props.cb_fade_s = secs; } }
-                ].concat(finish({ kind: "try", watch: ["chat"], event: "new-message", button: "Chat message (Twitch)", expect: "Each press should add a made-up message." }));
+                ].concat(finish({ kind: "try", watch: ["chat"], event: "new-message", button: "Chat message", expect: "Each press should add a made-up message." }));
             },
             tips: function () { return ["Colors, emote size and the space between messages are in the block's Style section.",
                 "For YouTube and Kick, turn on Enable YouTube Chat and Enable Kick Chat in the Chat overlay's settings."]; },

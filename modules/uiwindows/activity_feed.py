@@ -173,7 +173,22 @@ def _row_for(alert: Dict[str, Any]) -> Dict[str, Any]:
     row = alert.get("row") if isinstance(alert, dict) else None
     if isinstance(row, dict) and row.get("kind"):
         return row
-    return feed_row_model(alert or {})
+    return _feed_row(alert or {})
+
+
+# Events without an on-screen alert (alertutils.NO_ALERT_TYPES), as row kinds.
+_NO_REPLAY_KINDS = frozenset({"upgrade", "payforward", "bitsbadge", "charity", "modiversary"})
+
+
+def _feed_row(alert: Dict[str, Any], seq: Optional[int] = None) -> Dict[str, Any]:
+    """The render-ready row, with ``can_replay``: whether its alert was saved and can play again."""
+    row = feed_row_model(alert, seq=seq)
+    row["can_replay"] = bool(
+        row.get("alert_id")
+        and row.get("kind") not in _NO_REPLAY_KINDS
+        and not (isinstance(alert, dict) and alert.get("not_stored"))
+    )
+    return row
 
 
 class AlertEventHandler:
@@ -194,7 +209,7 @@ class AlertEventHandler:
             entry = dict(alert_data)
             entry.setdefault("is_restored", False)
             if not isinstance(entry.get("row"), dict):
-                entry["row"] = feed_row_model(entry)
+                entry["row"] = _feed_row(entry)
             with _live_lock:
                 activity_feed_state.live_alerts.insert(0, entry)
                 _live_added += 1
@@ -385,6 +400,12 @@ class ActivityFeedState:
             "Gift Membership": "giftsubs",
             "Super Chat": "donations",
             "Super Sticker": "donations",
+            "Sub Upgrade": "subs",
+            "Paid Forward": "giftsubs",
+            "Bits Badge": "bits",
+            "Charity": "donations",
+            "Kicks": "bits",
+            "Jewels": "donations",
         }
         self.current_page: int = 1
         self.total_pages: int = 1
@@ -863,6 +884,10 @@ _REPLAY_REFUSALS = {
         "There's no alert set up for this kind of event any more.",
         "Set one up in the Alerts tab, then replay it again.",
     ),
+    "no_alert": (
+        "This kind of event is only listed in the Activity Feed.",
+        "It has no on-screen alert, so there is nothing to play again.",
+    ),
 }
 
 
@@ -1048,6 +1073,7 @@ _PAYLOAD_EXTRA_FIELDS = frozenset(
         "donation_text",
         "donation_source",
         "member_level",
+        "is_upgrade",
         "is_supersticker",
         "resub_month",
         "months",
@@ -1056,6 +1082,14 @@ _PAYLOAD_EXTRA_FIELDS = frozenset(
         "power_up_type",
         "alert_name",
         "event_id",
+        "upgrade_type",
+        "gifter_name",
+        "recipient_name",
+        "threshold",
+        "charity_name",
+        "amount",
+        "gift_name",
+        "combo_count",
     }
 )
 
@@ -1176,11 +1210,12 @@ def build_activity_feed_alert_payload(
                         if value is not None and alert_data.get(field) is None:
                             alert_data[field] = value
             else:
+                alert_data["not_stored"] = True  # nothing to replay
                 logger.debug("No stored alert data found for alert_id %s", alert_id)
         except Exception as e:
             logger.warning("Error retrieving stored alert data for %s: %s", alert_id, e)
 
-    if not alert_data.get("username"):
+    if not alert_data.get("username") and feed_kind(alert_data) != "hype":  # a train may have no conductor
         parsed = extract_username_from_message(message)
         if parsed and parsed != "Unknown":
             alert_data["username"] = parsed
@@ -1191,7 +1226,7 @@ def build_activity_feed_alert_payload(
     if chat_media:
         alert_data["chat_media"] = chat_media
 
-    alert_data["row"] = feed_row_model(alert_data)
+    alert_data["row"] = _feed_row(alert_data)
     return alert_data
 
 
@@ -1364,7 +1399,7 @@ def build_typed_activity_feed_preview_payload(alert_type: str) -> dict:
         payload["chat_media"] = chat_media
         stored_alert_data.update(chat_media)
         payload["stored_alert_data"] = stored_alert_data
-    payload["row"] = feed_row_model(payload)
+    payload["row"] = _feed_row(payload)
     return payload
 
 
@@ -1602,7 +1637,7 @@ def update_alert_in_feed(alert_id: Optional[str], **fields: Any) -> bool:
             stored = dict(stored)
             stored.update({k: v for k, v in changes.items() if k != "message"})
             entry["stored_alert_data"] = stored
-        entry["row"] = feed_row_model(entry)
+        entry["row"] = _feed_row(entry)
     _schedule_live_push(full=True)
     try:
         # The dock replaces its live list in place (no new row, order kept).
@@ -1647,6 +1682,13 @@ _STORED_TYPE_DISPLAY = {
     "hype_train_start": "Hype Train",
     "hype_train_progress": "Hype Train",
     "hype_train_end": "Hype Train",
+    "hype_train_level": "Hype Train",
+    "sub_upgrade": "Sub Upgrade",
+    "pay_it_forward": "Paid Forward",
+    "bits_badge": "Bits Badge",
+    "charity_donation": "Charity",
+    "youtube_gift": "Jewels",
+    "kicks": "Kicks",
 }
 # Stored alert_type -> the badge key live alerts use.
 _STORED_TYPE_BADGE = {
@@ -1656,6 +1698,12 @@ _STORED_TYPE_BADGE = {
     "hype_train_progress": "hype_train",
     "hype_train_end": "hype_train",
 }
+
+
+# Stored types whose message is the row's own text, as it was live.
+_ROW_WORDED_TYPES = frozenset(
+    {"sub_upgrade", "pay_it_forward", "bits_badge", "charity_donation", "youtube_gift", "kicks"}
+)
 
 
 def convert_stored_alert_to_feed_format(stored_alert_data):
@@ -1671,6 +1719,11 @@ def convert_stored_alert_to_feed_format(stored_alert_data):
         display_type = _STORED_TYPE_DISPLAY.get(original_type, original_type.replace("_", " ").title())
         badge = _STORED_TYPE_BADGE.get(original_type, original_type)
         source = str(stored_alert_data.get("source") or "").lower()
+        # Kicks and Jewels play a bits alert, but they aren't bits.
+        if original_type == "bit" and source == "kick":
+            display_type = "Kicks"
+        elif original_type == "bit" and stored_alert_data.get("badge_type") == "youtube_gift":
+            display_type, badge = "Jewels", "youtube_gift"
 
         if source == "youtube":
             youtube = {
@@ -1687,9 +1740,8 @@ def convert_stored_alert_to_feed_format(stored_alert_data):
                     display_type, badge = "Super Chat", "superchat"
 
         username = stored_alert_data.get("username") or ""
-        if not username:
-            log_fn = logger.debug if original_type.startswith("hype_train") else logger.warning
-            log_fn("Alert %s missing username", stored_alert_data.get("alert_id", "unknown"))
+        if not username and not original_type.startswith("hype_train"):
+            logger.warning("Alert %s missing username", stored_alert_data.get("alert_id", "unknown"))
             username = "Unknown User"
 
         def _int(value, default=0):
@@ -1704,7 +1756,9 @@ def convert_stored_alert_to_feed_format(stored_alert_data):
         if original_type == "bit":
             bits = _int(stored_alert_data.get("amt_cheered"))
             power_up = str(stored_alert_data.get("power_up_type") or "").strip()
-            if power_up:
+            if display_type in ("Kicks", "Jewels"):
+                message = f"{username} sent {bits:,} {display_type}!"
+            elif power_up:
                 message = f"{username} used the {power_up} Power-up for {bits:,} bits!"
             else:
                 message = f"{username} cheered {bits:,} bits!"
@@ -1713,7 +1767,10 @@ def convert_stored_alert_to_feed_format(stored_alert_data):
             resub_month = _int(stored_alert_data.get("resub_month"))
             if source == "youtube":
                 level = stored_alert_data.get("member_level") or ""
-                message = f"{username} became a channel member" + (f" ({level})!" if level else "!")
+                if stored_alert_data.get("is_upgrade"):
+                    message = f"{username} upgraded their membership" + (f" to {level}!" if level else "!")
+                else:
+                    message = f"{username} became a channel member" + (f" ({level})!" if level else "!")
             elif resub_month > 1:
                 display_type, badge = "Resub", "resub"
                 message = resub_message(username, resub_month, None, duration_months, show_duration=show_duration)
@@ -1814,7 +1871,9 @@ def convert_stored_alert_to_feed_format(stored_alert_data):
             result["raider_count"] = _int(stored_alert_data.get("raider_count"))
             if stored_alert_data.get("game_name"):
                 result["game_name"] = stored_alert_data.get("game_name")
-        result["row"] = feed_row_model(result)
+        row = result["row"] = _feed_row(result)
+        if original_type in _ROW_WORDED_TYPES:
+            result["message"] = f"{username} {row['what']}" + (f" ({row['amount']})!" if row["amount"] else "!")
         return result
 
     except Exception as e:
@@ -1827,6 +1886,12 @@ def convert_stored_alert_to_feed_format(stored_alert_data):
 _stored_lock = HubSafeLock()
 _stored_loaded = False
 _stored_loading = False
+# After a failed load: when to try again (monotonic) and how long the wait after that is.
+_STORED_RETRY_SEC = 30.0
+_STORED_RETRY_MAX_SEC = 300.0
+_stored_retry_at: Optional[float] = None
+_stored_retry_wait = _STORED_RETRY_SEC
+_stored_retry_reload = False
 
 
 def _load_stored_feed_alerts(limit: int, pages: int) -> List[Dict[str, Any]]:
@@ -1856,6 +1921,7 @@ def load_stored_into_feed(*, reload: bool = False) -> int:
     not added twice. Numbering runs oldest = #1. Returns how many were added.
     """
     global _stored_loaded, _stored_loading, _live_seq
+    global _stored_retry_at, _stored_retry_wait, _stored_retry_reload
     # _stored_lock is a native lock. It must never be held across the database
     # fetch: on the overlay (gevent) hub the fetch can yield while it waits for
     # the AlertStoragePrefetch thread, and a second hub greenlet blocking on a
@@ -1871,19 +1937,24 @@ def load_stored_into_feed(*, reload: bool = False) -> int:
             stored = _load_stored_feed_alerts(limit, pages)
         except Exception as exc:
             logger.error("activity_feed: could not load stored alerts: %s", exc, exc_info=True)
-            notify(
-                "The Feed only shows alerts from since Mycelian started. Your stored alerts are still saved.",
-                type="warning",
-                source="activity_feed",
-                title="Couldn't load earlier alerts",
-                hint="Check your database connection in Settings → Database.",
-                details=f"{type(exc).__name__}: {exc}",
-                actions=nav_actions_settings("Database"),
-                dedupe_key="activity_feed:stored_failed",
-                dedupe_cooldown_sec=60.0,
-            )
             with _stored_lock:
+                first = _stored_retry_at is None
+                _stored_retry_at = time.monotonic() + _stored_retry_wait
+                _stored_retry_wait = min(_STORED_RETRY_MAX_SEC, _stored_retry_wait * 2)
+                _stored_retry_reload = _stored_retry_reload or reload
                 _stored_loading = False
+            if first:
+                notify(
+                    "The Feed only shows alerts from since Mycelian started. Your stored alerts are still saved.",
+                    type="warning",
+                    source="activity_feed",
+                    title="Couldn't load earlier alerts",
+                    hint="Check your database connection in Settings → Database.",
+                    details=f"{type(exc).__name__}: {exc}",
+                    actions=nav_actions_settings("Database"),
+                    dedupe_key="activity_feed:stored_failed",
+                    dedupe_cooldown_sec=60.0,
+                )
             return 0
     except BaseException:
         with _stored_lock:
@@ -1891,6 +1962,7 @@ def load_stored_into_feed(*, reload: bool = False) -> int:
         raise
     with _stored_lock:
         _stored_loading = False
+        _stored_retry_at, _stored_retry_wait, _stored_retry_reload = None, _STORED_RETRY_SEC, False
         if _stored_loaded and not reload:
             return 0
         with _live_lock, _seq_lock:
@@ -1903,7 +1975,7 @@ def load_stored_into_feed(*, reload: bool = False) -> int:
             for index, alert in enumerate(added):
                 seq = len(added) - index
                 alert["seq"] = seq
-                alert["row"] = feed_row_model(alert, seq=seq)
+                alert["row"] = _feed_row(alert, seq=seq)
             for index, alert in enumerate(reversed(session), start=1):
                 seq = len(added) + index
                 alert["seq"] = seq
@@ -1939,6 +2011,16 @@ def schedule_stored_feed_load(*, reload: bool = False) -> None:
         # No NiceGUI loop (early startup / tests): load inline.
         if load_stored_into_feed(reload=reload) or reload:
             _after_stored_loaded()
+
+
+def retry_stored_feed_load() -> bool:
+    """Load the stored alerts again when the last try failed and its wait is over (UI loop timer)."""
+    with _stored_lock:
+        due = _stored_retry_at is not None and not _stored_loading and time.monotonic() >= _stored_retry_at
+        reload = _stored_retry_reload
+    if due:
+        schedule_stored_feed_load(reload=reload)
+    return due
 
 
 def reload_stored_feed() -> None:
@@ -2071,8 +2153,10 @@ def _person_hours() -> int:
     return parse_condensed_historical_hours(current_feed_settings().get("person_hours", 12))
 
 
-# Kick's own labels for events that By person groups with the ones Twitch has.
-_KICK_GROUP_TYPES = {"gift": "giftsub", "kicks": "bits"}
+# Kick's own label for an event that By person groups with the one Twitch has.
+_KICK_GROUP_TYPES = {"gift": "giftsub"}
+# Event kinds that are one line each in By person, whatever their labels say.
+_KIND_GROUPS = frozenset({"kicks", "jewels", "charity", "upgrade", "payforward", "bitsbadge"})
 
 
 def _condensed_person(
@@ -2086,10 +2170,9 @@ def _condensed_person(
     The same rule picks the alerts behind a person's card and the rows of their dialog.
     """
     alert_type = alert_data.get("type", "").lower()
-    badge_type = alert_data.get("badge_type", "").lower()
 
     # Exclude hype train only (channel points are included and grouped by reward)
-    if alert_type == "hype train" or badge_type == "hype_train":
+    if alert_type == "hype train" or feed_kind(alert_data) == "hype":
         return "excluded", None
 
     # Labels outside the map (Kick's "Gift" and "Kicks") use the filter of their Feed row.
@@ -2150,8 +2233,11 @@ def _accumulate_condensed_alert(
     if not isinstance(stored_data, dict):
         stored_data = {}
     sub_duration = 0
+    kind = "kicks" if alert_type == "kicks" else feed_kind(alert_data)
 
-    if alert_type in ["sub", "resub", "giftsub"]:
+    if kind in _KIND_GROUPS:
+        alert_type = grouping_key = kind
+    elif alert_type in ["sub", "resub", "giftsub"]:
         tier = alert_data.get("tier") or 1  # Kick has no tiers
         grouping_key = f"{alert_type}_tier{tier}"
 
@@ -2207,6 +2293,8 @@ def _accumulate_condensed_alert(
                 "super chat": "superchat",
                 "super sticker": "supersticker",
             }[alert_type]
+        if grouping_key == "membership" and (alert_data.get("is_upgrade") or stored_data.get("is_upgrade")):
+            grouping_key = "membership_upgrade"
     elif alert_type in ("point", "points") or badge_type in ("point", "points"):
         reward_name = stored_data.get("alert_name")
         if not reward_name:
@@ -2238,7 +2326,34 @@ def _accumulate_condensed_alert(
 
     message = alert_data.get("message", "")
 
-    if alert_type in ("bit", "bits"):
+    def _amount(*names: str) -> float:
+        for name in names:
+            for source in (alert_data, stored_data):
+                try:
+                    value = float(str(source.get(name) or 0).replace(",", ""))
+                except (TypeError, ValueError):
+                    continue
+                if value:
+                    return value
+        return 0.0
+
+    if kind in ("kicks", "jewels"):
+        sent = _amount("amt_cheered", "amount")
+        if not sent:
+            sent_match = re.search(r"([\d,]+)\s*(?:kicks|jewels)", message, re.IGNORECASE)
+            sent = _num(sent_match.group(1)) if sent_match else 0
+        group["total_amount"] += int(sent)
+    elif kind == "charity":
+        value = _amount("donation_amount", "amount")
+        if value:
+            group["total_amount"] += value
+            currency = alert_data.get("currency") or stored_data.get("currency")
+            currency = str(currency or "USD").strip().upper() or "USD"
+            money = group.setdefault("money", {})
+            money[currency] = money.get(currency, 0.0) + value
+    elif kind == "bitsbadge":
+        group["total_amount"] = max(group["total_amount"], int(_amount("threshold")))
+    elif alert_type in ("bit", "bits"):
         amt_cheered = (stored_data.get("amt_cheered") if stored_data else None) or alert_data.get("amt_cheered")
         if amt_cheered:
             group["total_amount"] += _num(amt_cheered)
@@ -2378,6 +2493,8 @@ def _group_alerts_for_condensed(
 
 def _person_kind(grouping_key: str, data: Dict[str, Any]) -> str:
     original = str(data.get("original_type") or "")
+    if grouping_key in _KIND_GROUPS:
+        return grouping_key
     if grouping_key.startswith("points:") or original in ("point", "points"):
         return "points"
     for prefix, kind in (
@@ -2430,6 +2547,19 @@ def person_line(grouping_key: str, data: Dict[str, Any]) -> Dict[str, Any]:
     elif kind == "bits":
         text = f"Cheered {int(total):,} bits"
         amount = float(total)
+    elif kind in ("kicks", "jewels"):
+        text = f"Sent {int(total):,} {'Kicks' if kind == 'kicks' else 'Jewels'}"
+        amount = float(total)
+    elif kind == "charity":
+        text = f"Donated {money_text(money)} to charity" if money else "Donated to charity"
+        amount = float(total)
+    elif kind == "upgrade":
+        text = "Moved to a paid sub"
+    elif kind == "payforward":
+        text = "Paid a gifted sub forward"
+    elif kind == "bitsbadge":
+        text = f"Earned the {int(total):,} bits badge" if total else "Earned a new bits badge"
+        biggest = int(total)
     elif kind == "donation":
         text = f"Tipped {money_text(money)}" if money else "Tipped"
         amount = float(total)
@@ -2438,7 +2568,7 @@ def person_line(grouping_key: str, data: Dict[str, Any]) -> Dict[str, Any]:
         text = f"Sent a {label} ({money_text(money)})" if total else f"Sent a {label}"
         amount = float(total)
     elif kind == "member":
-        text = "Became a member"
+        text = "Upgraded their membership" if grouping_key == "membership_upgrade" else "Became a member"
     elif kind == "milestone":
         text = "Reached a member milestone"
     elif kind == "giftmember":
@@ -2471,7 +2601,7 @@ def person_line(grouping_key: str, data: Dict[str, Any]) -> Dict[str, Any]:
         "amount": amount,
         "max": biggest,
         "tier": tier if kind == "sub" else None,
-        "money": money if kind in ("donation", "superchat", "supersticker") else {},
+        "money": money if kind in ("donation", "superchat", "supersticker", "charity") else {},
     }
 
 
@@ -2520,7 +2650,8 @@ def serialize_condensed_groups(
 
 # Event kinds that only come from Twitch; a person with one of these is a Twitch viewer.
 _TWITCH_PERSON_KINDS = frozenset(
-    ("follow", "sub", "resub", "giftsub", "bits", "points", "raid", "streak", "modiversary")
+    ("follow", "sub", "resub", "giftsub", "bits", "points", "raid", "streak", "modiversary",
+     "upgrade", "payforward", "bitsbadge", "charity")
 )
 
 
@@ -2713,6 +2844,9 @@ def create_aggregated_alert_text(grouping_key, data):
         money = money_text(data.get("money") or {}, short=True)
         duration = int(data.get("duration_months") or 0)
 
+        if grouping_key in _KIND_GROUPS:
+            text = person_line(grouping_key, data)["text"]
+            return f"{text} ({count} times)!" if count > 1 and grouping_key in ("upgrade", "payforward") else f"{text}!"
         if grouping_key.startswith("sub_tier"):
             if count > 1:
                 return f"Subscribed {count} times (Tier {tier})!"
@@ -2761,6 +2895,8 @@ def create_aggregated_alert_text(grouping_key, data):
             else:
                 formatted_amount = f"${total_amount:.2f}"
             return f"Donated {formatted_amount}!"
+        elif grouping_key == "membership_upgrade":
+            return f"Upgraded their membership {count} times!" if count > 1 else "Upgraded their membership!"
         elif grouping_key in ("membership", "member"):
             if count > 1:
                 return f"Joined as member {count} times!"
@@ -3674,6 +3810,7 @@ def _run_feed_watchdog() -> None:
             return
     except Exception:
         pass
+    retry_stored_feed_load()
     if not _tab_alive() or not _feed_ui_is_on_screen():
         return
     if _host is not None and _host.fallback_on:

@@ -53,10 +53,10 @@ WHENS: "OrderedDict[str, When]" = OrderedDict((
     ("", When("I tick it myself", {})),
     ("follow", When("Someone follows", {"twitch_follow": "", "kick_follow": ""})),
     ("sub", When("Someone subscribes or resubs", {
-        "twitch_sub": "", "twitch_resub": "", "youtube_member": "", "youtube_member_milestone": "", "kick_subscription": ""})),
+        "twitch_sub": "", "twitch_resub": "", "twitch_sub_upgrade": "", "youtube_member": "", "youtube_member_milestone": "", "kick_subscription": ""})),
     ("gift", When("Someone gifts subs", {
         "twitch_giftsub": "gift_count", "youtube_gift_membership": "gift_count", "kick_gift_subscription": "count"}, "At least this many")),
-    ("bits", When("Someone cheers bits", {"twitch_bits": "amount", "kick_kicks_gifted": "amount"}, "At least this many")),
+    ("bits", When("Someone cheers bits, Kicks or Jewels", {"twitch_bits": "amount", "kick_kicks_gifted": "amount", "youtube_gift": "amount"}, "At least this many")),
     ("tip", When("Someone tips", {"donation": "amount"}, "At least this much")),
     ("raid", When("A raid arrives", {"twitch_raid": "viewer_count", "kick_host": "viewers"}, "At least this many viewers")),
     ("train", When("A hype train starts", {"twitch_hype_train_start": ""})),

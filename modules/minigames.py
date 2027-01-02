@@ -34,7 +34,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .broadcast import fire_connector, say_in_chat, send_to_overlays
+from .broadcast import chat_of, fire_connector, live_chats, say_in_chat, send_to_overlays, viewer_key
 from .coerce import dataclass_from
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .stored_state import StoredState
@@ -47,6 +47,14 @@ _TRIVIA_PATH = "Chatbot/MiniGames/trivia"
 GAMES = ("trivia", "marble_race", "bar_race", "plinko")
 GAME_LABELS = {"trivia": "Trivia", "marble_race": "Marble race", "bar_race": "Bits race", "plinko": "Plinko"}
 
+
+# Kick connector event -> (the chatbot event it counts as, the field with its amount).
+KICK_EVENTS = {
+    "kick_kicks_gifted": ("bits", "amount"),
+    "kick_subscription": ("subscription", ""),
+    "kick_gift_subscription": ("gift_subscription", "count"),
+    "kick_reward": ("channel_point_redemption", "cost"),
+}
 
 IDLE, JOINING, QUESTION, REVEAL, RACING, RUNNING, LANDING, RESULTS = (
     "idle", "joining", "question", "reveal", "racing", "running", "landing", "results")
@@ -394,8 +402,9 @@ class MiniGames(StoredState):
         send_to_overlays("minigame_update", self.overlay_state)
 
     def _say(self, text: str) -> None:
+        """Tell every chat that plays along (viewers join by typing, so its chat must run commands)."""
         if self.settings.announce_chat:
-            say_in_chat(text, "Mini-game")
+            say_in_chat(text, "Mini-game", live_chats(commands=True))
 
     def _banner(self, text: str) -> None:
         if text and self.settings.announce_banner:
@@ -662,7 +671,7 @@ class MiniGames(StoredState):
     def _team_pick(self, key: str, name: str, team: str) -> bool:
         # Team names can have spaces, and people add words ("!team red please"): longest match wins.
         words = _team_key(team).split()
-        wanted = next((name for n in range(len(words), 0, -1) if (name := " ".join(words[:n])) in self.teams), "")
+        wanted = next((t for t in (" ".join(words[:n]) for n in range(len(words), 0, -1)) if t in self.teams), "")
         if not wanted:
             return False
         previous = self.players.get(key, {}).get("team")
@@ -822,7 +831,7 @@ class MiniGames(StoredState):
         if not text:
             return None
         name = str(message_data.get("username") or message_data.get("display_name") or "someone")
-        key = str(message_data.get("user_id") or message_data.get("userid") or name).lower()
+        key = viewer_key(message_data) or "someone"
         with self._lock:
             if self.phase == QUESTION:
                 self._answer(key, name, text)
@@ -847,15 +856,32 @@ class MiniGames(StoredState):
                 self._team_pick(key, name, " ".join(parts[1:]))
         return None
 
+    def _player_key(self, data: Dict[str, Any], name: str) -> str:
+        """The key of the viewer behind an event. Without an ID, someone of that name who already plays."""
+        key = viewer_key(data)
+        if data.get("user_id") or data.get("userid") or chat_of(data) == "twitch":
+            return key
+        start = chat_of(data) + ":"
+        return next((k for k, p in self.players.items()
+                     if k.startswith(start) and str(p.get("name")).casefold() == name.casefold()), key)
+
     def on_event(self, event_type: str, data: Dict[str, Any]) -> None:
-        """Bits, channel points, subs and donations: marble boosts and bits-race value."""
+        """Bits, channel points, subs and donations: marble boosts and bits-race value.
+
+        Kick's events (see ``KICK_EVENTS``) count like the Twitch event they match.
+        """
         if not self.active or self.kind not in ("marble_race", "bar_race", "plinko"):
             return
         data = data or {}
+        if event_type in KICK_EVENTS:
+            if str(data.get("status") or "").lower() == "rejected":
+                return  # a reward that was turned down gives the points back
+            event_type, field_name = KICK_EVENTS[event_type]
+            data = {**data, "platform": "kick", "amount": data.get(field_name) if field_name else 1}
         name = str(data.get("username") or data.get("display_name") or "").strip()
         if not name:
             return
-        key = str(data.get("user_id") or name).lower()
+        key = self._player_key(data, name)
         try:
             amount = float(data.get("amount") or data.get("quantity") or data.get("gift_qty") or 0)
         except (TypeError, ValueError):

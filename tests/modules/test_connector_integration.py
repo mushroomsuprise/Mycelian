@@ -280,6 +280,10 @@ def test_is_own_chat_echo(monkeypatch):
     fake_module(monkeypatch, "chatbot", is_own_chat_message=lambda uid, msg: uid == "bot")
     assert ci._is_own_chat_echo("bot", "x") is True
     assert ci._is_own_chat_echo("user", "x") is False
+    # What the app sent as "/me hi" comes back as a /me message with the text "hi".
+    fake_module(monkeypatch, "chatbot", is_own_chat_message=lambda uid, msg: msg == "/me hi")
+    assert ci._is_own_chat_echo("u", "hi", is_action=True) is True
+    assert ci._is_own_chat_echo("u", "hi") is False
 
     def boom(*a):
         raise RuntimeError("x")

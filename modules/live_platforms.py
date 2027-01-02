@@ -8,6 +8,7 @@ the same places Twitch and YouTube events go:
 
 * :func:`build_alert` - the alert queue (using the alert configured for that type and
   amount), the instant-alert socket and the Activity Feed, tagged with the platform.
+* :func:`build_points_alert` - the same for a channel points reward, matched by its name.
 * :func:`connector_payload` - connector triggers.
 * :func:`stat_call` - Statistics.
 
@@ -156,11 +157,12 @@ def build_alert(platform: str, alert_type: str, username: str, *, amount: float 
 
     *alert_type* is an existing alert kind (follow, sub, resub, giftsub, bits, raid, donation),
     so the streamer's own alert setup is used. Returns ``(alert_id, payload)``; with alerts off
-    the payload only adds the Activity Feed row. *extra* are the event's own numbers under the
-    names an alert has for them (``gift_qty``, ``raider_count``, ``amt_cheered``).
+    the payload only adds the Activity Feed row, without an alert id: nothing is stored that
+    could be replayed. *extra* are the event's own details under the names an alert has for them
+    (``gift_qty``, ``raider_count``, ``amt_cheered``) and others worth keeping (``gift_name``).
     """
     au = _alertutils()
-    alert_id = au.new_alert_id()
+    alert_id = au.new_alert_id() if alerts_on else ""
     now = time.time()
     payload: Dict[str, Any] = {"alert_id": alert_id, "obj": None, "stored": None, "instant": None}
     if alerts_on:
@@ -185,16 +187,50 @@ def build_alert(platform: str, alert_type: str, username: str, *, amount: float 
         details = {key: value for key, value in extra.items() if hasattr(alert, key)}
         for key, value in {"amount": amount, "quantity": amount, "months": months, **details}.items():
             setattr(alert, key, value)
-        stored = dict(alert.__dict__)
-        stored["source"] = platform
+        stored = {**extra, **alert.__dict__, "source": platform}
         payload.update(obj=alert, stored=stored, instant=dict(
             {"type": alert_type, "username": username, "message": message, "amount": amount, "months": months,
              "alert_id": alert_id, "timestamp": now, "source": platform,
              **({"cumulative_months": months} if alert_type == "resub" else {})}, **extra))
     payload["feed"] = dict(alert_type=feed_label, message=feed_message, badge_type=badge_type,
-                           timestamp=str(int(now)), user_message=message or None, alert_id=alert_id,
+                           timestamp=str(int(now)), user_message=message or None, alert_id=alert_id or None,
                            username=username, source=platform, **extra)
     return alert_id, payload
+
+
+def build_points_alert(platform: str, username: str, *, title: str, cost: int = 0, message: str = "",
+                       alerts_on: bool = True) -> Dict[str, Any]:
+    """The ``alert`` payload for a redeemed reward, the way Twitch's rewards are handled.
+
+    The streamer's channel point alert with the reward's name plays. A reward without one (or with
+    its alert turned off) doesn't queue, but overlays hear of it and it can be replayed.
+    """
+    from .connector_actions import _point_alert_by_name
+
+    au = _alertutils()
+    now = time.time()
+    alert_id = au.new_alert_id() if alerts_on else ""
+    payload: Dict[str, Any] = {"alert_id": alert_id, "obj": None, "stored": None, "instant": None}
+    if alerts_on:
+        try:
+            found = _point_alert_by_name(title)
+        except Exception:
+            logger.debug("%s reward alert lookup failed", platform, exc_info=True)
+            found = None
+        alert = found or au.AlertObj()
+        alert.username, alert.alert_name, alert.alert_type, alert.message = username, title, "point", message
+        alert.alert_id, alert.timestamp, alert.point_cost = alert_id, now, cost
+        payload.update(
+            obj=alert if found is not None and alert.enable_alert else None,
+            stored=dict(alert.__dict__, source=platform),
+            instant={"type": "points", "username": username, "alert_name": title, "message": message,
+                     "twitch_reward_id": alert.twitch_reward_id or "", "alert_id": alert_id, "timestamp": now,
+                     "point_cost": cost, "source": platform})
+    payload["feed"] = dict(alert_type="Points", message=f"{username} redeemed '{title}'!", badge_type="points",
+                           timestamp=str(int(now)), user_message=message or None, alert_id=alert_id or None,
+                           username=username, source=platform, alert_name=title,
+                           **({"point_cost": cost} if cost else {}))
+    return payload
 
 
 def emit_alert(platform: str, alert_type: str, username: str, *, amount: float = 0, message: str = "",
@@ -218,15 +254,20 @@ def emit_alert(platform: str, alert_type: str, username: str, *, amount: float =
 def stat_call(event_type: str, username: str, amount: float = 0, **who: str) -> Tuple[str, list, Dict[str, Any]]:
     """The ``stats`` entry that logs one event (what :func:`record_stat` does).
 
-    *who* says more about the viewer: ``platform``, ``user_id`` and ``login``.
+    *who* says more about the viewer (``platform``, ``user_id``, ``login``) or the event (``alert_name``).
     """
     return ("record_event", [event_type], {"username": username, "amount": amount, **who})
 
 
-def chat_stat_calls(username: str, message: str, **who: str) -> List[Tuple[str, list, Dict[str, Any]]]:
-    """The ``stats`` entries of a chat message: the message itself, and what is in it."""
+def chat_stat_calls(username: str, message: str, *, reply_to: Optional[Tuple[str, str]] = None,
+                    **who: str) -> List[Tuple[str, list, Dict[str, Any]]]:
+    """The ``stats`` entries of a chat message: the message itself, and what is in it.
+
+    *reply_to* is the (ID, name) of who it answers.
+    """
     return [stat_call("chat_message", username, **who),
-            ("note_chat_message", [], {"username": username, "message": message, **who})]
+            ("note_chat_message", [], {"username": username, "message": message,
+                                       **({"reply_to": reply_to} if reply_to else {}), **who})]
 
 
 def record_stat(event_type: str, username: str, amount: float = 0, **who: str) -> None:

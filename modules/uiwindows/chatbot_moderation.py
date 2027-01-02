@@ -24,6 +24,8 @@ from .unread_guard import UnreadGuard
 logger = logging.getLogger(__name__)
 
 TAB = "Moderation"
+RECENT_LABELS = {"hide": "Kept off the overlay"}  # Kick, and YouTube while actions there are off
+PLATFORM_NAMES = {"kick": "Kick", "youtube": "YouTube"}
 ACTION_LABELS = {"delete": "Delete the message", "timeout": "Time out", "ban": "Ban", "warn": "Only warn in chat"}
 FILTER_ICONS = {"links": "link", "caps": "text_fields", "spam": "content_copy", "words": "do_not_disturb_on"}
 
@@ -115,7 +117,7 @@ class ModerationPanel(UnreadGuard):
     def _general_card(self, s: Any) -> None:
         _head, body = card("Chat filters", "shield", "On" if s.enabled else "Off", badge_live=s.enabled)
         with body:
-            toggle("Use chat filters", "Check Twitch chat with the filters below", s.enabled,
+            toggle("Use chat filters", "Check Twitch, Kick and YouTube chat with the filters below", s.enabled,
                    lambda v: self._save(lambda st: setattr(st, "enabled", v), rebuild=True))
             toggle("Warn first", "Someone's first catch in 10 minutes only deletes the message, "
                    "instead of a timeout or ban", s.warn_first,
@@ -123,8 +125,11 @@ class ModerationPanel(UnreadGuard):
             toggle("Don't filter VIPs", "", s.exempt_vips, lambda v: self._save(lambda st: setattr(st, "exempt_vips", v)))
             toggle("Don't filter subscribers", "", s.exempt_subs,
                    lambda v: self._save(lambda st: setattr(st, "exempt_subs", v)))
+            toggle("Also act on YouTube", "Delete, time out, ban and warn in YouTube chat too. Off: caught "
+                   "YouTube messages only stay off your overlays", s.youtube_actions,
+                   lambda v: self._save(lambda st: setattr(st, "youtube_actions", v)))
             ui.label("You, your mods and the chatbot are never filtered. Caught messages stay off the chat overlay "
-                     "and never run commands.").classes("gp-hint")
+                     "and never run commands. Kick messages are only kept off the overlay, not deleted.").classes("gp-hint")
 
     def _links_card(self, s: Any) -> None:
         f, body = self._filter_card("links", s, "Web addresses, except the sites below")
@@ -201,10 +206,11 @@ class ModerationPanel(UnreadGuard):
                 html = []
                 for r in rows:
                     when = time.strftime("%H:%M", time.localtime(r["at"]))
-                    what = ACTION_LABELS.get(r["action"], r["action"]).lower()
+                    what = (ACTION_LABELS | RECENT_LABELS).get(r["action"], r["action"]).lower()
+                    where = PLATFORM_NAMES.get(r.get("platform"), "")
                     html.append(
                         f'<div style="display:flex;gap:8px;font-size:.8rem;padding:2px 0"><span class="gp-hint">{when}</span>'
-                        f'<b>{esc(r["user"])}</b><span class="gp-hint">{esc(FILTER_LABELS.get(r["filter"], r["filter"]))} '
+                        f'<b>{esc(r["user"])}</b><span class="gp-hint">{esc(where + " · " if where else "")}{esc(FILTER_LABELS.get(r["filter"], r["filter"]))} '
                         f'· {esc(r["reason"])} · {esc(what)}</span></div>'
                         f'<div class="gp-hint" style="font-size:.75rem;margin:0 0 4px 44px;overflow:hidden;'
                         f'text-overflow:ellipsis;white-space:nowrap">{esc(r["message"])}</div>')

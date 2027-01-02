@@ -202,7 +202,7 @@ def test_on_new_sub_gift_records_recipient(api, pipe, monkeypatch):
                          gifter_id=11, gifter_user_login=None, gifter_login="giver")
     run(api.on_new_sub(SimpleNamespace(event=ev)))
     assert pipe.registry.record.call_args.kwargs["source"] == "channel.subscribe.gift"
-    note.assert_called_once_with("Rec", gifter_login="giver", gifter_id="11")
+    note.assert_called_once_with("Rec", gifter_login="giver", gifter_id="11", report="subscribe")
     ev2 = SimpleNamespace(user_name=None, user_id=None, user_login=None, is_gift=True)
     run(api.on_new_sub(SimpleNamespace(event=ev2)))
     assert note.call_args.args == ("",) and note.call_args.kwargs["gifter_id"] is None
@@ -331,13 +331,12 @@ def test_on_sub_gift_single_waits_for_recipient(api, pipe, monkeypatch):
     monkeypatch.setattr(alertutils, "fetch_giftsub_alert", lambda n: None)
     waits = []
     monkeypatch.setattr(tw, "begin_single_gift_wait", lambda a, **kw: waits.append((a, kw)))
-    tw._recent_gift_recipients.append({"recipient": "Lucky", "gifter_login": "giver", "gifter_id": "8",
-                                       "ts": tw.time.time()})
     run(api.on_sub_gift(_gift_event(1, cumulative_total=None)))
     alert, kw = waits[0]
+    data = kw.pop("chatbot_data")
     assert alert.alert_type == "giftsub" and kw == {"gifter_login": "giver", "gifter_id": "8"}
-    data = pipe.bot.process_event.call_args.args[1]
-    assert data["recipient"] == "Lucky" and data["total_gifts"] == ""
+    assert data["total_gifts"] == "" and data["quantity"] == 1
+    pipe.bot.process_event.assert_not_called()  # goes out with the alert, when the recipient is known
 
 
 def test_on_sub_gift_anonymous_and_errors(api, pipe, monkeypatch):
@@ -349,9 +348,9 @@ def test_on_sub_gift_anonymous_and_errors(api, pipe, monkeypatch):
     monkeypatch.setattr(tw, "_dispatch_chatbot_event_response", MagicMock(side_effect=RuntimeError("d")))
     run(api.on_sub_gift(_gift_event(1, anonymous=True, user_login=None, user_id=None)))
     alert, kw = waits[0]
+    data = kw.pop("chatbot_data")
     assert alert.username == "Anonymous" and alert.anonymous is True
     assert kw == {"gifter_login": None, "gifter_id": None}
-    data = pipe.bot.process_event.call_args.args[1]
     assert data["user_login"] == "" and data["user_id"] == "" and data["is_anonymous"] is True
     pipe.bot.process_event.side_effect = RuntimeError("bot")
     run(api.on_sub_gift(_gift_event(1, user_id=None)))

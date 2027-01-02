@@ -80,7 +80,7 @@ _CHAT = services.CHAT
 _TWITCH = ("twitch",)
 
 METRIC_NEEDS: Dict[str, Tuple[str, ...]] = {
-    "chat": _CHAT, "bits": _TWITCH, "subs": _CHAT, "gifts": _CHAT, "points": _TWITCH, "follows": ("twitch", "kick"),
+    "chat": _CHAT, "bits": _TWITCH, "subs": _CHAT, "gifts": _CHAT, "upgrades": _TWITCH, "points": ("twitch", "kick"), "follows": ("twitch", "kick"),
     "raids": ("twitch", "kick"), "donations": services.TIPS, "kicks": ("kick",), "commands": _CHAT,
 }
 
@@ -108,7 +108,7 @@ CARDS: List[CardSpec] = [
     _board("top_chatters", "Top chatters", "chat", ("chat_message",), "count", "messages", _CHAT, _CHAT),
     _board("top_cheerers", "Top cheerers", "diamond", ("bit",), "sum", "bits", _TWITCH),
     _board("top_gifters", "Top gifters", "redeem", ("giftsub",), "sum", "gifted", _CHAT, _CHAT),
-    _board("channel_points", "Channel points", "toll", ("point_redeem",), "sum", "points", _TWITCH),
+    _board("channel_points", "Channel points", "toll", ("point_redeem",), "sum", "points", ("twitch", "kick"), ("twitch", "kick")),
     _board("subscribers", "Subscribers", "star", ("sub", "resub"), "count", "subs", _CHAT, _CHAT),
     _board("watch_streaks", "Longest watch streaks", "local_fire_department", ("watch_streak",), "max", "streams", _TWITCH),
     _board("raiders", "Raiders", "groups_2", ("raid",), "count", "raids", ("twitch", "kick"), ("twitch", "kick")),

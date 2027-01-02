@@ -134,3 +134,79 @@ test("a setting that is built into the page reloads it once", async () => {
     await save(page, { GifAnimationOutDelay: 4 });
     assert.deepEqual(page.reloads, ["config:r2"]);
 });
+
+async function doneAfter(page, seq, limit) {
+    for (let t = 0; t <= limit; t += 100) {
+        if (completed(page, seq)) { return t; }
+        await pass(page, 100);
+    }
+    return null;
+}
+
+for (const [label, settings, alert] of [
+    ["a follow", {}, { alert_type: "follow" }],
+    ["a type that is turned off here", { EnableRaidAlerts: false }, { alert_type: "raid", raider_count: 4 }],
+    ["a type that is turned on here", {}, { alert_type: "raid", raider_count: 4 }],
+]) {
+    test(`an alert shown by another overlay holds the queue for its duration: ${label}`, async () => {
+        const page = open(settings);
+        next(page, 1, { ...alert, hold_queue_only: true, tied_template: "boo" });
+        const done = await doneAfter(page, 1, 9000);
+        assert.ok(done >= 3000 && done < 6000, `completed after ${done}`);
+        assert.notEqual(page.doc.getElementById("alertDisplay").style.display, "block");
+    });
+}
+
+test("the same alert sent again doesn't start over, a new one does", async () => {
+    const page = open();
+    run(page.win, "window.__shows = 0; const realShow = showAlert; showAlert = (a) => { window.__shows++; return realShow(a); };");
+    const playing = () => page.socket.emitted.filter((e) => e[0] === "alert_playing").length;
+    next(page, 1, { ...BITS, alert_id: "A1" });
+    await pass(page, 1000);
+    const before = playing();
+    next(page, 1, { ...BITS, alert_id: "A1" });
+    await pass(page, 200);
+    assert.equal(page.win.__shows, 1);
+    assert.equal(playing(), before + 1, "it tells the app that it still plays");
+    assert.ok(await doneAfter(page, 1, 20000) !== null);
+    next(page, 2, { ...BITS, alert_id: "A2" });
+    await pass(page, 200);
+    assert.equal(page.win.__shows, 2);
+});
+
+const SPEECH = { ...BITS, tts_enabled: true };
+function speechPage(speakingFor) {
+    const page = open();
+    page.win.__speakingFor = speakingFor;
+    run(page.win, `window.SpeechSynthesisUtterance = function (t) { this.text = t; }; SpeechSynthesisUtterance = window.SpeechSynthesisUtterance;
+        window.__cancels = 0;
+        window.speechSynthesis = { speaking: false, pending: false, getVoices: () => [], cancel() { window.__cancels++; this.speaking = false; },
+            speak(u) { if (!window.__speakingFor) { return; } this.speaking = true; u.onstart && u.onstart();
+                if (window.__speakingFor > 0) { setTimeout(() => { this.speaking = false; u.onend && u.onend(); }, window.__speakingFor); } } };
+        speechSynthesis = window.speechSynthesis;`);
+    return page;
+}
+
+test("speech that never starts doesn't hold the alert for minutes", async () => {
+    const page = speechPage(0);
+    next(page, 1, { ...SPEECH, tts_text: "hello", message: "hello" });
+    const done = await doneAfter(page, 1, 60000);
+    assert.ok(done !== null && done < 15000, `completed after ${done}`);
+});
+
+test("a long text is spoken to its end", async () => {
+    const text = "word ".repeat(80);
+    const page = speechPage(60000);
+    next(page, 1, { ...SPEECH, tts_text: text, message: text });
+    await pass(page, 59000);
+    assert.ok(!completed(page, 1));
+    const done = await doneAfter(page, 1, 30000);
+    assert.ok(done !== null && done < 10000, `completed ${done} ms later`);
+});
+
+test("speech that claims to go on forever ends at twice its expected length", async () => {
+    const page = speechPage(-1);
+    next(page, 1, { ...SPEECH, tts_text: "hello", message: "hello" });
+    const done = await doneAfter(page, 1, 60000);
+    assert.ok(done >= 10000 && done < 20000, `completed after ${done}`);
+});

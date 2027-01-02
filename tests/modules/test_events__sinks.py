@@ -23,7 +23,7 @@ def bus():
 
 def test_default_sinks_are_installed_in_stage_order(bus):
     assert [s.name for s in bus.sinks()] == [
-        "gate", "overlay_chat", "socket", "alert", "stats", "chat_pulse", "stream_sessions", "bingo", "overlay_numbers", "chat_command", "chatbot_events", "chatbot_run", "connector",
+        "gate", "overlay_chat", "socket", "alert", "stats", "chat_pulse", "stream_sessions", "bingo", "overlay_numbers", "chat_command", "chat_entries", "minigames", "chatbot_events", "chatbot_run", "connector",
     ]
 
 
@@ -284,3 +284,155 @@ def test_socket_sink_stamps_a_copy_and_keeps_the_producers_platform(bus, monkeyp
     monkeypatch.setattr(web_engine, "web_engine_instance", None)
     bus.publish(Event("game_tracker", "unlock", payloads={"socket": [("x", {})]}))  # no overlay server: nothing
     assert len(sent) == 2
+
+
+# ---------------------------------------------------------------------- Kick and YouTube viewers
+
+
+@pytest.fixture
+def entries(monkeypatch):
+    """Giveaway entries and poll votes each message made; the chatbot answers commands."""
+    from modules import chat_moderation, chatbot, chatbot_manager, giveaway_manager, poll_manager
+
+    got = SimpleNamespace(giveaway=[], votes=[], starts=[], commands=[])
+    monkeypatch.setattr(giveaway_manager, "get_giveaway_manager", lambda: SimpleNamespace(
+        try_register_entry=lambda m: got.giveaway.append((m["platform"], m["message"]))))
+    monkeypatch.setattr(poll_manager, "get_poll_manager", lambda: SimpleNamespace(
+        try_register_vote=lambda m: got.votes.append((m["platform"], m["message"])),
+        try_moderator_start=lambda m: got.starts.append(m["message"])))
+    monkeypatch.setattr(chatbot, "deliver_chatbot_output", lambda *a, **kw: True)
+
+    def command(msg):
+        got.commands.append(msg["message"])
+        return ("", "cmd", []) if msg["message"] == "!cmd" else None
+
+    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: SimpleNamespace(process_chat_message=command))
+    moderation = SimpleNamespace(check=lambda m: "caught" if "bad" in m["message"] else None, act_on_youtube=lambda v, m: None)
+    monkeypatch.setattr(chat_moderation, "get_moderation", lambda: moderation)
+    return got
+
+
+def _chat(platform, text, *, commands=True, own=False):
+    msg = {"message": text, "username": "Ann", "user_id": "5", "platform": platform}
+    payloads = {"gate": {"msg": msg, "mode": "check"}}
+    if commands:
+        payloads["chat_command"] = {"msg": msg, "origin": platform}
+    if not own:
+        payloads["connector"] = {"events": [], "fire_when_blocked": True}
+    return Event(platform, "chat", payloads=payloads)
+
+
+@pytest.mark.parametrize("commands", [True, False])
+@pytest.mark.parametrize("platform,votes", [("kick", True), ("youtube", False)])
+def test_viewers_enter_and_vote_with_and_without_chat_commands(bus, entries, platform, votes, commands):
+    for text in ("!enter", "bad !enter"):
+        bus.publish(_chat(platform, text, commands=commands))
+    bus.publish(_chat(platform, "own words", commands=commands, own=True))
+    assert entries.giveaway == [(platform, "!enter")]
+    assert entries.votes == ([(platform, "!enter")] if votes else [])  # youtube.py counts its own votes
+
+
+def test_a_command_is_no_giveaway_entry_but_can_vote(bus, entries):
+    bus.publish(_chat("kick", "!cmd"))
+    assert entries.commands == ["!cmd"] and entries.giveaway == [] and entries.votes == [("kick", "!cmd")]
+
+
+def test_twitch_and_discord_messages_are_not_entered_here(bus, entries):
+    for platform in ("twitch", "discord"):
+        bus.publish(_chat(platform, "!enter"))
+        bus.publish(_chat(platform, "!enter", commands=False))
+    assert entries.giveaway == [] and entries.votes == []
+
+
+def test_the_gate_blocks_a_youtube_message_and_passes_it_on_for_action(bus, monkeypatch):
+    from modules import chat_moderation
+
+    acted = []
+    monkeypatch.setattr(chat_moderation, "get_moderation", lambda: SimpleNamespace(
+        check=lambda m: "caught", act_on_youtube=lambda verdict, m: acted.append((verdict, m["message"]))))
+    for platform in ("kick", "youtube"):
+        ev = _chat(platform, "x")
+        assert bus.publish(ev).blocked
+    assert acted == [("caught", "x")]
+
+
+def test_kick_gifts_reach_a_running_game_with_the_chatbot_events_off(bus, monkeypatch):
+    from modules import minigames
+
+    seen = []
+    monkeypatch.setattr(minigames, "get_minigames", lambda: SimpleNamespace(on_event=lambda et, d: seen.append((et, d["user_id"]))))
+    bus.publish(Event("kick", "gift", user_id="5", payloads={"connector": {"events": [
+        {"event_type": "kick_gift_subscription", "username": "Ann", "count": 2}, {"event_type": "kick_follow"}]}}))
+    bus.publish(Event("kick", "follow", payloads={"connector": {"events": [{"event_type": "kick_follow"}]}}))
+    assert seen == [("kick_gift_subscription", "5")]
+
+
+def test_a_kick_gift_counts_once_when_the_chatbot_gets_it_too(monkeypatch):
+    from modules import minigames
+    from modules.chatbot_core import EventType
+    from modules.chatbot_manager import ChatbotManager
+
+    seen = []
+    monkeypatch.setattr(minigames, "get_minigames", lambda: SimpleNamespace(on_event=lambda et, d: seen.append(et)))
+    manager = ChatbotManager.__new__(ChatbotManager)
+    manager.events, manager._lock = {}, threading.RLock()
+    manager.process_event(EventType.KICK_KICKS, {"amount": 5})
+    manager.process_event(EventType.BITS, {"amount": 5})
+    assert seen == ["bits"]
+
+
+def test_a_late_reply_goes_to_the_platform_the_event_came_from(bus, monkeypatch):
+    """A reply with a lookup is sent from another thread, long after process_event returned."""
+    from modules import chatbot, chatbot_lookups, chatbot_manager
+    from modules.chatbot_core import ChatEvent
+    from modules.chatbot_manager import ChatbotManager
+
+    sent, done = [], threading.Event()
+    monkeypatch.setattr(chatbot, "deliver_chatbot_output", lambda text, targets=None, **kw: (
+        sent.append((text, list(targets), kw["discord_channels"])), done.set()))
+    monkeypatch.setattr(chatbot_lookups, "run_lookup_blocking", lambda lookup, ctx, kind: {"lookup_ok": True, "temp": "20C"})
+    manager = ChatbotManager.__new__(ChatbotManager)
+    manager._lock, manager._save_data = threading.RLock(), lambda: None
+    monkeypatch.setattr(chatbot_manager, "get_manager", lambda: manager)
+    channel = {"guild_id": "1", "channel_id": "2"}
+    for platform, kind, extra, expected in (
+            ("kick", "kick_follow", {}, ("It is 20C", ["twitch", "kick"], [])),
+            ("discord", "discord_member_join", {"origin_channels": [channel]}, ("It is 20C", ["twitch"], [channel]))):
+        manager.events = {"e": ChatEvent.from_dict({"event_id": "e", "name": "e", "event_type": kind, "enabled": True,
+                                                    "response_text": "It is {temp}", "lookup": {"id": "weather"},
+                                                    "reply_targets": ["twitch"]})}
+        sent.clear()
+        done.clear()
+        bus.publish(Event(platform, "x", payloads={"chatbot_events": {"events": [(kind, {"username": "Ann"})], **extra}}))
+        assert done.wait(5) and sent == [expected]
+
+
+def test_events_before_the_connectors_run_are_handed_to_them(bus, monkeypatch):
+    from modules import connector_manager
+
+    held, queued = [], []
+    manager = SimpleNamespace(is_running=False, hold_event=lambda d: held.append(d["event_type"]) or True,
+                              _schedule_event_on_connector_loop=lambda d: queued.append(d["event_type"]) or True)
+    monkeypatch.setattr(connector_manager, "get_manager", lambda: manager)
+
+    def send(name):
+        bus.publish(Event("kick", "x", payloads={"connector": {"events": [{"event_type": name}]}}))
+
+    send("a")
+    manager.is_running = True
+    send("b")
+    manager._schedule_event_on_connector_loop = lambda d: False  # the loop isn't up yet
+    send("c")
+    assert held == ["a", "c"] and queued == ["b"]
+
+
+def test_an_alert_with_nothing_to_play_is_only_kept_for_a_replay(bus, monkeypatch):
+    from modules import alert_processor, alertutils, web_engine
+
+    stored = []
+    monkeypatch.setattr(web_engine, "web_engine_instance", None)
+    monkeypatch.setattr(alertutils.alert_state_manager, "store_completed_alert", lambda aid, d: stored.append((aid, d)))
+    monkeypatch.setattr(alert_processor, "enqueue_alert", lambda obj: pytest.fail("nothing to play"))
+    ev = Event("kick", "reward", payloads={"alert": {"alert_id": "A1", "obj": None, "stored": {"type": "points"}}})
+    bus.publish(ev)
+    assert stored == [("A1", {"type": "points", "event_id": ev.event_id})]

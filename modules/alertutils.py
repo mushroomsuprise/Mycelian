@@ -201,6 +201,19 @@ def _notify_history_store_failed(alert_id: str, reason: str = "") -> None:
         logger.debug("Could not report the Activity Feed save failure: %s", e)
 
 
+class AlertStorageUnavailable(RuntimeError):
+    """The stored alerts could not be read. Nothing was loaded; a later call tries again."""
+
+
+# Events the Activity Feed lists without a line in the chat overlay. They have no on-screen alert
+# either, except the Hype Train levels.
+FEED_ROW_ONLY_TYPES = frozenset(
+    {"sub_upgrade", "pay_it_forward", "bits_badge", "charity_donation", "hype_train_level"}
+)
+# Events without an on-screen alert: they never enter the alert queue and can't be replayed.
+NO_ALERT_TYPES = (FEED_ROW_ONLY_TYPES - {"hype_train_level"}) | {"modiversary"}
+
+
 # Alert state manager class to handle alert state synchronization
 class AlertStateManager:
     """Manages the state of all alert configurations and provides methods to access and update them.
@@ -232,6 +245,9 @@ class AlertStateManager:
         # Add alert storage for completed alerts
         self._alert_storage = {}
         self._alert_storage_loaded = False
+        self._alert_storage_failed = False  # the last load failed
+        # Stored alerts the database didn't take; written again once it works.
+        self._unsaved_alert_ids: set = set()
         # Newest-first id index over _alert_storage, rebuilt only after it changes.
         self._storage_version = 0
         self._sorted_ids_cache: Optional[List[str]] = None
@@ -748,7 +764,12 @@ class AlertStateManager:
             # Load alerts from Firebase
             for state_key, firebase_path in self._alert_paths.items():
                 if state_key == "alert_storage":
-                    self._alert_storage = self._fetch_alert_storage_from_database()
+                    try:
+                        self._alert_storage = self._fetch_alert_storage_from_database()
+                    except AlertStorageUnavailable as e:
+                        # Not loaded: the next reader tries again, and nothing is written over it.
+                        logger.warning("Stored alerts could not be read yet: %s", e)
+                        continue
                     self._alert_storage_loaded = True
                     logger.debug(
                         f"Loaded {len(self._alert_storage)} stored alerts from individual records"
@@ -784,7 +805,9 @@ class AlertStateManager:
         """Load completed alerts once per session (or after invalidation).
 
         Callers that arrive during the download wait for it instead of
-        starting another one.
+        starting another one. Raises :class:`AlertStorageUnavailable` when the
+        read failed; alerts stored meanwhile stay in memory and are merged
+        once a later load works.
         """
         leader = True
         event = None
@@ -799,9 +822,13 @@ class AlertStateManager:
                     self._storage_load_event = event
         if not leader:
             self._wait_event(event)
+            if self._alert_storage_failed and not self._alert_storage_loaded:
+                raise AlertStorageUnavailable("the stored alerts could not be read")
             return
+        failed = True
         try:
             fetched = self._fetch_alert_storage_from_database(max_alerts=max_alerts)
+            failed = False
             if not isinstance(fetched, dict):
                 fetched = {}
             with self._lock:
@@ -811,11 +838,36 @@ class AlertStateManager:
                 self._alert_storage = fetched
                 self._alert_storage_loaded = True
         finally:
+            self._alert_storage_failed = failed
             if event is not None:
                 with self._lock:
                     if self._storage_load_event is event:
                         self._storage_load_event = None
                 event.set()
+        self._save_unsaved_alerts()
+
+    def _save_unsaved_alerts(self) -> None:
+        """Write the alerts the database didn't take earlier, on a background thread."""
+        with self._lock:
+            waiting = [(i, copy.deepcopy(self._alert_storage.get(i))) for i in self._unsaved_alert_ids]
+            self._unsaved_alert_ids.clear()
+        rows = [(alert_id, data) for alert_id, data in waiting if isinstance(data, dict)]
+        if not rows:
+            return
+
+        def _run() -> None:
+            for index, (alert_id, data) in enumerate(rows):
+                try:
+                    saved = database_manager.set_data(f"Alerts/AlertStorage/{alert_id}", data)
+                except Exception as e:
+                    logger.debug("Saving alert %s again failed: %s", alert_id, e)
+                    saved = False
+                if not saved:  # still down: keep the rest for the next time
+                    with self._lock:
+                        self._unsaved_alert_ids.update(i for i, _data in rows[index:])
+                    return
+
+        threading.Thread(target=_run, name="AlertStorageCatchUp", daemon=True).start()
 
     def prefetch_alert_storage(self) -> None:
         """Load stored alerts on a background thread (once)."""
@@ -838,10 +890,15 @@ class AlertStateManager:
 
         Returns:
             dict: Dictionary of alert_id -> alert_data
+
+        Raises:
+            AlertStorageUnavailable: the read failed. Never answered with an empty
+            dict, which would look like "no stored alerts".
         """
         try:
             alert_storage: dict = {}
-            fetched = database_manager.database_manager.fetch_alert_storage(max_alerts)
+            backend = database_manager.database_manager
+            fetched = backend.fetch_alert_storage(max_alerts)
             if isinstance(fetched, dict):
                 return fetched
 
@@ -857,18 +914,26 @@ class AlertStateManager:
                         len(alert_storage),
                     )
             else:
-                collection_data = database_manager.get_data("Alerts/AlertStorage") or {}
+                collection_data, ok = database_manager.get_data_checked("Alerts/AlertStorage")
+                if not ok:
+                    raise AlertStorageUnavailable("the database read failed")
+                if getattr(backend, "_initialized", False) and getattr(backend, "_database", None) is not None:
+                    # That read opened the database, so the records can be read now. None means
+                    # the read timed out.
+                    fetched = backend.fetch_alert_storage(max_alerts)
+                    if not isinstance(fetched, dict):
+                        raise AlertStorageUnavailable("the database didn't answer in time")
+                    return fetched
                 if collection_data:
                     alert_storage = collection_data
                     logger.debug("Loaded alert storage from collection format")
 
             return alert_storage
 
+        except AlertStorageUnavailable:
+            raise
         except Exception as e:
-            logger.error(
-                f"Error loading individual alert storage: {str(e)}", exc_info=True
-            )
-            return {}
+            raise AlertStorageUnavailable(f"{type(e).__name__}: {e}") from e
 
     def _load_individual_alert_storage(self) -> dict:
         """Load individual alert storage records from the database (uncached)."""
@@ -1331,7 +1396,10 @@ class AlertStateManager:
             if not self._initialized:
                 self.initialize()
         # Stored alerts load on first use (they are no longer fetched at startup).
-        self._ensure_alert_storage_loaded()
+        try:
+            self._ensure_alert_storage_loaded()
+        except AlertStorageUnavailable as e:
+            logger.warning("Alert settings are sent without the stored alerts: %s", e)
         with self._lock:
             result = copy.deepcopy(self._alert_state)
             result["alert_storage"] = copy.deepcopy(self._alert_storage)
@@ -1468,6 +1536,8 @@ class AlertStateManager:
                 if not self._recover_unreadable_collection(state_key):
                     return False
             self._ensure_alert_storage_loaded()
+            if not self._alert_storage_loaded:
+                return False
 
             with self._lock:
                 logger.debug("Syncing all alerts to Firebase")
@@ -1655,7 +1725,11 @@ class AlertStateManager:
             ):
                 # (The database layer reports the failed write itself.)
                 logger.error("Could not store completed alert %s", alert_id)
+                self._unsaved_alert_ids.add(alert_id)
                 return False
+            self._unsaved_alert_ids.discard(alert_id)
+            if self._unsaved_alert_ids:
+                self._save_unsaved_alerts()
 
             logger.debug(
                 f"Stored completed alert {alert_id} with data keys: {list(complete_alert_data.keys())}"
@@ -1681,6 +1755,7 @@ class AlertStateManager:
             logger.error(
                 f"Error storing completed alert {alert_id}: {str(e)}", exc_info=True
             )
+            self._unsaved_alert_ids.add(alert_id)
             _notify_history_store_failed(alert_id, f"{type(e).__name__}: {e}")
             return False
 
@@ -1838,6 +1913,14 @@ class AlertStateManager:
         self._set_trim_progress(
             active=True, phase="calculating", to_delete=0, deleted=0
         )
+        try:
+            return self._trim_stored_alerts(mode, keep_count, keep_days)
+        except AlertStorageUnavailable as e:
+            logger.warning("Stored alerts were not trimmed, they could not be read: %s", e)
+            self._reset_trim_progress()
+            return 0
+
+    def _trim_stored_alerts(self, mode: str, keep_count: int, keep_days: int) -> int:
         try:
             from .notification_engine import start_alert_trim_footer_poll
 
@@ -2282,6 +2365,8 @@ class AlertStateManager:
                     self._ordered_storage_ids_locked(), page, limit
                 )
 
+        except AlertStorageUnavailable:
+            raise  # not the same as "no alerts": the caller says so and tries again
         except Exception as e:
             logger.error(
                 f"Error getting paginated stored alerts: {str(e)}", exc_info=True
@@ -2451,6 +2536,8 @@ class AlertStateManager:
                 ordered_ids = self._ordered_storage_ids_locked()[:max_total]
                 return self._page_from_ordered_ids_locked(ordered_ids, page, limit)
 
+        except AlertStorageUnavailable:
+            raise  # not the same as "no alerts": the caller says so and tries again
         except Exception as e:
             logger.error(
                 f"Error getting limited paginated stored alerts: {str(e)}",
@@ -3430,7 +3517,17 @@ _REPLAY_INSTANT_EXTRA_FIELDS = (
     "total_contributions",
     "top_contributions",
     "member_level",
+    "is_upgrade",
     "is_supersticker",
+    "gift_name",
+    "combo_count",
+    "upgrade_type",
+    "gifter_name",
+    "recipient_name",
+    "threshold",
+    "charity_name",
+    "amount",
+    "months",
 )
 
 
@@ -3540,10 +3637,11 @@ def replay_alert(alert_id: Any) -> Dict[str, Any]:
     Keeps the original event content, re-fetches today's alert config/media for
     that event, and routes it like the live alert did (queue and/or instant
     mirror) with ``is_replay=True``. Never stores a record, adds a feed row,
-    updates statistics/counters or fires connectors.
+    updates statistics/counters or fires connectors. Events without an on-screen
+    alert (``NO_ALERT_TYPES``) can't be replayed.
 
     Returns ``{"ok": bool, "reason": str, "new_alert_id": str | None}``.
-    reason: "queued" | "instant_only" | "missing_id" | "not_found" | "no_config" |
+    reason: "queued" | "instant_only" | "missing_id" | "not_found" | "no_config" | "no_alert" |
     "error".
     """
     result: Dict[str, Any] = {"ok": False, "reason": "", "new_alert_id": None}
@@ -3565,6 +3663,10 @@ def replay_alert(alert_id: Any) -> Dict[str, Any]:
     stored = copy.deepcopy(stored)
     stored.setdefault("alert_id", aid)
     alert_type = str(stored.get("alert_type") or "").strip().lower()
+
+    if alert_type in NO_ALERT_TYPES:
+        result["reason"] = "no_alert"
+        return result
 
     from . import alert_processor
 

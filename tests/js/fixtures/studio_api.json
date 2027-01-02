@@ -7411,9 +7411,9 @@
    },
    {
     "alert_system": "either",
-    "description": "Every Twitch chat message: who sent it, the message, their name color, badges, emotes and the kind of message.",
+    "description": "Every chat message from Twitch, YouTube and Kick: who sent it, the message, their name color, badges, emotes and the kind of message.",
     "event": "new-message",
-    "label": "Chat message (Twitch)",
+    "label": "Chat message",
     "payload": [
      {
       "key": "username",
@@ -55067,9 +55067,9 @@
    },
    {
     "alert_system": "either",
-    "description": "Every Twitch chat message: who sent it, the message, their name color, badges, emotes and the kind of message.",
+    "description": "Every chat message from Twitch, YouTube and Kick: who sent it, the message, their name color, badges, emotes and the kind of message.",
     "event": "new-message",
-    "label": "Chat message (Twitch)",
+    "label": "Chat message",
     "payload": [
      {
       "key": "username",

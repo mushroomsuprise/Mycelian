@@ -44,7 +44,7 @@ def real(monkeypatch, creds):
     for name, value in (("youtube_client", None), ("youtube_thread", None), ("youtube_live_thread", None),
                         ("is_running", False)):
         monkeypatch.setattr(yt, name, value)
-    monkeypatch.setattr(discord_service, "notify_platform_live", lambda p: None)
+    monkeypatch.setattr(discord_service, "notify_platform_live", lambda p, **k: None)
     monkeypatch.setattr(discord_service, "notify_platform_offline", lambda p: None)
     yield sm
     yt.stop_youtube_service(join_timeout=3.0)
@@ -173,10 +173,10 @@ def stream(client, monkeypatch, notices):
     from modules import stream_sessions
 
     told = []
-    monkeypatch.setattr(discord_service, "notify_platform_live", lambda p: told.append("discord live"))
+    monkeypatch.setattr(discord_service, "notify_platform_live", lambda p, **k: told.append("discord live"))
     monkeypatch.setattr(discord_service, "notify_platform_offline", lambda p: told.append("discord offline"))
     monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(platform_live=lambda p: None))
-    monkeypatch.setattr(client, "_emit_stream_state", lambda kind: told.append(kind.removeprefix("youtube_stream_")))
+    monkeypatch.setattr(client, "_emit_stream_state", lambda kind, **k: told.append(kind.removeprefix("youtube_stream_")))
     monkeypatch.setattr(client, "_sample_statistics", lambda: None)
     monkeypatch.setattr(client, "ensure_valid_access_token", lambda: True)
 

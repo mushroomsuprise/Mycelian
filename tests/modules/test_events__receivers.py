@@ -61,7 +61,15 @@ def kick(app, monkeypatch):
         service.on_frame(json.dumps(frame))
 
     service.send = send
-    return service
+    yield service
+    settle_kick()
+
+
+def settle_kick():
+    """Wait for the chatbot's work on Kick events: it has a thread of its own."""
+    from modules.events.lanes import get_lane
+
+    get_lane("kick").submit(lambda: None).result(10)
 
 
 @pytest.fixture
@@ -171,7 +179,82 @@ def test_a_donation_reaches_every_part_once(app, donations):  # noqa: F811
     assert [c[:2] for c in _counted(app)] == [("Ann", "donation")]
 
 
+def test_a_big_kick_gift_is_one_alert_and_every_viewer_is_counted(app, kick):
+    app.connect("kick_gift_subscription")
+    kick.send("gifted_subs_first_part")
+    kick.send("gifted_subs_second_part")
+    assert len(app.queued()) == len(app.feed()) == len(app.ran("kick_gift_subscription")) == 1
+    assert [tuple(r) for r in app.counted() if r[1] != "connector"] == [
+        ("MorelSupport", "giftsub", 150), ("d_viewer", "giftsub_received", 1), ("e_viewer", "giftsub_received", 1)]
+
+
+def test_kicks_are_called_kicks_in_the_feed_also_after_a_restart(app, kick):
+    from modules.uiwindows.activity_feed import convert_stored_alert_to_feed_format
+
+    kick.send("kicks_gifted")
+    (row,), (alert,) = app.feed(), app.queued()
+    restored = convert_stored_alert_to_feed_format(alertutils.alert_state_manager.get_stored_alert_by_id(alert.alert_id))
+    for shown in (row["row"], restored["row"]):
+        assert (shown["kind"], shown["what"], shown["amount"]) == ("kicks", "sent Rage Quit", "500 Kicks")
+
+
+def test_a_kick_reward_without_an_alert_shows_and_can_be_replayed(app, kick):
+    app.connect("kick_reward")
+    kick.send("reward_redeemed")
+    (row,), (instant,), (run,) = app.feed(), app.page.got("instant_alert"), app.ran("kick_reward")
+    assert (row["row"]["kind"], row["source"], run["reward_title"]) == ("points", "kick", "Hydrate")
+    assert app.queued() == [] and _counted(app) == [("LilTruffle", "point_redeem", 0)]
+    assert row["event_id"] == instant["event_id"] == run["event_id"]
+    assert alertutils.replay_alert(row["alert_id"])["reason"] == "instant_only"
+
+
+def test_a_row_without_a_stored_alert_offers_no_replay(app, kick):
+    kick.settings.alerts_enabled = False
+    kick.send("kicks_gifted")
+    (row,) = app.feed()
+    assert not row.get("alert_id") and row["row"]["alert_id"] is None and app.queued() == []
+
+
+def test_a_test_tip_does_everything_except_count(app, donations):  # noqa: F811
+    app.connect("donation")
+    for _ in range(2):
+        donations.emit_donation_alert(username="Kevin", amount=5, currency="USD", source="streamlabs", event_id="t", is_test=True)
+    assert len(app.queued()) == len(app.feed()) == len(app.ran("donation")) == len(app.page.got("instant_alert")) == 2
+    assert _counted(app) == []
+
+
 # ---------------------------------------------------------------------- chat
+
+
+def test_a_slow_command_doesnt_hold_up_kick(app, kick, monkeypatch):
+    go_on = threading.Event()
+    seen = []
+    monkeypatch.setattr(app.chatbot, "process_chat_message", lambda msg: (go_on.wait(10), seen.append(msg["message"]))[1])
+    kick.send("chat", content="!slow")
+    kick.send("chat", id="second", content="!next")
+    kick.send("host")
+    assert len(app.queued()) == 1 and len(app.page.got("new-message")) == 2 and seen == []
+    go_on.set()
+    settle_kick()
+    assert seen == ["!slow", "!next"]  # one after the other, in order
+
+
+def test_the_apps_own_kick_message_runs_no_command(app, kick, monkeypatch):
+    ran = []
+    monkeypatch.setattr(app.chatbot, "process_chat_message", lambda msg: ran.append(msg["message"]))
+    kick._note_sent("!hi there")
+    kick.send("chat", content="!hi there")
+    settle_kick()
+    assert ran == [] and len(app.page.got("new-message")) == 1
+
+
+def test_an_emote_in_kick_chat_makes_a_combo(app, kick):
+    app.connect("chat_combo")
+    for n in (1, 2):
+        kick.send("chat", id=f"c{n}", content=f"[emote:1:KEKW] a long message that nobody else would ever type like this {n}",
+                  sender={"id": n, "username": f"u{n}", "identity": {}})
+    (combo,) = app.page.got("chat_combo")
+    assert (combo["text"], combo["viewers"], combo["emote"]) == ("KEKW", 2, True)
 
 
 def test_a_chat_command_shows_on_the_overlay_and_gets_an_answer(app, kick, monkeypatch):

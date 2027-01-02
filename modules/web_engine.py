@@ -1014,6 +1014,7 @@ _SAFE_EMIT_PRIORITY_EVENTS = frozenset(
         "next_alert",
         "instant_alert",
         "activity_feed_alert",
+        "activity_feed_row",
         "alerts_skip_alert",
         # Category/title changes are rare but overlays have no other way to learn
         # about them, so they must not be dropped by a saturated emit queue.
@@ -8895,6 +8896,7 @@ class WebEngine(OverlaySyncMixin):
                         request.sid, route, data, request.headers.get("User-Agent")
                     )
                     self._send_scene_boxes(request.sid, route)
+                    self._resend_interrupted_alert(request.sid, route)
             except Exception as e:
                 logger.debug("overlay_hello failed for %s: %s", request.sid, e)
 
@@ -8973,7 +8975,8 @@ class WebEngine(OverlaySyncMixin):
                 return
             sid = request.sid
             is_preview = self._is_preview_page(sid)
-            session.note_progress(sid, is_preview=is_preview)
+            route = self._handshake_route_for_sid(sid, data)
+            session.note_progress(sid, route, is_preview=is_preview)
             _apply_playback_session_finished(session.tick())
 
         def _emit_alert_complete_ack(sid, seq):
@@ -13181,6 +13184,22 @@ class WebEngine(OverlaySyncMixin):
     # processor, Twitch EventSub, chatbot, PSN, NiceGUI), so they must go
     # through safe_emit -- never self.socketio.emit directly.
 
+    def _resend_interrupted_alert(self, sid: str, route: str) -> None:
+        """An overlay that was refreshed in the middle of an alert gets that alert again."""
+        from . import alert_images, alert_processor
+        from .alert_playback_session import get_session
+
+        session = get_session()
+        if session is None or session.finished or self._is_preview_page(sid):
+            return
+        payload, newly_finished = session.note_returned(sid, route)
+        _apply_playback_session_finished(newly_finished)
+        if payload is None:
+            return
+        logger.info("Alert seq=%s plays again: '%s' was refreshed while it played", session.seq, route)
+        alert_processor.note_current_alert_restarted(session.seq)
+        self.safe_emit("next_alert", alert_images.remembered(payload), to=sid)
+
     def next_alert(self, alert_data):
         """
         Trigger a 'next_alert' websocket event
@@ -13189,8 +13208,10 @@ class WebEngine(OverlaySyncMixin):
             alert_data (dict): Alert data to send as JSON
         """
         from . import alert_images
+        from .alert_playback_session import keep_payload
 
         alert_data = alert_images.remembered(alert_data)
+        keep_payload(alert_data)
         ok = self.safe_emit("next_alert", alert_data)
         if ok and logger.isEnabledFor(logging.DEBUG):
             logger.debug("Sent next_alert: %s", alert_data)
@@ -13209,8 +13230,14 @@ class WebEngine(OverlaySyncMixin):
 
         Args:
             alert_data (dict): Alert data to send as JSON to activity feed
+
+        The chat overlay writes a line for every ``activity_feed_alert``. Events that only
+        belong in the feed (``alertutils.FEED_ROW_ONLY_TYPES``) go out as ``activity_feed_row``,
+        which only the feed listens to.
         """
-        return self._emit_logged("activity_feed_alert", alert_data)
+        badge = str((alert_data or {}).get("badge_type") or "").lower() if isinstance(alert_data, dict) else ""
+        event = "activity_feed_row" if badge in alertutils.FEED_ROW_ONLY_TYPES else "activity_feed_alert"
+        return self._emit_logged(event, alert_data)
 
     def instant_alert(self, alert_data):
         """

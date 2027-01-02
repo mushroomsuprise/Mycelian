@@ -115,11 +115,13 @@ test("emotes: pictures from every service, only the platforms' own, or words; on
 test("/me, replies and notices read well", async () => {
     const b = await chat();
     b.say("\u0001ACTION waves\u0001"); b.say("/me nods"); b.say("action movie");
+    // Twitch's pieces of a /me message come without the wrapper.
+    b.say("\u0001ACTION dances\u0001", { is_action: true, fragments: [{ type: "text", text: "dances" }] });
     b.say("@SporeKid yes", { reply: { parent_user_name: "SporeKid", parent_user_login: "sporekid", parent_message_body: "really?" } });
     b.say("@SporeKidder yes", { reply: { parent_user_name: "SporeKid", parent_user_login: "sporekid" } });
     b.on("new-message", { id: "e1", type: "event", username: "", message: "Mossling watched 5 streams in a row" });
     b.draw();
-    assert.deepEqual(b.rows(), ["Mossling waves", "Mossling nods", "Mossling: action movie", "\u21B3 @SporeKid: really?Mossling: yes",
+    assert.deepEqual(b.rows(), ["Mossling waves", "Mossling nods", "Mossling: action movie", "Mossling dances", "\u21B3 @SporeKid: really?Mossling: yes",
         "\u21B3 @SporeKidMossling: @SporeKidder yes", "Mossling watched 5 streams in a row"]);
     const quiet = await chat({ cb_notices: "false", cb_replies: "false" });
     quiet.on("new-message", { id: "e1", type: "event", message: "notice" });

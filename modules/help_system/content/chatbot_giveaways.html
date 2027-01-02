@@ -1,12 +1,12 @@
-<p class="hx-lead">Run a chat giveaway from <strong>Chatbot → Giveaways</strong>. Viewers enter by typing a keyword you choose. You draw winners, and the chatbot posts the result as a <strong>Twitch chat announcement</strong>. Everything on the tab saves as you change it.</p>
+<p class="hx-lead">Run a chat giveaway from <strong>Chatbot → Giveaways</strong>. Viewers enter by typing a keyword you choose. Entries come from Twitch, Kick and YouTube chat into one pool. You draw winners, and the chatbot posts the result in every chat that entries came from. Everything on the tab saves as you change it.</p>
 
 <div class="hx-meta">
   <span>{{icon:schedule}} About 4 minutes</span>
   <span>{{icon:place}} <span class="hx-path"><span>Chatbot</span><span>Giveaways</span></span></span>
-  <span>{{brand:twitch}} Twitch chat</span>
+  <span>{{brand:twitch}} {{brand:kick}} {{brand:youtube}} Twitch, Kick and YouTube chat</span>
 </div>
 
-<p>Announcements need the chatbot account to be a moderator with the <code>moderator:manage:announcements</code> permission. Setting up the chatbot account is covered in <a href="help:twitch_setup">Twitch Setup</a>.</p>
+<p>Announcements on Twitch need the chatbot account to be a moderator with the <code>moderator:manage:announcements</code> permission. Setting up the chatbot account is covered in <a href="help:twitch_setup">Twitch Setup</a>.</p>
 
 <h2>The Giveaways tab</h2>
 
@@ -282,7 +282,7 @@
   </tbody>
 </table></div>
 
-<p>The announcement is sent as a Twitch announcement, the highlighted chat message, not a normal line. The <code>{ }</code> button in the box inserts these variables:</p>
+<p>On Twitch the announcement is a Twitch announcement, the highlighted chat message, not a normal line. On Kick and YouTube it is a normal chat message from Mycelian. It goes to each chat that someone entered from. When entries came from more than one platform, each name says where it won, such as <em>Mika (Kick)</em>. The <code>{ }</code> button in the box inserts these variables:</p>
 
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Variable</th><th>Becomes</th></tr></thead>
@@ -302,15 +302,17 @@
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Rule</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><strong>One entry per viewer</strong></td><td>On</td><td>One entry per Twitch account. Off lets a viewer enter many times, and each entry is another chance to win.</td></tr>
+    <tr><td><strong>One entry per viewer</strong></td><td>On</td><td>One entry per account. Someone who enters on Twitch and again on Kick or YouTube counts as two viewers, because Mycelian can't know they are the same person. Off lets a viewer enter many times, and each entry is another chance to win.</td></tr>
     <tr><td><strong>Can't win twice in one draw</strong></td><td>On</td><td>When a draw picks more than one winner, each is a different viewer. Off can pick the same viewer twice if they have several entries.</td></tr>
     <tr><td><strong>Remove winners after a draw</strong></td><td>On</td><td>Takes every entry of each winner out of the pool, so <strong>Draw again</strong> picks someone new.</td></tr>
-    <tr><td><strong>Moderators can't enter</strong></td><td>Off</td><td>Chatters with the moderator badge cannot enter.</td></tr>
-    <tr><td><strong>VIPs can't enter</strong></td><td>Off</td><td>Chatters with the VIP badge cannot enter.</td></tr>
+    <tr><td><strong>Moderators can't enter</strong></td><td>Off</td><td>Chatters with the moderator badge cannot enter. Works on Twitch, Kick and YouTube.</td></tr>
+    <tr><td><strong>VIPs can't enter</strong></td><td>Off</td><td>Chatters with the VIP badge cannot enter. Works on Twitch and Kick. YouTube has no VIPs, so nobody is left out there.</td></tr>
   </tbody>
 </table></div>
 
-<p><strong>Blocked viewers</strong> can never enter. Type a name and press <kbd>Enter</kbd> (or click away) to add it; a leading <code>@</code> is dropped. Click {{icon:close}} on a name to unblock it. Bots like nightbot are worth adding.</p>
+<p>Followers, subscribers and everyone else have the same chance on every platform. There are no rules for subscribers only and no extra entries for them.</p>
+
+<p><strong>Blocked viewers</strong> can never enter. A blocked name counts on every platform. Type a name and press <kbd>Enter</kbd> (or click away) to add it; a leading <code>@</code> is dropped. Click {{icon:close}} on a name to unblock it. Bots like nightbot are worth adding.</p>
 
 <h2>Overlay</h2>
 
@@ -354,13 +356,14 @@
     <li>The message must be exactly the keyword, nothing more.</li>
     <li>The viewer may be blocked, a moderator or VIP with that rule on, or already entered.</li>
     <li>If the keyword is the name of one of your <a href="help:chatbot_commands">commands</a>, the command answers and the message is not an entry. Pick a keyword that is not a command.</li>
-    <li>Only Twitch chat can enter.</li>
+    <li>Entries count from Twitch, Kick and YouTube chat. For Kick, set up <strong>Settings → Kick</strong>. For YouTube, sign in under <strong>Settings → YouTube</strong> and be live. Entries work there even while <strong>Chatbot commands</strong> is off.</li>
+    <li>A message your <a href="help:chatbot_moderation">chat filters</a> caught is not an entry. In a Twitch shared chat, only messages from your own channel are.</li>
   </ul>
 </details>
 
 <details class="hx-details">
   <summary>Winners are drawn but no announcement shows</summary>
-  <p>A warning pop-up says <em>"Giveaway announcement didn't send"</em> and an amber line under the status explains. Check that the chatbot is connected and is a moderator on your channel, then click <strong>Announce again</strong> on the <strong>Last draw</strong> card. The draw still counts, and the winners are still removed if that rule is on.</p>
+  <p>A warning pop-up says <em>"Giveaway announcement didn't send"</em> and an amber line under the status explains. It names the chat when it isn't Twitch alone. For Twitch, check that the chatbot is connected and is a moderator on your channel. For Kick and YouTube, check that you are signed in, and that you are live on YouTube. Then click <strong>Announce again</strong> on the <strong>Last draw</strong> card. The draw still counts, and the winners are still removed if that rule is on.</p>
 </details>
 
 <details class="hx-details">

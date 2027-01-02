@@ -798,3 +798,17 @@ def test_builder_close_and_cancel(cvb):
         assert "math:" in expr(user)
 
     assert run_builder(None, check) == []
+
+
+def test_reply_length_note_is_true_for_each_chosen_chat():
+    from modules.uiwindows.chatbot_editor import reply_length_note
+
+    words = ("word " * 60).strip()  # 299 characters
+    assert reply_length_note(words, ["twitch", "kick"], discord=True) == ""
+    assert reply_length_note(words, ["youtube"]) == "299 characters.\nYouTube allows 200 per message: sent as 2 messages."
+    long = ("word " * 500).strip()
+    note = reply_length_note(long, ["twitch", "youtube", "kick"], discord=True).split("\n")
+    assert note == ["2,499 characters.", "Twitch allows 500 per message: sent as 3 messages, and the rest is cut off.",
+                    "YouTube allows 200 per message: sent as 5 messages, and the rest is cut off.",
+                    "Kick allows 500 per message: sent as 3 messages, and the rest is cut off.",
+                    "Discord allows 2,000 per message: sent as 2 messages."]

@@ -787,10 +787,10 @@ _EVENTS: List[Dict[str, Any]] = [
     },
     {
         "event": "new-message",
-        "label": "Chat message (Twitch)",
+        "label": "Chat message",
         "alert_system": "either",
         "description": (
-            "Every Twitch chat message: who sent it, the message, their "
+            "Every chat message from Twitch, YouTube and Kick: who sent it, the message, their "
             "name color, badges, emotes and the kind of message."
         ),
         "payload": [

@@ -319,6 +319,10 @@ EVENTS: List[Dict[str, Any]] = [
     _e("hype_train_end", "Hype Train ended", "Twitch", "A Hype Train ends.",
        [_f("hype_train_end_level", "Reached level", "number", unit="or higher", default=0, help="0 = any")],
        warning=_HYPE_WARNING),
+    _e("sub_upgrade", "Sub upgraded", "Twitch", "A viewer moves from a Prime or gifted sub to one they pay for."),
+    _e("pay_it_forward", "Gifted sub paid forward", "Twitch", "A viewer who got a gifted sub gifts one to somebody else."),
+    _e("bits_badge", "Bits badge earned", "Twitch", "A viewer shares a new bits badge."),
+    _e("charity_donation", "Charity donation", "Twitch", "Someone donates to your Twitch charity campaign."),
     _e("donation", "Tip / donation", "Tips", "A tip arrives from a connected donation service.",
        [_f("donation_amount", "At least", "number", unit="amount", default=0.0, help="0 = any")]),
     _e("youtube_chat_message", "YouTube chat message", "YouTube", "A YouTube live chat message matches your text.",
@@ -328,6 +332,7 @@ EVENTS: List[Dict[str, Any]] = [
     _e("youtube_gift_membership", "Gifted memberships", "YouTube", "Someone gifts memberships."),
     _e("youtube_superchat", "Super Chat", "YouTube", "Someone sends a Super Chat."),
     _e("youtube_supersticker", "Super Sticker", "YouTube", "Someone sends a Super Sticker."),
+    _e("youtube_gift", "Jewels gift", "YouTube", "Someone sends a gift bought with Jewels."),
     _e("kick_chat_message", "Kick chat message", "Kick", "A Kick chat message matches your text. " + _KICK_NOTE,
        list(_CHAT_FILTERS)),
     _e("kick_follow", "New follower", "Kick", "Someone follows you on Kick. " + _KICK_NOTE),
@@ -335,6 +340,9 @@ EVENTS: List[Dict[str, Any]] = [
     _e("kick_gift_subscription", "Gifted subs", "Kick", "Someone gifts subs on Kick. " + _KICK_NOTE),
     _e("kick_host", "Host", "Kick", "Another channel hosts you on Kick. " + _KICK_NOTE),
     _e("kick_kicks_gifted", "Kicks", "Kick", "Someone sends Kicks. " + _KICK_NOTE),
+    _e("kick_reward", "Channel points", "Kick", "Someone redeems a channel points reward on Kick. " + _KICK_NOTE,
+       [_f("channel_point_reward_name", "Reward", "text", default="",
+           help="Reward name; empty = any reward. Not case-sensitive.")]),
     _e("discord_message", "Discord message", "Discord", "A message in your Discord server matches your text. " + _DISCORD_NOTE,
        list(_CHAT_FILTERS)),
     _e("discord_member_join", "New Discord member", "Discord", "Someone joins your Discord server. " + _DISCORD_NOTE),
@@ -428,7 +436,7 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
     ),
     "chat_message": _ev(_U, _UL, _UID, _v("message", "Message", "hello chat", "Event")),
     "hype_train_start": _ev(
-        _v("username", "Conductor (may be 'A viewer')", "TrainLeader", "Event"),
+        _v("username", "Biggest contributor ('A viewer' when not known)", "TrainLeader", "Event"),
         _v("level", "Level", "1", "Event"),
     ),
     "hype_train_progress": _ev(
@@ -444,8 +452,34 @@ EVENT_VARIABLES: Dict[str, List[Dict[str, Any]]] = {
         _v("original_amount", "Original amount", "5", "Event"),
         _v("original_currency", "Original currency", "USD", "Event"),
     ),
+    "sub_upgrade": _ev(
+        _U, _UL, _UID, _v("upgrade_type", "Upgraded from (prime or gift)", "prime", "Event"),
+        _v("tier", "New tier (may be empty)", "1", "Event"),
+        _v("gifter_name", "Who gave the gifted sub (may be empty)", "GenerousGifter", "Event"), _MSG,
+    ),
+    "pay_it_forward": _ev(
+        _U, _UL, _UID, _v("gifter_name", "Who gave them their sub (may be empty)", "GenerousGifter", "Event"),
+        _v("recipient_name", "Who gets one now (may be empty)", "LuckyViewer", "Event"), _MSG,
+    ),
+    "bits_badge": _ev(_U, _UL, _UID, _v("threshold", "Bits badge", "1000", "Event"), _MSG),
+    "charity_donation": _ev(
+        _U, _UL, _UID, _v("amount", "Amount", "10", "Event"), _v("currency", "Currency", "USD", "Event"),
+        _v("formatted_amount", "Amount with currency", "$10.00", "Event"),
+        _v("charity_name", "Charity", "Example Charity", "Event"),
+    ),
+    "youtube_gift": _ev(
+        _U, _v("gift_name", "Gift", "Rose", "Event"), _v("amount", "Jewels", "100", "Event"),
+        _v("combo_count", "Times in a row", "1", "Event"),
+    ),
+    "kick_reward": _ev(
+        _U, _v("reward_title", "Reward", "Hydrate", "Event"), _v("amount", "Cost", "100", "Event"),
+        _v("message", "Their text", "Drink water!", "Event"),
+    ),
     "youtube_chat_message": _ev(_U, _v("user_id", "Channel id", "UC123", "Event"), _v("message", "Message", "hello chat", "Event")),
-    "youtube_membership": _ev(_U, _v("member_level", "Level", "Member", "Event"), _MSG),
+    "youtube_membership": _ev(
+        _U, _v("member_level", "Level", "Member", "Event"),
+        _v("is_upgrade", "Moved up from a lower level (true/false)", "false", "Event"), _MSG,
+    ),
     "youtube_membership_milestone": _ev(
         _U, _v("months", "Months", "6", "Event"), _v("member_level", "Level", "Member", "Event"), _MSG,
     ),
@@ -616,6 +650,16 @@ def sample_data(kind: str, event_type: Any = None, item: Any = None) -> Dict[str
                 "level": int(at_least("hype_train_level", 3)), "progress": 75, "goal": 100}
     if value == "hype_train_end":
         return {**base, "level": int(at_least("hype_train_end_level", 3)), "amount": 1000}
+    if value == "sub_upgrade":
+        return {**base, "upgrade_type": "prime", "tier": 1, "gifter_name": "", "message": "Staying for good!"}
+    if value == "pay_it_forward":
+        return {**base, "gifter_name": "GenerousGifter", "recipient_name": "LuckyViewer", "message": "Passing it on!"}
+    if value == "bits_badge":
+        return {**base, "threshold": 1000, "message": "New badge!"}
+    if value == "charity_donation":
+        return {**base, "amount": 10.0, "currency": "USD", "formatted_amount": "$10.00", "charity_name": "Example Charity"}
+    if value == "youtube_gift":
+        return {**base, "source": "youtube", "gift_name": "Rose", "amount": 100, "combo_count": 1}
     if value in ("chat_message", "youtube_chat_message", "kick_chat_message", "discord_message"):
         data = {**base, "message": _chat_sample(item), "badges": ""}
         if value == "youtube_chat_message":
@@ -636,13 +680,17 @@ def sample_data(kind: str, event_type: Any = None, item: Any = None) -> Dict[str
             kick.update({"viewers": 25, "message": "Hosting you!"})
         elif value == "kick_kicks_gifted":
             kick.update({"amount": 100, "gift_name": "Rage Quit", "message": "GG"})
+        elif value == "kick_reward":
+            reward = str(_attr(item, "channel_point_reward_name", "") or "").strip() or "Hydrate"
+            kick.update({"reward_title": reward, "reward_name": reward, "amount": 100, "cost": 100,
+                         "message": "Drink water!", "user_input": "Drink water!"})
         return kick
     if value == "discord_member_join":
         return {**base, "source": "discord", "platform": "discord", "display_name": "Test Viewer",
                 "guild_name": "My Server"}
     if value == "youtube_membership":
         return {**base, "source": "youtube", "tier": 1, "months": 1, "member_level": "Member",
-                "message": "Happy to join!"}
+                "is_upgrade": False, "message": "Happy to join!"}
     if value == "youtube_membership_milestone":
         return {**base, "source": "youtube", "tier": 1, "months": 6, "cumulative_months": 6,
                 "member_level": "Member", "message": "Half a year!"}

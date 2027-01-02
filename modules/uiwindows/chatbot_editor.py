@@ -25,7 +25,7 @@ from nicegui import background_tasks, ui
 from ..ui_buttons import outline_button, primary_button
 from ..ui_tooltip import clickable, icon_label
 
-from ..chatbot_core import ChatCommand, ChatEvent, EventType
+from ..chatbot_core import CHAT_MESSAGE_LIMITS, ChatCommand, ChatEvent, EventType, split_chat_message
 from ..chatbot_manager import get_manager
 from ..notification_engine import notify
 from .chatbot_cards import event_glyph_key, event_info
@@ -40,6 +40,7 @@ from .service_brand_icons import SERVICE_BRAND_SVG
 
 logger = logging.getLogger(__name__)
 
+_PLATFORM_LABELS = {"twitch": "Twitch", "youtube": "YouTube", "kick": "Kick", "discord": "Discord"}
 _COMMAND_RE = re.compile(r"^[^\s!][^\s]*$")
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -55,6 +56,20 @@ _HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 def _glyph(key: str) -> str:
     svg = SERVICE_BRAND_SVG.get(key)
     return f'<span class="ce-brand is-{key}">{svg}</span>' if svg else _ic(key)
+
+
+def reply_length_note(text: str, targets: List[str], discord: bool = False) -> str:
+    """One line for each chosen chat that can't take *text* in one message. Empty when it fits everywhere."""
+    lines = []
+    for chat in [t for t in ("twitch", "youtube", "kick") if t in targets] + (["discord"] if discord else []):
+        limit, most = CHAT_MESSAGE_LIMITS[chat]
+        if len(text) <= limit:
+            continue
+        parts = split_chat_message(text, limit, most)
+        cut = len(parts) == most and parts[-1].endswith("…") and not text.rstrip().endswith("…")
+        lines.append(f"{_PLATFORM_LABELS[chat]} allows {limit:,} per message: "
+                     + (f"sent as {most} messages, and the rest is cut off." if cut else f"sent as {len(parts)} messages."))
+    return "\n".join([f"{len(text):,} characters.", *lines]) if lines else ""
 
 
 def _module(name: str):
@@ -1214,7 +1229,7 @@ class ChatbotEditor(EditorSteps):
             with ui.element("div").classes("ce-preview") as preview:
                 _html(_ic("visibility"))
                 preview_label = ui.label("")
-            limit = ui.label("").classes("ce-f-error")
+            limit = ui.label("").classes("ce-f-error").style("white-space:pre-line")
             unknown = ui.html("", sanitize=False).classes("ce-unknown")
 
             def upd() -> bool:
@@ -1223,9 +1238,10 @@ class ChatbotEditor(EditorSteps):
                 rendered = self.render_text(s.response_text)
                 preview.set_visibility(bool(s.response_text.strip()))
                 preview_label.set_text(rendered)
-                too_long = len(rendered) > 500 and "twitch" in s.reply_targets and s.output_mode != "banner"
-                limit.set_text(f"{len(rendered)} characters: Twitch allows 500 per message, so this will be split into parts." if too_long else "")
-                limit.set_visibility(too_long)
+                note = reply_length_note(rendered, [] if s.output_mode == "banner" else s.reply_targets,
+                                         bool(s.discord_channels) and s.output_mode != "banner")
+                limit.set_text(note)
+                limit.set_visibility(bool(note))
                 missing = self._unknown_tokens(s.response_text)
                 unknown.set_content(
                     f'{_ic("help_outline")}<span>Not a variable here, so it is posted as written: '

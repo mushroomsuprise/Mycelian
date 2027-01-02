@@ -3,7 +3,7 @@
 <div class="hx-meta">
   <span>{{icon:schedule}} About 4 minutes</span>
   <span>{{icon:place}} <span class="hx-path"><span>Chatbot</span><span>Polls</span></span></span>
-  <span>{{brand:twitch}} {{brand:youtube}} Twitch and YouTube chat</span>
+  <span>{{brand:twitch}} {{brand:youtube}} {{brand:kick}} Twitch, YouTube and Kick chat</span>
 </div>
 
 <h2>The Polls tab</h2>
@@ -217,7 +217,7 @@
 
 <p>Matching ignores capitals, and the keyword has to be its own word. <code>I vote #yes</code> counts. <code>#yesterday</code> does not. If one message has several keywords for the same poll, the earliest one wins.</p>
 
-<p>Twitch and YouTube chat both count. If polls on more than one overlay are open, one message can vote in each of them when the keywords match.</p>
+<p>Twitch, YouTube and Kick chat all count. With <strong>One vote per viewer</strong> on, each account has one vote, so someone who votes on two platforms counts twice. Messages your <a href="help:chatbot_moderation">chat filters</a> caught don't vote. If polls on more than one overlay are open, one message can vote in each of them when the keywords match.</p>
 
 <p>A poll that runs on Twitch is the exception: only votes in the Twitch poll count, and chat keywords are ignored, so Mycelian and Twitch always show the same numbers.</p>
 
@@ -270,7 +270,7 @@
 
 <h2>Start from chat</h2>
 
-<p>In <strong>Start from chat</strong>, turn on <strong>Start it with a chat command</strong> and type a command. A Twitch moderator or broadcaster, or a YouTube chat moderator or owner, then starts this overlay's poll when their message begins with the command. The command always gets a leading <code>!</code> and loses any spaces.</p>
+<p>In <strong>Start from chat</strong>, turn on <strong>Start it with a chat command</strong> and type a command. A moderator or the streamer, in Twitch, Kick or YouTube chat, then starts this overlay's poll when their message begins with the command. The command always gets a leading <code>!</code> and loses any spaces.</p>
 
 <ul>
   <li><code>!startpoll</code> and <code>!startpoll now</code> count. <code>please !startpoll</code> does not.</li>
@@ -281,7 +281,7 @@
 
 <h2>When it ends</h2>
 
-<p>Turn on <strong>Show the winner on the chat banner</strong> to post the result on the chat overlay. <strong>Post the winner in chat</strong> sends the same message in Twitch and YouTube chat. Both are off by default. The <code>{ }</code> button in the message box inserts these variables, and the preview below it uses the last result or your first option:</p>
+<p>Turn on <strong>Show the winner on the chat banner</strong> to post the result on the chat overlay. <strong>Post the winner in chat</strong> sends the same message in Twitch and YouTube chat, and in Kick chat when you are signed in to Kick. Both are off by default. The <code>{ }</code> button in the message box inserts these variables, and the preview below it uses the last result or your first option:</p>
 
 <div class="hx-table-wrap"><table>
   <thead><tr><th>Variable</th><th>Becomes</th></tr></thead>

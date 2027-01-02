@@ -1,30 +1,133 @@
 {
- "chat_own_echo": {
+ "chat_emotes_and_reply": {
   "chat_command": [
    {
     "badges": "",
     "color": "",
+    "emote_parts": [
+     {
+      "text": "hi "
+     },
+     {
+      "service": "kick",
+      "text": "KEKW",
+      "url": "https://kick.example/1"
+     }
+    ],
     "emotes": "",
     "fragments": null,
-    "id": "e1",
-    "message": "Thanks!",
+    "id": "m3",
+    "message": "hi KEKW",
     "message_type": "text",
+    "platform": "kick",
+    "reply": {
+     "parent_message_body": "hello",
+     "parent_message_id": "m1",
+     "parent_user_login": "mika",
+     "parent_user_name": "Mika",
+     "thread_message_id": "m1"
+    },
+    "source": "kick",
+    "timestamp": "<v>",
+    "twmsgid": "m3",
+    "type": "chat",
+    "user_id": "8",
+    "user_login": "bo",
+    "userid": "8",
+    "username": "Bo"
+   }
+  ],
+  "connector": [
+   {
+    "badges": "",
+    "command": "",
+    "emotes": "KEKW",
+    "event_id": "<v>",
+    "event_type": "kick_chat_message",
+    "is_command": false,
+    "message": "hi KEKW",
+    "message_id": "m3",
     "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
-    "twmsgid": "e1",
-    "type": "chat",
-    "user_id": "77",
-    "user_login": "me",
-    "userid": "77",
-    "username": "Me"
+    "user_id": "8",
+    "username": "Bo"
    }
   ],
   "new-message": [
    {
     "badges": "",
     "color": "",
+    "emote_parts": [
+     {
+      "text": "hi "
+     },
+     {
+      "service": "kick",
+      "text": "KEKW",
+      "url": "https://kick.example/1"
+     }
+    ],
     "emotes": "",
+    "event_id": "<v>",
+    "fragments": null,
+    "id": "m3",
+    "message": "hi KEKW",
+    "message_type": "text",
+    "platform": "kick",
+    "reply": {
+     "parent_message_body": "hello",
+     "parent_message_id": "m1",
+     "parent_user_login": "mika",
+     "parent_user_name": "Mika",
+     "thread_message_id": "m1"
+    },
+    "source": "kick",
+    "timestamp": "<v>",
+    "twmsgid": "m3",
+    "type": "chat",
+    "user_id": "8",
+    "user_login": "bo",
+    "userid": "8",
+    "username": "Bo"
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "chat_message"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 0,
+     "platform": "kick",
+     "user_id": "8",
+     "username": "Bo"
+    }
+   },
+   {
+    "args": [],
+    "call": "note_chat_message",
+    "kwargs": {
+     "message": "hi [emote:1:KEKW]",
+     "platform": "kick",
+     "reply_to": [
+      "7",
+      "Mika"
+     ],
+     "user_id": "8",
+     "username": "Bo"
+    }
+   }
+  ]
+ },
+ "chat_own_echo": {
+  "new-message": [
+   {
+    "badges": "",
+    "color": "",
+    "emotes": "",
+    "event_id": "<v>",
     "fragments": null,
     "id": "e1",
     "message": "Thanks!",
@@ -90,6 +193,8 @@
    {
     "badges": "",
     "command": "",
+    "emotes": "",
+    "event_id": "<v>",
     "event_type": "kick_chat_message",
     "is_command": false,
     "message": "hi chat",
@@ -106,6 +211,7 @@
     "badges": "",
     "color": "",
     "emotes": "",
+    "event_id": "<v>",
     "fragments": null,
     "id": "m2",
     "message": "hi chat",
@@ -171,6 +277,8 @@
    {
     "badges": "subscriber/6,moderator/1",
     "command": "hello",
+    "emotes": "",
+    "event_id": "<v>",
     "event_type": "kick_chat_message",
     "is_command": true,
     "message": "!hello World",
@@ -187,6 +295,7 @@
     "badges": "subscriber/6,moderator/1",
     "color": "#ff0000",
     "emotes": "",
+    "event_id": "<v>",
     "fragments": null,
     "id": "m1",
     "message": " !hello World ",
@@ -230,6 +339,7 @@
  "follow": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "kick_follow",
     "platform": "kick",
     "source": "kick",
@@ -242,6 +352,7 @@
     "alert_id": "<v>",
     "alert_type": "Follow",
     "badge_type": "follow",
+    "event_id": "<v>",
     "message": "f followed on Kick!",
     "source": "kick",
     "timestamp": "<v>",
@@ -253,8 +364,10 @@
    {
     "alert_id": "<v>",
     "amount": 0,
+    "event_id": "<v>",
     "message": "",
     "months": 1,
+    "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
     "type": "follow",
@@ -282,6 +395,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -300,7 +414,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -308,6 +424,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "kick",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -375,6 +492,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -393,7 +511,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -401,6 +521,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -438,6 +559,7 @@
  "follow_alerts_off": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "kick_follow",
     "platform": "kick",
     "source": "kick",
@@ -447,9 +569,10 @@
   ],
   "feed": [
    {
-    "alert_id": "<v>",
+    "alert_id": null,
     "alert_type": "Follow",
     "badge_type": "follow",
+    "event_id": "<v>",
     "message": "f followed on Kick!",
     "source": "kick",
     "timestamp": "<v>",
@@ -476,11 +599,13 @@
   "connector": [
    {
     "count": 3,
+    "event_id": "<v>",
     "event_type": "kick_gift_subscription",
     "platform": "kick",
     "recipients": "x, y, z",
     "source": "kick",
     "timestamp": "<v>",
+    "user_id": "",
     "username": "g"
    }
   ],
@@ -489,8 +614,11 @@
     "alert_id": "<v>",
     "alert_type": "Gift",
     "badge_type": "giftsub",
+    "event_id": "<v>",
     "gift_qty": 3,
     "message": "g gifted 3 subs on Kick!",
+    "recipient": "",
+    "recipients": "x, y, z",
     "source": "kick",
     "timestamp": "<v>",
     "user_message": null,
@@ -501,9 +629,13 @@
    {
     "alert_id": "<v>",
     "amount": 3,
+    "event_id": "<v>",
     "gift_qty": 3,
     "message": "",
     "months": 1,
+    "platform": "kick",
+    "recipient": "",
+    "recipients": "x, y, z",
     "source": "kick",
     "timestamp": "<v>",
     "type": "giftsub",
@@ -531,6 +663,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -549,7 +682,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -557,6 +692,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "kick",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -660,6 +796,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -678,7 +815,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -686,6 +825,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -698,6 +838,7 @@
     "randomized_extra_chance": 0,
     "randomized_extra_dir": null,
     "recipient": "",
+    "recipients": "x, y, z",
     "redemption_id": "",
     "redemption_status": "",
     "resub_month": 0,
@@ -720,9 +861,38 @@
    }
   ]
  },
+ "gift_part": {
+  "stats": [
+   {
+    "args": [
+     "giftsub_received"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 1,
+     "platform": "kick",
+     "user_id": "",
+     "username": "p"
+    }
+   },
+   {
+    "args": [
+     "giftsub_received"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "amount": 1,
+     "platform": "kick",
+     "user_id": "",
+     "username": "q"
+    }
+   }
+  ]
+ },
  "host": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "kick_host",
     "message": "hi",
     "platform": "kick",
@@ -737,6 +907,7 @@
     "alert_id": "<v>",
     "alert_type": "Raid",
     "badge_type": "raid",
+    "event_id": "<v>",
     "message": "h hosted with 20 viewers on Kick!",
     "raider_count": 20,
     "source": "kick",
@@ -749,8 +920,10 @@
    {
     "alert_id": "<v>",
     "amount": 20,
+    "event_id": "<v>",
     "message": "hi",
     "months": 1,
+    "platform": "kick",
     "raider_count": 20,
     "source": "kick",
     "timestamp": "<v>",
@@ -779,6 +952,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -797,7 +971,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "hi",
     "message_template": "",
@@ -805,6 +981,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "kick",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -872,6 +1049,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -890,7 +1068,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "hi",
     "message_template": "",
@@ -898,6 +1078,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -936,12 +1117,14 @@
   "connector": [
    {
     "amount": 50,
+    "event_id": "<v>",
     "event_type": "kick_kicks_gifted",
     "gift_name": "Hype",
     "message": "gg",
     "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
+    "user_id": "",
     "username": "k"
    }
   ],
@@ -951,6 +1134,8 @@
     "alert_type": "Kicks",
     "amt_cheered": 50,
     "badge_type": "bits",
+    "event_id": "<v>",
+    "gift_name": "Hype",
     "message": "k sent 50 Kicks!",
     "source": "kick",
     "timestamp": "<v>",
@@ -963,8 +1148,11 @@
     "alert_id": "<v>",
     "amount": 50,
     "amt_cheered": 50,
+    "event_id": "<v>",
+    "gift_name": "Hype",
     "message": "gg",
     "months": 1,
+    "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
     "type": "bits",
@@ -992,6 +1180,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1010,7 +1199,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "gg",
     "message_template": "",
@@ -1018,6 +1209,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "kick",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1085,6 +1277,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1093,6 +1286,7 @@
     "gif_name": null,
     "gif_random": false,
     "gif_random_dir": null,
+    "gift_name": "Hype",
     "gift_qty": 0,
     "gigantified_emote_id": "",
     "gigantified_emote_name": "",
@@ -1103,7 +1297,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "gg",
     "message_template": "",
@@ -1111,6 +1307,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1148,6 +1345,7 @@
  "offline": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "kick_stream_offline",
     "platform": "kick",
     "source": "kick",
@@ -1158,6 +1356,7 @@
  "online": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "kick_stream_online",
     "platform": "kick",
     "source": "kick",
@@ -1169,11 +1368,13 @@
  "resub": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "kick_subscription",
     "months": 4,
     "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
+    "user_id": "",
     "username": "b"
    }
   ],
@@ -1182,6 +1383,7 @@
     "alert_id": "<v>",
     "alert_type": "Resub",
     "badge_type": "resub",
+    "event_id": "<v>",
     "message": "b subscribed on Kick for 4 months!",
     "source": "kick",
     "timestamp": "<v>",
@@ -1194,8 +1396,10 @@
     "alert_id": "<v>",
     "amount": 0,
     "cumulative_months": 4,
+    "event_id": "<v>",
     "message": "",
     "months": 4,
+    "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
     "type": "resub",
@@ -1223,6 +1427,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1241,7 +1446,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -1249,6 +1456,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "kick",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1316,6 +1524,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1334,7 +1543,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -1342,6 +1553,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1376,14 +1588,179 @@
    }
   ]
  },
+ "reward": {
+  "chatbot_event": [
+   {
+    "data": {
+     "amount": 100,
+     "cost": 100,
+     "event_id": "<v>",
+     "message": "now",
+     "platform": "kick",
+     "reward_name": "Hydrate",
+     "reward_title": "Hydrate",
+     "source": "kick",
+     "timestamp": "<v>",
+     "user_id": "9",
+     "user_input": "now",
+     "user_login": "r",
+     "username": "r"
+    },
+    "type": "kick_reward"
+   }
+  ],
+  "connector": [
+   {
+    "cost": 100,
+    "event_id": "<v>",
+    "event_type": "kick_reward",
+    "platform": "kick",
+    "reward_title": "Hydrate",
+    "source": "kick",
+    "status": "pending",
+    "timestamp": "<v>",
+    "user_id": "9",
+    "user_input": "now",
+    "username": "r"
+   }
+  ],
+  "feed": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Hydrate",
+    "alert_type": "Points",
+    "badge_type": "points",
+    "event_id": "<v>",
+    "message": "r redeemed 'Hydrate'!",
+    "point_cost": 100,
+    "source": "kick",
+    "timestamp": "<v>",
+    "user_message": "now",
+    "username": "r"
+   }
+  ],
+  "instant_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Hydrate",
+    "event_id": "<v>",
+    "message": "now",
+    "platform": "kick",
+    "point_cost": 100,
+    "source": "kick",
+    "timestamp": "<v>",
+    "twitch_reward_id": "",
+    "type": "points",
+    "username": "r"
+   }
+  ],
+  "stats": [
+   {
+    "args": [
+     "point_redeem"
+    ],
+    "call": "record_event",
+    "kwargs": {
+     "alert_name": "Hydrate",
+     "amount": 100,
+     "platform": "kick",
+     "user_id": "9",
+     "username": "r"
+    }
+   }
+  ],
+  "stored_alert": [
+   {
+    "alert_id": "<v>",
+    "alert_name": "Hydrate",
+    "alert_type": "point",
+    "amt_cheered": 0,
+    "anonymous": false,
+    "audio_only": false,
+    "channel_points_awarded": 0,
+    "complete_redemption": true,
+    "currency": "USD",
+    "deleted": false,
+    "display_name": "",
+    "donation_amount": 0.0,
+    "donation_source": "",
+    "donation_text": "",
+    "duration": 0.0,
+    "duration_months": 0,
+    "emotes": null,
+    "enable_alert": false,
+    "event_id": "<v>",
+    "fade_in": 0,
+    "fade_out": 0,
+    "fragments": null,
+    "game_name": null,
+    "gif_dir": null,
+    "gif_name": null,
+    "gif_random": false,
+    "gif_random_dir": null,
+    "gift_qty": 0,
+    "gigantified_emote_id": "",
+    "gigantified_emote_name": "",
+    "hold_queue_only": false,
+    "hype_train_in_progress": false,
+    "hype_train_level": 0,
+    "hype_train_record": false,
+    "hype_train_total": 0,
+    "hype_train_type": "",
+    "is_gigantified_emote": false,
+    "is_prime": false,
+    "is_replay": false,
+    "is_simulation": false,
+    "is_test": false,
+    "message": "now",
+    "message_template": "",
+    "months_prepaid": 0,
+    "original_amount": 0.0,
+    "original_currency": "",
+    "platform": "",
+    "played": false,
+    "point_cost": 100,
+    "power_up_type": "",
+    "raider_count": 0,
+    "randomized": false,
+    "randomized_chance": 0,
+    "randomized_dir": null,
+    "randomized_extra": false,
+    "randomized_extra_chance": 0,
+    "randomized_extra_dir": null,
+    "recipient": "",
+    "redemption_id": "",
+    "redemption_status": "",
+    "resub_month": 0,
+    "single_audio_dir": null,
+    "single_audio_name": null,
+    "skip_alert": false,
+    "source": "kick",
+    "stackable": false,
+    "streak_count": 0,
+    "tied_template": "",
+    "tier": 0,
+    "timestamp": "<v>",
+    "title": null,
+    "tts_custom_message": "",
+    "tts_enabled": false,
+    "tts_source": "alert_message",
+    "twitch_reward_id": null,
+    "username": "r",
+    "volume": 0
+   }
+  ]
+ },
  "sub": {
   "connector": [
    {
+    "event_id": "<v>",
     "event_type": "kick_subscription",
     "months": 1,
     "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
+    "user_id": "",
     "username": "a"
    }
   ],
@@ -1392,6 +1769,7 @@
     "alert_id": "<v>",
     "alert_type": "Sub",
     "badge_type": "sub",
+    "event_id": "<v>",
     "message": "a subscribed on Kick!",
     "source": "kick",
     "timestamp": "<v>",
@@ -1403,8 +1781,10 @@
    {
     "alert_id": "<v>",
     "amount": 0,
+    "event_id": "<v>",
     "message": "",
     "months": 1,
+    "platform": "kick",
     "source": "kick",
     "timestamp": "<v>",
     "type": "sub",
@@ -1432,6 +1812,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1450,7 +1831,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -1458,6 +1841,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "kick",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",
@@ -1525,6 +1909,7 @@
     "duration_months": 0,
     "emotes": null,
     "enable_alert": false,
+    "event_id": "<v>",
     "fade_in": 0,
     "fade_out": 0,
     "fragments": null,
@@ -1543,7 +1928,9 @@
     "hype_train_total": 0,
     "hype_train_type": "",
     "is_gigantified_emote": false,
+    "is_prime": false,
     "is_replay": false,
+    "is_simulation": false,
     "is_test": false,
     "message": "",
     "message_template": "",
@@ -1551,6 +1938,7 @@
     "months_prepaid": 0,
     "original_amount": 0.0,
     "original_currency": "",
+    "platform": "",
     "played": false,
     "point_cost": 0,
     "power_up_type": "",

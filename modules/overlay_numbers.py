@@ -334,7 +334,7 @@ class OverlayNumbersSink(Sink):
 
     WHAT = {
         "follow": ("followers",), "channel_update": ("title", "category"),
-        **dict.fromkeys(("sub", "new_sub", "resub", "giftsub", "gift_sub", "subscription_end"), ("subs", "sub_points")),
+        **dict.fromkeys(("sub", "new_sub", "resub", "giftsub", "gift_sub", "gift", "subscription_end"), ("subs", "sub_points")),
     }
 
     def accepts(self, ev: Event) -> bool:

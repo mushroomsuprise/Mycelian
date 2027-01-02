@@ -18,7 +18,8 @@ if str(ROOT) not in sys.path:
 import base64  # noqa: E402
 import json  # noqa: E402
 import threading  # noqa: E402
-import time  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+from email.utils import formatdate  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 from typing import Any, Callable, List  # noqa: E402
 
@@ -58,6 +59,7 @@ class Env:
         self.cleared: List[str] = []
         self.notes: List[dict] = []
         self.alerts: List[dict] = []
+        self.looks: List[Any] = []
 
     def get_settings(self):
         return self.settings
@@ -85,6 +87,8 @@ def env(monkeypatch):
     monkeypatch.setattr(notification_engine, "notify", lambda message, **kw: e.notes.append({"message": message, **kw}))
     monkeypatch.setattr(donation_alerts, "emit_donation_alert", lambda **kw: e.alerts.append(kw))
     monkeypatch.setattr(se, "_client", None)
+    # No thread per connection; the tests of missed tips read them directly.
+    monkeypatch.setattr(se.StreamElementsClient, "_look_for_missed", lambda self: e.looks.append(self))
     return e
 
 
@@ -1105,3 +1109,171 @@ def test_a_tip_in_moderation_waits_and_then_shows_once(env, fake_ws):
 def test_the_donors_email_goes_nowhere(env, fake_ws):
     _astro(fake_ws, se.StreamElementsClient(), payloads("donations")["streamelements"]["tip"])
     assert "example.com" not in json.dumps(env.alerts)
+
+
+# --------------------------------------------------------------------------- tips during an outage
+
+
+class TipList:
+    """StreamElements' list of tips, as its API gives it. Its clock is its own."""
+
+    def __init__(self) -> None:
+        self.now = 1_800_000_000.0
+        self.tips: List[dict] = []
+        self.calls: List[dict] = []
+        self.status = 200
+
+    def tip(self, name: str, tip_id: str, amount: float = 5.0, ago: float = 0.0, **data) -> dict:
+        when = datetime.fromtimestamp(self.now - ago, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        tip = {"_id": tip_id, "createdAt": when, "approved": "allowed", "status": "success", **data,
+               "donation": {"user": {"username": name}, "amount": amount, "currency": "USD", "message": "hi"}}
+        self.tips.insert(0, tip)
+        return tip
+
+    def get(self, url, headers=None, params=None, timeout=None):
+        self.calls.append({"url": url, "headers": headers, "params": params})
+        rows = self.tips[params["offset"]:params["offset"] + params["limit"]]
+        answer = FakeResponse(self.status, {"docs": rows, "total": len(self.tips)})
+        answer.headers = {"Date": formatdate(self.now, usegmt=True)}
+        return answer
+
+
+@pytest.fixture
+def listed(env, monkeypatch):
+    tips = TipList()
+    monkeypatch.setattr(se.requests, "get", tips.get)
+    env.settings.streamelements_jwt, env.settings.streamelements_channel_id = "secret-jwt", "chan1"
+    c = tips.client = se.StreamElementsClient()
+    tips.read = lambda: c._read_missed(c._stop)
+    tips.shown = lambda: [a["username"] for a in env.alerts]
+    return tips
+
+
+def astro(listed, tip):
+    listed.client._handle_tip_message({"topic": "channel.tips", "data": tip})
+
+
+def realtime(listed, name, amount=5.0, feed="realtime activity"):
+    tip = {"type": "tip", "_id": f"activity-{name}", "data": {"username": name, "amount": amount, "currency": "USD"}}
+    listed.client._emit_once(se.normalize_realtime_tip(tip), feed)
+
+
+def test_every_connection_looks_for_missed_tips(env):
+    c = se.StreamElementsClient()
+    c._note_connected()
+    assert env.looks == [c]
+
+
+def test_tips_given_during_an_outage_show_after_it_in_order(listed, caplog):
+    listed.tip("Before", "t0", ago=600)
+    listed.read()
+    assert listed.shown() == []
+    listed.now += 3600
+    listed.tip("Ann", "t1", ago=1800)
+    listed.tip("Held", "t2", ago=1700, approved="pending")
+    listed.tip("Refunded", "t3", ago=1600, status="refunded")
+    listed.tip("Bo", "t4", ago=900)
+    with caplog.at_level("DEBUG"):
+        listed.read()
+        listed.read()
+    assert listed.shown() == ["Ann", "Bo"]
+    assert "secret-jwt" not in caplog.text
+    assert listed.calls[0]["url"].endswith("/tips/chan1") and listed.calls[0]["params"]["sort"] == "-createdAt"
+
+
+def test_no_tip_plays_twice_however_it_came_in(listed):
+    listed.read()
+    listed.now += 10
+    astro(listed, listed.tip("Astro", "a1"))
+    listed.tip("Realtime", "r1")
+    realtime(listed, "Realtime")
+    listed.now += 2
+    listed.read()
+    assert listed.shown() == ["Astro", "Realtime"]
+
+
+def test_a_tip_from_the_realtime_socket_is_still_known_hours_later(env, listed, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(se.time, "monotonic", lambda: clock[0])
+    listed.read()
+    listed.tip("Ann", "t1")
+    realtime(listed, "Ann")  # Astro is down and the two sockets number tips differently
+    listed.now, clock[0] = listed.now + 7200, clock[0] + 7200
+    listed.tip("Ann", "t2", ago=60)  # the same again, while both were down
+    listed.read()
+    assert listed.shown() == ["Ann", "Ann"]
+    assert [a["event_id"] for a in env.alerts] == ["activity-Ann", "t2"]
+
+
+def test_the_same_tip_given_again_after_an_outage_counts(listed):
+    listed.read()
+    listed.now += 600
+    listed.tip("Ann", "t1", ago=300)
+    listed.read()
+    realtime(listed, "Ann")  # a new one
+    astro(listed, listed.tip("Ann", "t2"))  # the same new one
+    assert listed.shown() == ["Ann", "Ann"]
+
+
+def test_a_tip_that_is_listed_before_a_socket_brings_it_plays_once(listed):
+    listed.read()
+    listed.now += 5
+    tip = listed.tip("Ann", "t1")
+    listed.read()
+    realtime(listed, "Ann")
+    astro(listed, tip)
+    assert listed.shown() == ["Ann"]
+
+
+def test_a_wrong_computer_clock_changes_nothing(listed, monkeypatch):
+    monkeypatch.setattr(se.time, "time", lambda: listed.now - 86400)
+    listed.tip("Before", "t0", ago=5)
+    listed.read()
+    listed.now += 60
+    listed.tip("Live", "t1", ago=50)
+    realtime(listed, "Live")
+    listed.tip("Missed", "t2", ago=10)
+    listed.read()
+    assert listed.shown() == ["Live", "Missed"]
+
+
+def test_many_missed_tips_are_read_page_by_page(listed):
+    listed.read()
+    listed.now += 3600
+    for n in range(60):
+        listed.tip(f"v{n}", f"t{n}", ago=3000 - n)
+    listed.read()
+    assert listed.shown() == [f"v{n}" for n in range(60)]
+    assert [c["params"]["offset"] for c in listed.calls[1:]] == [0, 25, 50]
+
+
+def test_a_list_that_cant_be_read_shows_nothing_old_later(listed):
+    listed.status = 500
+    listed.tip("Before", "t0", ago=60)
+    listed.read()
+    listed.status = 200
+    listed.read()  # the first list that arrived: all of it is history
+    assert listed.shown() == []
+    listed.now += 60
+    listed.tip("New", "t1")
+    listed.client._stop.set()
+    listed.read()
+    assert listed.shown() == []  # stopped
+
+
+def test_a_new_start_begins_without_the_old_history(env, listed, monkeypatch):
+    c = listed.client
+    listed.read()
+    assert c._history_until is not None
+    c._run = c._realtime_loop = lambda: None
+    c.stop()
+    c.start()
+    assert c._history_until is None
+
+
+def test_emulated_tips_are_marked_as_tests(env, fake_ws):
+    tip = json.dumps(["event:test", {"listener": "tip-latest", "event": {"name": "Kay", "amount": 1, "_id": "same"}}])
+    real = json.dumps(["event", {"type": "tip", "data": {"username": "Kay", "amount": 1, "_id": "r"}}])
+    fake_ws.script = [lambda app: app.msg("42" + tip), lambda app: app.msg("42" + tip), lambda app: app.msg("42" + real)]
+    se.StreamElementsClient()._connect_realtime("jwt")
+    assert [a.get("is_test") for a in env.alerts] == [True, True, None]

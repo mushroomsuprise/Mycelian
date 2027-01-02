@@ -295,7 +295,7 @@ def test_notification_sub_gift_harvest_notes_duration_and_recipient(api, pipe, m
     sources = [c.kwargs["source"] for c in pipe.registry.record.call_args_list]
     assert "chat.notification.sub_gift.recipient" in sources and "chat.notification.sub_gift" in sources
     assert notes[0]["tier"] == 2 and notes[0]["duration_months"] == 3 and notes[0]["recipient"] == "Carl"
-    assert recips == [("Carl", {"gifter_login": "bob", "gifter_id": "7"})]
+    assert recips == [("Carl", {"gifter_login": "bob", "gifter_id": "7", "report": "chat"})]
 
 
 def test_notification_shared_gift_without_recipient_and_no_chatter(api, pipe, monkeypatch):

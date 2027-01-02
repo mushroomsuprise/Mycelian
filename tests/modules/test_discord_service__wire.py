@@ -99,8 +99,30 @@ def test_a_message_reaches_the_connectors(bot):
     bot.server.message(content="!Clip now")
     assert bot.next_event() == ("discord_message", {
         "username": "mason", "display_name": "NOT API SUPPORT", "user_id": "53908099506183680", "message": "!Clip now",
+        "message_clean": "!Clip now", "attachment_urls": "",
         "is_command": True, "command": "Clip", "channel_id": CHAT, "channel_name": "stream-chat",
         "guild_id": "197038439483310086", "guild_name": "Discord Testers", "message_id": "334385199974967042"})
+
+
+def test_mentions_are_readable_and_attached_files_have_links(bot):
+    bot.connect()
+    nelly = {"id": "80351110224678999", "username": "nelly", "global_name": "Nelly", "discriminator": "0", "avatar": None}
+    files = [{"id": str(n), "filename": name, "size": 3, "url": f"https://cdn.example/{name}",
+              "proxy_url": f"https://proxy.example/{name}"} for n, name in enumerate(("cat.png", "dog.png"))]
+    text = f"hey <@80351110224678999> look <:pog:123456789012345678> in <#{NEWS}>"
+    bot.server.message(content=text, mentions=[nelly], attachments=files)
+    fields = bot.next_event()[1]
+    assert fields["message"] == text  # as it always was
+    assert fields["message_clean"] == "hey @Nelly look :pog: in #announcements"
+    assert fields["attachment_urls"] == "https://cdn.example/cat.png, https://cdn.example/dog.png"
+
+
+def test_a_long_message_is_posted_in_parts(bot):
+    bot.connect()
+    text = " ".join(f"word{n}" for n in range(500))
+    assert bot.service.send_to_channels(text, [target(CHAT)]) is True
+    parts = [part for _channel, part in bot.server.sent]
+    assert len(parts) == 2 and all(len(part) <= 2000 for part in parts) and " ".join(parts) == text
 
 
 def test_bots_and_direct_messages_are_left_out(bot):

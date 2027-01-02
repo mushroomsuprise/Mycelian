@@ -65,9 +65,12 @@ def test_emit_event_contract(capture):
     check_contract("other", "spotify_song_changed", capture.calls)
 
 
-def test_obs_contract(capture):
-    from modules import obs_service
+def test_obs_contract(capture, monkeypatch):
+    from modules import obs_service, stream_sessions, stream_state
 
+    # Nothing an earlier test left behind: no live platform, no muted input.
+    monkeypatch.setattr(stream_state, "_obs", stream_state.ObsSide())
+    monkeypatch.setattr(stream_sessions, "get_stream_sessions", lambda: SimpleNamespace(snapshot=dict))
     obs = SimpleNamespace(_connector_loop=READY_LOOP)
     obs_service.ObsServiceImpl._enqueue_connector_event(obs, {
         "event_type": "obs_scene_changed", "scene_name": "Main", "timestamp": 5.0, "source": "obs"})

@@ -194,15 +194,14 @@ def test_extract_emotes_positions_from_fragments():
 def test_cheer_bits_cache(monkeypatch):
     now = [100.0]
     monkeypatch.setattr(tw.time, "time", lambda: now[0])
-    assert tw._cheer_cache_key("u", 5) == "u:5"
     tw._store_cheer_bits_message("u", 5, "hi", [{"t": 1}], None)
     assert tw.is_alert_user_message("u", "hi") is True
-    got = tw._pop_cheer_bits_message("u", 5)
+    got = tw._cheer_bits_message("u", 5, "hi ")
     assert got["text"] == "hi" and got["fragments"] == [{"t": 1}]
-    assert tw._pop_cheer_bits_message("u", 5) is None
+    assert tw._cheer_bits_message("u", 5, "other text") is None
     tw._store_cheer_bits_message("u", 6, "x", None, None)
     now[0] += 11
-    assert tw._pop_cheer_bits_message("u", 6) is None
+    assert tw._cheer_bits_message("u", 6, "x") is None
 
 
 def test_subscription_message_emotes():

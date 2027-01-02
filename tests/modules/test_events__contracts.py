@@ -42,7 +42,15 @@ def kick(monkeypatch, capture):
     monkeypatch.setattr(database_manager, "get_data_checked", lambda path: (store.get(path), True))
     svc = ks.KickService()
     svc.load()
-    return svc
+    yield svc
+    settle_kick()
+
+
+def settle_kick():
+    """Wait for the chatbot's work: it has a thread of its own."""
+    from modules.events.lanes import get_lane
+
+    get_lane("kick").submit(lambda: None).result(10)
 
 
 KICK_SCENARIOS = {
@@ -55,6 +63,13 @@ KICK_SCENARIOS = {
     "host": ("host", {"username": "h", "viewers": 20, "message": "hi"}),
     "follow": ("follow", {"username": "f"}),
     "kicks": ("kicks", {"username": "k", "amount": 50, "gift_name": "Hype", "message": "gg"}),
+    "chat_emotes_and_reply": ("chat", {
+        "id": "m3", "username": "Bo", "user_id": "8", "message": "hi KEKW", "raw": "hi [emote:1:KEKW]",
+        "emote_parts": [{"text": "hi "}, {"text": "KEKW", "url": "https://kick.example/1", "service": "kick"}],
+        "reply": {"user_id": "7", "username": "Mika", "message_id": "m1", "message": "hello"}}),
+    "gift_part": ("gift_part", {"gifted": ["p", "q"]}),
+    "reward": ("reward", {"id": "r1", "username": "r", "user_id": "9", "title": "Hydrate", "user_input": "now",
+                          "cost": 100, "status": "pending"}),
     "online": ("online", {"title": "T"}),
     "offline": ("offline", {}),
 }
@@ -63,7 +78,9 @@ KICK_SCENARIOS = {
 @pytest.mark.parametrize("scenario", sorted(KICK_SCENARIOS))
 def test_kick_contract(kick, capture, scenario):
     kind, info = KICK_SCENARIOS[scenario]
+    kick.settings.chatbot_events_enabled = scenario == "reward"
     kick.handle(kind, dict(info))
+    settle_kick()
     check_contract("kick", scenario, capture.calls)
 
 
@@ -76,6 +93,7 @@ def test_kick_contract_alerts_off(kick, capture):
 def test_kick_contract_own_echo(kick, capture):
     kick.is_own_echo = lambda text: True
     kick.handle("chat", {"id": "e1", "username": "Me", "user_id": "77", "message": "Thanks!"})
+    settle_kick()
     check_contract("kick", "chat_own_echo", capture.calls)
 
 
@@ -98,6 +116,8 @@ DONATION_SCENARIOS = {
     "streamelements": dict(username="", amount=3.5, currency="USD", source="streamelements", event_id="se:2"),
     "youtube_sticker": dict(username="Yo", amount=2, currency="USD", source="youtube", event_id="yt1",
                             is_supersticker=True),
+    "streamlabs_test": dict(username="Kevin", amount=5, currency="USD", message="A test", source="streamlabs",
+                            event_id="sl-t", is_test=True),
     "no_enqueue": dict(username="D", amount=2, currency="USD", source="youtube", enqueue=False),
 }
 
@@ -128,6 +148,7 @@ def test_donation_contract_queue_failure(donations, capture, monkeypatch):
 # ---------------------------------------------------------------------- Discord
 
 DISCORD_MESSAGE = {"username": "mika", "display_name": "Mika", "user_id": "7", "message": "!Hello there",
+                   "message_clean": "!Hello there", "attachment_urls": "https://cdn.example/a.png",
                    "is_command": True, "command": "Hello", "channel_id": "100", "channel_name": "general",
                    "guild_id": "200", "guild_name": "Server", "message_id": "300"}
 DISCORD_JOIN = {"username": "bo", "display_name": "Bo", "user_id": "8", "guild_id": "200",
@@ -181,6 +202,13 @@ YOUTUBE_SCENARIOS = {
     "chat_bot": _yt("textMessageEvent", {"displayMessage": "Thanks!"}, {"channelId": "UCbot"}),
     "chat_empty": _yt("textMessageEvent", {}),
     "sponsor": _yt("newSponsorEvent", {"newSponsorDetails": {"memberLevelName": "Gold"}, "displayMessage": "hey"}),
+    "sponsor_upgrade": _yt("newSponsorEvent", {"newSponsorDetails": {"memberLevelName": "Gold", "isUpgrade": True}}),
+    "gift_received": _yt("giftMembershipReceivedEvent", {"giftMembershipReceivedDetails": {"memberLevelName": "Gold"}}),
+    "jewels": _yt("giftEvent", {"giftDetails": {"giftName": "Rose", "jewelsAmount": 50, "comboCount": 2,
+                                                 "giftUrl": "https://yt3.example/rose.png", "altText": "A rose"}}),
+    "deleted": _yt("tombstone", {"authorChannelId": "UCbad"}, item_id="m1"),
+    "banned": _yt("userBannedEvent", {"userBannedDetails": {"bannedUserDetails": {
+        "channelId": "UCbad", "displayName": "Bad"}, "banType": "temporary", "banDurationSeconds": "300"}}),
     "milestone_1": _yt("memberMilestoneChatEvent", {"memberMilestoneChatDetails": {"memberMonth": 1}}),
     "milestone_12": _yt("memberMilestoneChatEvent", {"memberMilestoneChatDetails": {
         "memberMonth": 12, "memberLevelName": "Gold", "userComment": "still here"}}),

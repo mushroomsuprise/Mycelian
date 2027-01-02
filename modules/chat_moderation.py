@@ -1,11 +1,17 @@
 # Copyright (c) 2024-2026 Mycelian
 # SPDX-License-Identifier: MIT
-"""Chat moderation filters: links, caps, spam and banned words (Twitch chat).
+"""Chat moderation filters: links, caps, spam and banned words (Twitch, Kick and YouTube chat).
 
 Off until turned on in Chatbot → Moderation. Every message from someone who isn't exempt is
 checked before it reaches the chat overlay; a message a filter catches is kept off the overlay
 and Twitch is asked to delete it, time the chatter out or ban them (the filter's action). With
 **Warn first**, someone's first catch within 10 minutes only deletes the message and warns.
+
+Kick and YouTube messages go through the same filters (the event bus's gate): a caught one stays
+off the overlay, runs no commands and doesn't count anywhere. That is all on Kick, where nothing
+is deleted and nobody is warned. On YouTube the filter's action and the warning happen only with
+``youtube_actions`` on; it is off by default, so filters set up for Twitch never start to ban
+people on YouTube by themselves.
 
 * **Links**: any web address except allowed sites. Mods can ``!permit name`` to let one person
   post links for a short time.
@@ -13,7 +19,8 @@ and Twitch is asked to delete it, time the chatter out or ban them (the filter's
 * **Spam**: the same message repeated, too many emotes, too many symbols, or very long messages.
 * **Banned words**: one word or phrase per line; ``*`` matches any letters (``bad*``).
 
-The broadcaster and moderators are never filtered; VIPs and subscribers can be exempted.
+The broadcaster and moderators are never filtered; VIPs and subscribers (on YouTube: members)
+can be exempted.
 Moderation runs as the broadcaster account (its sign-in already allows deleting messages and
 banning). Settings are saved under ``Chatbot/Moderation``.
 """
@@ -28,7 +35,7 @@ from collections import deque
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
-from .broadcast import say_in_chat
+from .broadcast import chat_of, say_in_chat
 from .coerce import dataclass_from, truncated_int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .stored_state import StoredState
@@ -98,6 +105,7 @@ class ModerationSettings:
     warn_first: bool = True
     exempt_vips: bool = True
     exempt_subs: bool = False
+    youtube_actions: bool = False   # delete, time out, ban and warn on YouTube too
     links: LinkSettings = field(default_factory=LinkSettings)
     caps: CapsSettings = field(default_factory=CapsSettings)
     spam: SpamSettings = field(default_factory=SpamSettings)
@@ -115,7 +123,7 @@ def settings_from_dict(raw: Any) -> ModerationSettings:
     s = ModerationSettings()
     if not isinstance(raw, dict):
         return s
-    for key in ("enabled", "warn_first", "exempt_vips", "exempt_subs"):
+    for key in ("enabled", "warn_first", "exempt_vips", "exempt_subs", "youtube_actions"):
         if key in raw:
             setattr(s, key, bool(raw[key]))
     s.links = _sub(LinkSettings, raw.get("links"))
@@ -209,6 +217,15 @@ def _chatbot_user_id() -> str:
     return str(getattr(api, "user_id", "") or "")
 
 
+def _viewer(message_data: Dict[str, Any], name: Any = None) -> str:
+    """Who wrote a message, by name and chat: the same name on two platforms is two people."""
+    if name is None:
+        name = message_data.get("user_login") or message_data.get("username")
+    login = str(name or "").strip().lstrip("@").lower()
+    platform = chat_of(message_data)
+    return login if platform == "twitch" else f"{platform}:{login}"
+
+
 @dataclass
 class Verdict:
     filter: str
@@ -261,7 +278,7 @@ class ChatModeration(StoredState):
         from .chatbot_core import user_permission_level
 
         user_id = str(message_data.get("user_id") or message_data.get("userid") or "")
-        if user_id and user_id == _chatbot_user_id():
+        if user_id and chat_of(message_data) == "twitch" and user_id == _chatbot_user_id():
             return True  # the bot's own messages (links from commands and so on)
         level = user_permission_level(message_data)
         s = self.settings
@@ -274,24 +291,31 @@ class ChatModeration(StoredState):
             self._compiled_words = (text, word_patterns(text))
         return self._compiled_words[1]
 
-    def _handle_permit(self, message_data: Dict[str, Any], text: str) -> bool:
-        """``!permit name`` from a mod: lets that person post links for a while."""
+    def _handle_permit(self, message_data: Dict[str, Any], text: str) -> str:
+        """``!permit name`` from a mod: lets that person post links in this chat for a while.
+
+        Returns the answer for chat, or "" when the message isn't that.
+        """
         from .chatbot_core import user_permission_level
 
         cmd = "!" + (self.settings.links.permit_command or "permit").strip().lstrip("!").lower()
         parts = text.split()
         if not parts or parts[0].lower() != cmd or len(parts) < 2:
-            return False
+            return ""
         if user_permission_level(message_data) not in ("broadcaster", "moderator"):
-            return False
-        login = parts[1].lstrip("@").lower()
+            return ""
         secs = max(5, _int(self.settings.links.permit_seconds, 60))
-        self._permits[login] = self._clock() + secs
-        self._say(f"{parts[1].lstrip('@')} can post a link in the next {secs} seconds.")
-        return True
+        # YouTube names can have spaces: everything typed after the command is tried as a name too.
+        for name in {parts[1], " ".join(parts[1:])}:
+            self._permits[_viewer(message_data, name)] = self._clock() + secs
+        return f"{parts[1].lstrip('@')} can post a link in the next {secs} seconds."
 
-    def check(self, message_data: Dict[str, Any]) -> Optional[Verdict]:
-        """The filter a message breaks (and what to do), or None. Never talks to Twitch."""
+    def check(self, message_data: Dict[str, Any], *, hide_only: bool = False) -> Optional[Verdict]:
+        """The filter a message breaks (and what to do), or None. Never deletes or bans anything.
+
+        *hide_only*: a message from the other channel of a shared chat. It is kept off the overlay, but
+        its writer gets no warning and can't use !permit here.
+        """
         self.load()
         s = self.settings
         if not s.enabled:
@@ -299,12 +323,18 @@ class ChatModeration(StoredState):
         text = str(message_data.get("message") or "")
         if not text.strip():
             return None
+        platform = chat_of(message_data)
+        permitted = ""
+        if not hide_only:
+            with self._lock:
+                permitted = self._handle_permit(message_data, text.strip())
+        if permitted:
+            self._say(permitted, platform)  # not under the lock: Twitch's loop may be waiting for it
+            return None
         with self._lock:
-            if self._handle_permit(message_data, text.strip()):
-                return None
             if self._exempt(message_data):
                 return None
-            user = str(message_data.get("user_login") or message_data.get("username") or "").lower()
+            user = _viewer(message_data)
             now = self._clock()
             hit = self._first_hit(user, text, message_data, now)
             if hit is None:
@@ -312,15 +342,17 @@ class ChatModeration(StoredState):
             name, reason = hit
             f = getattr(s, name)
             verdict = Verdict(name, f.action, max(1, _int(f.timeout_seconds, 60)), reason,
-                              str(f.message or "").replace("{user}", str(message_data.get("username") or user)))
-            if s.warn_first and f.action in ("timeout", "ban"):
+                              str(f.message or "").replace("{user}", str(message_data.get("username") or user.partition(":")[2] or user)))
+            if s.warn_first and not hide_only and f.action in ("timeout", "ban"):
                 key = (user, name)
                 last = self._warned.get(key)
                 if last is None or now - last > WARN_WINDOW_S:
                     self._warned[key] = now
                     verdict.action, verdict.warned_only = "delete", True
+            acts = platform == "twitch" or (platform == "youtube" and s.youtube_actions)
             self.recent.appendleft({"at": now, "user": message_data.get("username") or user, "filter": name,
-                                    "action": verdict.action, "reason": reason, "message": text[:200]})
+                                    "action": verdict.action if acts else "hide", "reason": reason,
+                                    "message": text[:200], "platform": platform})
             return verdict
 
     def _first_hit(self, user: str, text: str, message_data: Dict[str, Any], now: float) -> Optional[Tuple[str, str]]:
@@ -361,8 +393,34 @@ class ChatModeration(StoredState):
 
     # -- acting --------------------------------------------------------------------
 
-    def _say(self, text: str) -> None:
-        say_in_chat(text, "Moderation")
+    def _say(self, text: str, platform: str = "twitch") -> None:
+        say_in_chat(text, "Moderation", None if platform == "twitch" else (platform,))
+
+    def act_on_youtube(self, verdict: Verdict, message_data: Dict[str, Any]) -> None:
+        """Do on YouTube what the filter says, when that is turned on. Returns at once: a lane does it."""
+        if not self.settings.youtube_actions:
+            return
+        from .events.lanes import get_lane
+
+        data = dict(message_data)
+        get_lane("youtube-moderation").submit(lambda: self._enforce_on_youtube(verdict, data))
+
+    def _enforce_on_youtube(self, verdict: Verdict, message_data: Dict[str, Any]) -> bool:
+        ok = True
+        if verdict.action != "warn":
+            try:
+                from . import youtube
+
+                ok = bool(youtube.moderate_chat(
+                    verdict.action, message_id=str(message_data.get("id") or message_data.get("twmsgid") or ""),
+                    user_id=str(message_data.get("user_id") or message_data.get("userid") or ""),
+                    seconds=verdict.timeout_seconds if verdict.action == "timeout" else 0))
+            except Exception as exc:
+                ok = False
+                logger.warning("YouTube moderation action %s failed: %s", verdict.action, exc)
+        if verdict.reply:
+            self._say(verdict.reply + (" (warning)" if verdict.warned_only else ""), "youtube")
+        return ok
 
     async def enforce(self, verdict: Verdict, message_data: Dict[str, Any]) -> bool:
         """Delete / time out / ban on Twitch, then post the warning. True when Twitch agreed."""

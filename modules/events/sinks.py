@@ -7,7 +7,8 @@ Payload key (= sink name) and what the producer puts there:
 ``gate``
     ``{"msg": chat dict, "mode": "handle" | "check"}``. Runs the chat moderation filters.
     ``handle`` (Twitch, on its EventSub loop) also schedules the Twitch action; ``check``
-    only hides the message. A caught message sets ``Event.blocked``.
+    hides the message (Kick) and, for YouTube when that is turned on, acts on it there.
+    A caught message sets ``Event.blocked``.
 ``overlay_chat``
     ``{"msg": new-message dict, "flag": optional chat-template toggle}``.
 ``socket``
@@ -16,12 +17,15 @@ Payload key (= sink name) and what the producer puts there:
 ``alert``
     ``{"obj": AlertObj or None, "stored": dict or None, "instant": dict or None,
     "feed": add_alert_to_feed kwargs or None, "abort_on_enqueue_failure": bool,
-    "on_enqueue_failure": optional callable(exc)}``. Store, queue, instant alert, feed.
+    "on_enqueue_failure": optional callable(exc), "alert_id": needed without obj}``. Store, queue,
+    instant alert, feed. With ``stored`` but no ``obj`` it is only kept for a replay, not queued.
 ``stats``
     ``[(StatisticsManager method name, kwargs), ...]`` or ``(name, args, kwargs)``.
 ``chat_command``
     ``{"msg": chat dict, "lane": lane name, "origin": platform}``. Chatbot commands,
     mini-games, the viewer queue ...; replies go to the command's targets plus *origin*.
+    A message that ran no command can enter the giveaway, and a Kick message can vote in a poll
+    (YouTube and Twitch register their votes themselves).
 ``chatbot_events``
     ``{"events": [(EventType or its value, data), ...], "lane": ..., "origin": ...,
     "add_origin": bool (default True), "default_targets": [...] (default [origin])}``.
@@ -33,11 +37,14 @@ Payload key (= sink name) and what the producer puts there:
     (Twitch's ordered chatbot block).
 ``connector``
     ``{"events": [connector event dict, ...], "fire_when_blocked": bool}``. Each dict is
-    the full connector event (``event_type``, ``source``, ``timestamp`` ...).
+    the full connector event (``event_type``, ``source``, ``timestamp`` ...). Events that come
+    in before the connectors run are kept for a moment (``ConnectorManager.hold_event``).
 
-Two more sinks take no payload of their own and read the ``connector`` one: ``chat_pulse``
-(``modules/chat_pulse.py``) counts chat messages, ``stream_sessions``
-(``modules/stream_sessions.py``) follows live, offline and title events. ``overlay_numbers``
+More sinks take no payload of their own. ``chat_pulse`` (``modules/chat_pulse.py``) counts chat
+messages, ``stream_sessions`` (``modules/stream_sessions.py``) follows live, offline and title
+events and ``minigames`` lets Kick's subs, gifts, Kicks and rewards count in a game: these read
+the ``connector`` payload. ``chat_entries`` reads the ``gate`` one: giveaway entries and poll
+votes on platforms where chat commands are turned off. ``overlay_numbers``
 (``modules/overlay_numbers.py``) only looks at the kind of event.
 
 ``event_id`` is added to every payload that reaches an overlay, the alert store, the feed
@@ -89,6 +96,8 @@ class GateSink(Sink):
         if verdict is not None:
             ev.blocked = True
             ev.fields["moderation_verdict"] = verdict
+            if ev.platform == "youtube":
+                moderation.act_on_youtube(verdict, msg)
 
 
 # ---------------------------------------------------------------------- overlay
@@ -163,6 +172,15 @@ class AlertSink(Sink):
                         logger.debug("Alert failure callback failed", exc_info=True)
                 if payload.get("abort_on_enqueue_failure"):
                     return
+        elif payload.get("stored") is not None and alert_id:
+            # Nothing to play (no alert is set up for it), but the feed's Replay button needs the record.
+            try:
+                from .. import alertutils
+
+                alertutils.alert_state_manager.store_completed_alert(alert_id, ev.stamp(dict(payload["stored"])))
+            except Exception:
+                logger.error("Could not keep the %s %s alert (event %s)", ev.platform, ev.kind, ev.event_id,
+                             exc_info=True)
         instant = payload.get("instant")
         if instant is not None:
             try:
@@ -249,29 +267,59 @@ def _result_with_origin(result: Any, origin: str, origin_channels: Optional[List
     return (response, with_origin(targets, origin)) + tuple(rest)
 
 
-def run_chat_command(msg: Dict[str, Any], origin: str) -> None:
-    """Chatbot commands (and mini-games / the viewer queue, which read every message)."""
+ENTRY_PLATFORMS = ("kick", "youtube")  # Twitch enters giveaways and counts votes in its own handler
+
+
+def run_chat_entry(msg: Dict[str, Any], origin: str, *, giveaway: bool = True) -> None:
+    """A chat message as a giveaway entry or a poll vote."""
+    if origin not in ENTRY_PLATFORMS:
+        return
+    msg = dict(msg, platform=origin)
+    if giveaway:
+        try:
+            from ..giveaway_manager import get_giveaway_manager
+
+            get_giveaway_manager().try_register_entry(msg)
+        except Exception:
+            logger.error("%s giveaway entry failed", origin, exc_info=True)
+    if origin != "youtube":  # youtube.py registers its own poll messages
+        try:
+            from ..poll_manager import get_poll_manager
+
+            polls = get_poll_manager()
+            polls.try_moderator_start(msg)
+            polls.try_register_vote(msg)
+        except Exception:
+            logger.error("%s poll vote failed", origin, exc_info=True)
+
+
+def run_chat_command(msg: Dict[str, Any], origin: str) -> bool:
+    """Chatbot commands (and mini-games / the viewer queue, which read every message).
+
+    True when the message was a command, also one that stays silent.
+    """
     try:
         from ..chatbot_manager import get_manager
 
         result = get_manager().process_chat_message(msg)
     except Exception:
         logger.error("%s chat command failed", origin, exc_info=True)
-        return
+        return False
     if not result:
-        return
+        return False
     try:
         from ..chatbot import deliver_chatbot_output
 
         response = result[0]
         if not str(response or "").strip():
-            return
+            return True
         targets = with_origin(result[2] if len(result) >= 3 else None, origin)
         discord_channels = result[3] if len(result) >= 4 else None
         output_mode = result[4] if len(result) >= 5 else "chat"
         deliver_chatbot_output(response, targets, discord_channels=discord_channels, output_mode=output_mode)
     except Exception:
         logger.error("%s chatbot reply failed", origin, exc_info=True)
+    return True
 
 
 def run_chatbot_events(events: Iterable[Any], origin: str, *, add_origin: bool = True,
@@ -279,18 +327,24 @@ def run_chatbot_events(events: Iterable[Any], origin: str, *, add_origin: bool =
                        origin_channels: Optional[List[Dict[str, Any]]] = None) -> None:
     from ..chatbot import dispatch_process_event_result
     from ..chatbot_core import EventType
-    from ..chatbot_manager import get_manager
+    from ..chatbot_manager import event_replies_through, get_manager
 
     manager = get_manager()
     targets = list(default_targets) if default_targets else [origin]
+
+    def deliver(result: Any) -> None:
+        if add_origin:
+            result = _result_with_origin(result, origin, origin_channels)
+        dispatch_process_event_result(result, default_targets=targets)
+
     for etype, data in events:
         try:
             if not isinstance(etype, EventType):
                 etype = EventType(str(etype))
-            result = manager.process_event(etype, data)
-            if add_origin:
-                result = _result_with_origin(result, origin, origin_channels)
-            dispatch_process_event_result(result, default_targets=targets)
+            # A reply that waits for a lookup is sent later, from another thread, in the same way.
+            with event_replies_through(deliver):
+                result = manager.process_event(etype, data)
+            deliver(result)
         except Exception:
             logger.error("%s chatbot event %s failed", origin, etype, exc_info=True)
 
@@ -302,7 +356,63 @@ class ChatCommandSink(Sink):
     def deliver(self, ev: Event, payload: Any) -> None:
         msg = dict(payload.get("msg") or {})
         origin = str(payload.get("origin") or ev.platform)
-        run_on_lane(payload.get("lane"), lambda: run_chat_command(msg, origin))
+        own = _own_message(ev)
+
+        def work() -> None:
+            was_command = run_chat_command(msg, origin)
+            if not own:
+                run_chat_entry(msg, origin, giveaway=not was_command)
+
+        run_on_lane(payload.get("lane"), work)
+
+
+def _own_message(ev: Event) -> bool:
+    """Whether the app wrote this chat message itself: those come without a connector payload."""
+    return "gate" in ev.payloads and "connector" not in ev.payloads
+
+
+class ChatEntrySink(Sink):
+    """Giveaway entries and poll votes where chat commands are off (with them on, ``chat_command`` does it)."""
+
+    name = "chat_entries"
+    stage = STAGE_CHATBOT
+
+    def accepts(self, ev: Event) -> bool:
+        return (ev.platform in ENTRY_PLATFORMS and ev.kind == "chat" and "gate" in ev.payloads
+                and "chat_command" not in ev.payloads and not _own_message(ev))
+
+    def deliver(self, ev: Event, payload: Any) -> None:
+        run_chat_entry((ev.payloads.get("gate") or {}).get("msg") or {}, ev.platform)
+
+
+class MiniGameSink(Sink):
+    """Kick's subs, gifts, Kicks and rewards for a running mini-game, whether or not Kick's chatbot events are on.
+
+    Twitch's reach the games through the chatbot (``ChatbotManager.process_event``).
+    """
+
+    name = "minigames"
+    stage = STAGE_CHATBOT
+
+    @staticmethod
+    def _events(ev: Event) -> List[Dict[str, Any]]:
+        from ..minigames import KICK_EVENTS
+
+        payload = ev.payloads.get("connector")
+        events = payload.get("events") if isinstance(payload, dict) else None
+        return [e for e in events or () if isinstance(e, dict) and e.get("event_type") in KICK_EVENTS]
+
+    def accepts(self, ev: Event) -> bool:
+        return ev.platform == "kick" and bool(self._events(ev))
+
+    def deliver(self, ev: Event, payload: Any) -> None:
+        from ..minigames import get_minigames
+
+        for event in self._events(ev):
+            data = dict(event)
+            if ev.user_id:
+                data.setdefault("user_id", ev.user_id)
+            get_minigames().on_event(str(event["event_type"]), data)
 
 
 class ChatbotEventsSink(Sink):
@@ -357,15 +467,17 @@ class ConnectorSink(Sink):
         from ..connector_manager import get_manager
 
         manager = get_manager()
-        if not getattr(manager, "is_running", False):
-            return
+        running = getattr(manager, "is_running", False)
         for event_data in payload.get("events") or ():
             data = ev.stamp(dict(event_data))
             data.setdefault("timestamp", time.time())
             if ev.blocked:
                 data["blocked"] = True
-            if not manager._schedule_event_on_connector_loop(data):
-                logger.debug("Connector loop not ready, dropping %s", data.get("event_type"))
+            if running and manager._schedule_event_on_connector_loop(data):
+                continue
+            hold = getattr(manager, "hold_event", None)
+            if hold is None or not hold(data):
+                logger.debug("Connectors aren't running, dropping %s", data.get("event_type"))
 
 
 def connector_event(source: str, event_type: str, fields: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -382,6 +494,8 @@ DEFAULT_SINKS = (
     AlertSink,
     StatsSink,
     ChatCommandSink,
+    ChatEntrySink,
+    MiniGameSink,
     ChatbotEventsSink,
     ChatbotRunSink,
     ConnectorSink,

@@ -35,6 +35,11 @@ STAGE_CHATBOT = 40
 STAGE_CONNECTOR = 50
 
 
+# Where a message from the other channel of a Twitch shared chat still goes. It is on screen, but it
+# isn't this channel's: it never counts, runs a command, enters a giveaway or fires a connector.
+SHARED_CHAT_SINKS = frozenset({"gate", "overlay_chat", "socket", "alert"})
+
+
 class Sink:
     """One destination for events. Subclasses set ``name`` and ``stage`` and implement deliver.
 
@@ -204,6 +209,8 @@ class EventBus:
     @staticmethod
     def _wants(sink: Sink, ev: Event) -> bool:
         try:
+            if ev.fields.get("from_shared_chat") and sink.name not in SHARED_CHAT_SINKS:
+                return False
             if not sink.accepts(ev):
                 return False
             return not ev.blocked or sink.receives_blocked(ev)

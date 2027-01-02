@@ -19,9 +19,9 @@ import logging
 import random
 import time
 from dataclasses import asdict, dataclass
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from .broadcast import fire_connector, say_in_chat, send_to_overlays
+from .broadcast import chat_of, fire_connector, live_chats, say_in_chat, send_to_overlays, viewer_key
 from .coerce import dataclass_from, truncated_int_or as _int
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .stored_state import StoredState
@@ -64,7 +64,7 @@ class ViewerQueue(StoredState):
         self._clock = clock
         self.settings = QueueSettings()
         self.is_open = False
-        self.entries: List[Dict[str, Any]] = []   # {key, name, note, sub, joined_at}
+        self.entries: List[Dict[str, Any]] = []   # {key, name, note, sub, joined_at, platform}
         self.playing: List[Dict[str, Any]] = []
         self.picked_total = 0
         self.rng = random.Random()
@@ -117,9 +117,10 @@ class ViewerQueue(StoredState):
     def _emit(self) -> None:
         send_to_overlays("viewer_queue_update", self.state)
 
-    def _say(self, text: str) -> None:
+    def _say(self, text: str, platforms: Optional[Iterable[str]] = None) -> None:
+        """Answer in *platforms*' chats, or tell every chat the stream is live in."""
         if self.settings.reply_in_chat:
-            say_in_chat(text, "Viewer queue")
+            say_in_chat(text, "Viewer queue", live_chats(commands=True) if platforms is None else platforms)
 
     # -- views ----------------------------------------------------------------------
 
@@ -143,9 +144,20 @@ class ViewerQueue(StoredState):
                 return i + 1
         return 0
 
+    def _key_of(self, message_data: Dict[str, Any], name: str) -> str:
+        """The viewer's key. Queues saved before keys named the platform keep their places."""
+        key = viewer_key(message_data) or "someone"
+        old = key.partition(":")[2]
+        if chat_of(message_data) != "twitch" and old:
+            with self._lock:
+                for e in self.entries + self.playing:
+                    if e["key"] == old.lower() and not e.get("platform") and str(e.get("name")) == name:
+                        return e["key"]
+        return key
+
     # -- changes --------------------------------------------------------------------
 
-    def join(self, key: str, name: str, note: str = "", sub: bool = False) -> Tuple[bool, str]:
+    def join(self, key: str, name: str, note: str = "", sub: bool = False, platform: str = "twitch") -> Tuple[bool, str]:
         with self._lock:
             self.load()
             s = self.settings
@@ -157,7 +169,8 @@ class ViewerQueue(StoredState):
                 return False, "played"
             if s.max_size and len(self.entries) >= _int(s.max_size):
                 return False, "full"
-            entry = {"key": key, "name": name, "note": note[:80], "sub": bool(sub), "joined_at": self._clock()}
+            entry = {"key": key, "name": name, "note": note[:80], "sub": bool(sub), "joined_at": self._clock(),
+                     "platform": platform}
             if s.subs_first and sub:
                 at = next((i for i, e in enumerate(self.entries) if not e.get("sub")), len(self.entries))
                 self.entries.insert(at, entry)
@@ -188,7 +201,7 @@ class ViewerQueue(StoredState):
         return self.leave(match["key"]) if match else False
 
     def pick(self, randomly: bool = False, count: Optional[int] = None) -> List[Dict[str, Any]]:
-        """Move the next viewers (or random ones) from the queue to Playing."""
+        """Move the next viewers (or random ones) from the queue to Playing, and call them in their own chats."""
         with self._lock:
             self.load()
             n = max(1, _int(count if count is not None else self.settings.pick_count, 1))
@@ -206,7 +219,7 @@ class ViewerQueue(StoredState):
                                                                "picked": ", ".join(p["name"] for p in picked),
                                                                "count": len(picked), "random": bool(randomly), "queue_size": left})
         names = ", ".join(("@" + p["name"]) + (f" ({p['note']})" if p.get("note") else "") for p in picked)
-        self._say(f"You're up: {names}!")
+        self._say(f"You're up: {names}!", {p.get("platform") or "twitch" for p in picked})
         return picked
 
     def set_open(self, value: bool) -> None:
@@ -275,34 +288,36 @@ class ViewerQueue(StoredState):
         cmd = parts[0].lower() if parts else ""
         rest = parts[1].strip() if len(parts) > 1 else ""
         name = str(message_data.get("username") or message_data.get("display_name") or "someone")
-        key = str(message_data.get("user_id") or message_data.get("userid") or name).lower()
+        key = self._key_of(message_data, name)
+        chat = (chat_of(message_data),)
         from .chatbot_core import user_permission_level
 
         level = user_permission_level(message_data)
         if cmd == _cmd(s.join_command, "join"):
             if _minigame_wants(cmd):
                 return  # a mini-game's join phase uses the same command
-            ok, why = self.join(key, name, rest, sub=level in ("subscriber", "vip", "moderator", "broadcaster"))
+            ok, why = self.join(key, name, rest, sub=level in ("subscriber", "vip", "moderator", "broadcaster"),
+                                platform=chat[0])
             if ok:
-                self._say(f"@{name} you're #{self.position_of(key)} in the queue.")
+                self._say(f"@{name} you're #{self.position_of(key)} in the queue.", chat)
             elif why == "already":
-                self._say(f"@{name} you're already #{self.position_of(key)} in the queue.")
+                self._say(f"@{name} you're already #{self.position_of(key)} in the queue.", chat)
             elif why == "full":
-                self._say(f"@{name} the queue is full, sorry!")
+                self._say(f"@{name} the queue is full, sorry!", chat)
             elif why == "played":
-                self._say(f"@{name} you've already played this round.")
+                self._say(f"@{name} you've already played this round.", chat)
         elif cmd == _cmd(s.leave_command, "leave"):
             if self.leave(key):
-                self._say(f"@{name} you left the queue.")
+                self._say(f"@{name} you left the queue.", chat)
         elif cmd == _cmd(s.position_command, "position"):
             pos = self.position_of(key)
             if pos:
-                self._say(f"@{name} you're #{pos} of {len(self.entries)} in the queue.")
+                self._say(f"@{name} you're #{pos} of {len(self.entries)} in the queue.", chat)
             elif self.is_open:
-                self._say(f"@{name} you're not in the queue. Type !{_cmd(s.join_command, 'join')} to get in.")
+                self._say(f"@{name} you're not in the queue. Type !{_cmd(s.join_command, 'join')} to get in.", chat)
         elif cmd == _cmd(s.next_command, "next") and level in ("moderator", "broadcaster"):
             if not self.pick():
-                self._say("The queue is empty.")
+                self._say("The queue is empty.", chat)
 
 
 def _minigame_wants(cmd: str) -> bool:

@@ -32,7 +32,8 @@ import re
 import sys
 import threading
 import time
-from contextlib import asynccontextmanager
+from collections import OrderedDict
+from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
@@ -83,9 +84,14 @@ from .twitch_eventsub_patch import (
     ensure_channel_bits_use_custom_power_up_patch,
     ensure_channel_chat_message_gif_patch,
     ensure_channel_chat_notification_modiversary_patch,
+    ensure_channel_chat_notification_source_patch,
     ensure_channel_chat_notification_watch_streak_patch,
+    ensure_channel_moderate_shared_chat_patch,
     ensure_channel_subscription_message_streak_patch,
     ensure_hype_train_v2_patch,
+    is_anonymous_cheerer,
+    shared_chat_source,
+    split_me_message,
 )
 from .twitch_oauth import run_user_authentication, stop_active_oauth
 from .twitch_token_auth import (
@@ -106,6 +112,8 @@ from .twitch_token_auth import (
 )
 ensure_channel_chat_notification_watch_streak_patch()
 ensure_channel_chat_notification_modiversary_patch()
+ensure_channel_chat_notification_source_patch()
+ensure_channel_moderate_shared_chat_patch()
 ensure_channel_chat_message_gif_patch()
 ensure_channel_bits_use_custom_power_up_patch()
 ensure_channel_subscription_message_streak_patch()
@@ -261,6 +269,75 @@ def _add_twitch_alert_to_feed(*args, **kwargs) -> None:
     except (TypeError, ValueError):
         pass
     add_alert_to_feed(*args, **kwargs)
+
+
+def _add_feed_only_event(kind: str, username: str, fields: Dict[str, Any], user_message: str = "") -> None:
+    """An activity feed row for an event without an on-screen alert, stored so it survives a restart."""
+    if not _twitch_alerts_enabled():
+        return
+    from .uiwindows.activity_feed_model import feed_row_model
+
+    now = time.time()
+    fields = {**fields, "tier": fields.get("tier") or 0}
+    stored = {"alert_type": kind, "alert_id": alertutils.new_alert_id(), "timestamp": now,
+              "username": username, "message": user_message, **fields}
+    row = feed_row_model(stored)
+    amount = f" ({row['amount']})" if row.get("amount") else ""
+    alertutils.alert_state_manager.store_completed_alert(
+        stored["alert_id"], stamp_current(dict(stored), platform=True))
+    _add_twitch_alert_to_feed(
+        alert_type=kind,
+        message=f"{username} {row['what']}{amount}!",
+        badge_type=kind,
+        timestamp=str(int(now)),
+        username=username,
+        user_message=user_message or None,
+        alert_id=stored["alert_id"],
+        **{**fields, "tier": fields["tier"] or None},
+    )
+
+
+def _tell_chatbot_and_connectors(chatbot_type: EventType, connector_type: str, fields: Dict[str, Any]) -> None:
+    _notify_chatbot_event(chatbot_type, {**fields, "timestamp": time.time(), "source": "twitch"})
+    _emit_connector_event(connector_type, fields)
+
+
+# Chat notices that get a feed row, a chatbot event and a connector event, but no alert.
+_FEED_ONLY_NOTICES = {
+    "prime_paid_upgrade": ("sub_upgrade", EventType.SUB_UPGRADE, "twitch_sub_upgrade"),
+    "gift_paid_upgrade": ("sub_upgrade", EventType.SUB_UPGRADE, "twitch_sub_upgrade"),
+    "pay_it_forward": ("pay_it_forward", EventType.PAY_IT_FORWARD, "twitch_pay_it_forward"),
+    "bits_badge_tier": ("bits_badge", EventType.BITS_BADGE, "twitch_bits_badge"),
+}
+
+
+def _emit_feed_only_notice(notice_type: str, ev: Any) -> None:
+    """A sub upgrade, a gifted sub that is passed on, or a new bits badge."""
+    kind, chatbot_type, connector_type = _FEED_ONLY_NOTICES[notice_type]
+    meta = getattr(ev, notice_type, None)
+    anonymous = bool(getattr(ev, "chatter_is_anonymous", False))
+    username = str(getattr(ev, "chatter_user_name", "") or "") or ("Anonymous" if anonymous else "Someone")
+    viewer = _viewer(ev, "chatter_")
+    message = _chat_notification_message_text(ev) or ""
+    gifter = "" if getattr(meta, "gifter_is_anonymous", False) else str(getattr(meta, "gifter_user_name", "") or "")
+    if kind == "sub_upgrade":
+        plan = getattr(meta, "sub_tier", None)  # a gifted sub's upgrade comes without one
+        fields = {
+            "upgrade_type": "prime" if notice_type == "prime_paid_upgrade" else "gift",
+            "tier": _paid_tier_from_plan(plan) if plan else "",
+            "gifter_name": gifter,
+        }
+        statistics_manager.record_safely("record_event", kind, username, 1, unit=fields["upgrade_type"], **viewer)
+    elif kind == "pay_it_forward":
+        fields = {"gifter_name": gifter, "recipient_name": str(getattr(meta, "recipient_user_name", "") or "")}
+    else:
+        fields = {"threshold": int(getattr(meta, "tier", 0) or 0)}
+    try:
+        _add_feed_only_event(kind, username, fields, message)
+    except Exception as e:
+        logger.error("Could not add a %s to the activity feed: %s", kind, e, exc_info=True)
+    _tell_chatbot_and_connectors(chatbot_type, connector_type, {
+        "username": username, "user_login": viewer["login"], "user_id": viewer["user_id"], **fields, "message": message})
 
 
 def _twitch_source_id(data) -> str:
@@ -750,8 +827,9 @@ _pending_single_gifts: list = []
 _pending_single_gifts_lock = HubSafeLock()
 
 # Recipients observed before the matching channel.subscription.gift event.
-# Each entry: {recipient, gifter_login, gifter_id, ts, confirmed}. Twitch reports a gifted sub
-# twice: in chat (with the gifter) and as channel.subscribe (without). "confirmed" = both seen.
+# Each entry: {recipient, gifter_login, gifter_id, ts, report, confirmed}. Twitch reports a gifted
+# sub twice: in chat (with the gifter, unless anonymous) and as channel.subscribe (without).
+# "report" says which one it was ("chat" / "subscribe"), "confirmed" = both seen.
 _recent_gift_recipients: list = []
 # Recipients already given to an alert, so that their second report isn't used for another gift.
 _attached_gift_recipients: list = []
@@ -770,14 +848,21 @@ def _prune_recent_gift_recipients(now: Optional[float] = None) -> None:
             entries.pop(0)
 
 
-def _other_report_of_gift(entries: list, recipient: str, has_gifter: bool) -> Optional[dict]:
-    """The entry for the same gifted sub from Twitch's other report (one names the gifter, one doesn't)."""
+def _other_report_of_gift(entries: list, recipient: str, has_gifter: bool, report: str = "") -> Optional[dict]:
+    """The entry for the same gifted sub from Twitch's other report.
+
+    Without knowing which reports they are: one names the gifter, one doesn't.
+    """
     for entry in entries:
-        if (
-            not entry.get("confirmed")
-            and _normalize_gift_match_key(entry.get("recipient")) == _normalize_gift_match_key(recipient)
-            and bool(entry.get("gifter_login") or entry.get("gifter_id")) != has_gifter
+        if entry.get("confirmed") or (
+            _normalize_gift_match_key(entry.get("recipient")) != _normalize_gift_match_key(recipient)
         ):
+            continue
+        if report and entry.get("report"):
+            other = entry["report"] != report
+        else:
+            other = bool(entry.get("gifter_login") or entry.get("gifter_id")) != has_gifter
+        if other:
             return entry
     return None
 
@@ -836,19 +921,6 @@ def _take_matching_recent_recipient(
         return str(entry.get("recipient") or "").strip()
 
 
-def _peek_matching_recent_recipient(
-    gifter_login: Optional[str] = None,
-    gifter_id: Optional[str] = None,
-) -> str:
-    """Recipient of a single gift seen just before the gift event (not removed)."""
-    with _recent_gift_recipients_lock:
-        _prune_recent_gift_recipients()
-        matches = _matching_gifts(_recent_gift_recipients, gifter_login, gifter_id)
-        if len(matches) != 1:
-            return ""
-        return str(matches[0].get("recipient") or "").strip()
-
-
 def _attach_recipient_to_pending_gift(
     recipient: str,
     *,
@@ -893,6 +965,7 @@ def note_gift_recipient(
     *,
     gifter_login: Optional[str] = None,
     gifter_id: Optional[str] = None,
+    report: str = "",
 ) -> bool:
     """
     Record a gift recipient for single-gift alert text.
@@ -901,8 +974,9 @@ def note_gift_recipient(
     Otherwise buffer briefly so a later gift event can pick it up.
     Returns True if attached to a pending alert.
 
-    Called twice per gifted sub (chat notice and channel.subscribe, in any order); the second
-    report only adds the gifter's name when the first had none.
+    Called twice per gifted sub (*report* "chat" for the chat notice and "subscribe" for
+    channel.subscribe, in any order); the second report only adds the gifter's name when the
+    first had none.
     """
     recipient = str(recipient or "").strip()
     if not recipient:
@@ -911,11 +985,11 @@ def note_gift_recipient(
     has_gifter = bool(gifter_login or gifter_id)
     with _recent_gift_recipients_lock:
         _prune_recent_gift_recipients()
-        used = _other_report_of_gift(_attached_gift_recipients, recipient, has_gifter)
+        used = _other_report_of_gift(_attached_gift_recipients, recipient, has_gifter, report)
         if used is not None:
             used["confirmed"] = True
             return False
-        waiting = _other_report_of_gift(_recent_gift_recipients, recipient, has_gifter)
+        waiting = _other_report_of_gift(_recent_gift_recipients, recipient, has_gifter, report)
         if waiting is not None:
             _recent_gift_recipients.remove(waiting)  # back below, as one entry
             if not has_gifter:
@@ -925,6 +999,7 @@ def note_gift_recipient(
         "gifter_login": gifter_login,
         "gifter_id": str(gifter_id) if gifter_id else None,
         "ts": time.time(),
+        "report": report,
         "confirmed": waiting is not None,
     }
 
@@ -954,7 +1029,7 @@ def _finalize_resolved_pending_single_gifts() -> None:
                 remaining.append(entry)
         _pending_single_gifts[:] = remaining
     for entry in to_finalize:
-        _emit_giftsub_alert_and_instant(entry["alert"])
+        _release_single_gift(entry)
 
 
 def _duration_months_of(meta: Any) -> int:
@@ -1243,6 +1318,27 @@ def _emit_giftsub_alert_and_instant(alert: alertutils.AlertObj) -> None:
         )
 
 
+def _tell_chatbot_about_gift(alert: alertutils.AlertObj, chatbot_data: Optional[Dict[str, Any]]) -> None:
+    if not chatbot_data:
+        return
+    recipient = str(getattr(alert, "recipient", "") or "").strip()
+    _notify_chatbot_event(EventType.GIFT_SUBSCRIPTION, {
+        **chatbot_data, "recipient": recipient, "recipient_name": recipient})
+
+
+def _release_single_gift(entry: dict) -> None:
+    """Send a single gift's alert and chatbot reply, now that the recipient is known (or won't be).
+
+    The recipient can arrive with another notification; the gift keeps its own event id.
+    """
+    event = entry.get("event")
+    with event_scope(event) if event is not None else nullcontext():
+        try:
+            _emit_giftsub_alert_and_instant(entry["alert"])
+        finally:
+            _tell_chatbot_about_gift(entry["alert"], entry.get("chatbot_data"))
+
+
 def _clear_pending_single_gifts_for_tests() -> None:
     """Reset single-gift correlation state (unit tests only)."""
     with _pending_single_gifts_lock:
@@ -1282,7 +1378,7 @@ async def _wait_and_emit_single_giftsub(entry: dict) -> None:
                 "Single giftsub %s timed out without recipient; emitting without name",
                 getattr(alert, "alert_id", ""),
             )
-        _emit_giftsub_alert_and_instant(alert)
+        _release_single_gift(entry)
 
 
 def begin_single_gift_wait(
@@ -1290,20 +1386,17 @@ def begin_single_gift_wait(
     *,
     gifter_login: Optional[str] = None,
     gifter_id: Optional[str] = None,
+    chatbot_data: Optional[Dict[str, Any]] = None,
 ) -> bool:
     """
     Hold a qty==1 giftsub briefly to attach a recipient name.
+
+    *chatbot_data* is the gift's chatbot event. It goes out with the alert, recipient included.
 
     Returns True if a recent recipient was already available (alert emitted now).
     Returns False if a wait was started (or alert emitted immediately on failure
     to schedule the wait).
     """
-    recipient = _take_matching_recent_recipient(gifter_login, gifter_id)
-    if recipient:
-        alert.recipient = recipient
-        _emit_giftsub_alert_and_instant(alert)
-        return True
-
     entry = {
         "alert": alert,
         "gifter_login": gifter_login,
@@ -1311,7 +1404,15 @@ def begin_single_gift_wait(
         "created_at": time.time(),
         "task": None,
         "resolved": False,
+        "chatbot_data": chatbot_data,
+        "event": current_event(),
     }
+    recipient = _take_matching_recent_recipient(gifter_login, gifter_id)
+    if recipient:
+        alert.recipient = recipient
+        _release_single_gift(entry)
+        return True
+
     try:
         loop = asyncio.get_running_loop()
         task = loop.create_task(_wait_and_emit_single_giftsub(entry))
@@ -1321,7 +1422,7 @@ def begin_single_gift_wait(
         return False
     except RuntimeError:
         # No running loop (tests / unexpected context): emit without waiting.
-        _emit_giftsub_alert_and_instant(alert)
+        _release_single_gift(entry)
         return True
 
 
@@ -1565,6 +1666,7 @@ def _helix_session_usable(session) -> bool:
     return True
 
 
+_RAID_LOOKUP_TIMEOUT_SECONDS = 3.0
 _CHEER_BITS_CACHE_TTL = 10.0
 _cheer_bits_cache: dict[str, dict[str, Any]] = {}
 
@@ -1610,9 +1712,16 @@ def _utf16_length(text: str) -> int:
 def subscription_emotes_to_json(emotes, text: str = "") -> Optional[list]:
     """Convert EventSub subscription message.emotes to JSON-serializable list.
 
-    Twitch counts the positions in characters of ``text``; the result counts like JavaScript."""
+    Twitch counts the positions in UTF-8 bytes of ``text``, the last byte included; the result
+    counts like JavaScript."""
     if not emotes:
         return None
+    raw = (text or "").encode("utf-8", "surrogatepass")
+
+    def js_length(end_byte: int) -> int:
+        before = raw[:max(0, end_byte)].decode("utf-8", "ignore")
+        return _utf16_length(before) + max(0, end_byte - len(raw))
+
     out = []
     for emote in emotes:
         if isinstance(emote, dict):
@@ -1626,9 +1735,7 @@ def subscription_emotes_to_json(emotes, text: str = "") -> Optional[list]:
         if begin is None or end is None or emote_id is None:
             continue
         begin, end = int(begin), int(end)
-        shift = _utf16_length(text[:begin]) - len(text[:begin])
-        inside = _utf16_length(text[begin:end + 1]) - len(text[begin:end + 1])
-        out.append({"begin": begin + shift, "end": end + shift + inside, "id": str(emote_id)})
+        out.append({"begin": js_length(begin), "end": js_length(end + 1) - 1, "id": str(emote_id)})
     return out if out else None
 
 
@@ -1767,8 +1874,8 @@ def extract_emotes_positions_from_fragments(
     return emotes if emotes else None
 
 
-def _cheer_cache_key(user_id: str, bits: int) -> str:
-    return f"{user_id}:{bits}"
+def _cheer_cache_key(user_id: str, bits: int, text: str) -> str:
+    return f"{user_id}:{bits}:{(text or '').strip()}"
 
 
 def _prune_cheer_bits_cache() -> None:
@@ -1786,7 +1893,7 @@ def _store_cheer_bits_message(
     emotes: Optional[list],
 ) -> None:
     _prune_cheer_bits_cache()
-    _cheer_bits_cache[_cheer_cache_key(user_id, bits)] = {
+    _cheer_bits_cache[_cheer_cache_key(user_id, bits, text)] = {
         "text": text,
         "fragments": fragments,
         "emotes": emotes,
@@ -1795,9 +1902,10 @@ def _store_cheer_bits_message(
     register_alert_user_message(user_id, text)
 
 
-def _pop_cheer_bits_message(user_id: str, bits: int) -> Optional[dict]:
+def _cheer_bits_message(user_id: str, bits: int, text: str) -> Optional[dict]:
+    """The emotes of a cheer with exactly this text (channel.cheer only has the text)."""
     _prune_cheer_bits_cache()
-    return _cheer_bits_cache.pop(_cheer_cache_key(user_id, bits), None)
+    return _cheer_bits_cache.get(_cheer_cache_key(user_id, bits, text))
 
 
 def _subscription_message_emotes(message) -> Optional[list]:
@@ -1935,6 +2043,19 @@ def _hype_train_type_from_event(event) -> Optional[str]:
     return normalized or None
 
 
+def _hype_train_starter(event) -> Dict[str, str]:
+    """Who a new Hype Train goes to: its biggest contributor. Everything is empty when nobody is known."""
+    def text(source: Any, name: str) -> str:
+        return str(getattr(source, name, "") or "")
+
+    if text(event, "conductor_user_name"):
+        return {"username": text(event, "conductor_user_name"), "user_login": text(event, "conductor_user_login"),
+                "user_id": text(event, "conductor_user_id")}
+    people = [c for c in getattr(event, "top_contributions", None) or [] if text(c, "user_name")]
+    top = max(people, key=lambda c: getattr(c, "total", 0) or 0, default=None)
+    return {"username": text(top, "user_name"), "user_login": text(top, "user_login"), "user_id": text(top, "user_id")}
+
+
 class Twitch_API:
     def __init__(self):
         logger.debug("Initializing Twitch API class")
@@ -2034,6 +2155,13 @@ class Twitch_API:
         # without a revocation message reaching us). Long enough that an ordinary
         # quiet stream rarely trips it; a rebuild costs only a few seconds.
         self.event_staleness_timeout = 45 * 60
+
+        # Twitch reports a poll's end again when it archives the poll: the ids already handled.
+        self._ended_poll_ids: "OrderedDict[str, None]" = OrderedDict()
+        # (title, category, language) as last reported, to skip updates that change none of them.
+        self._last_channel_update: Optional[tuple] = None
+        # Shared chat: the id a message has in its own channel -> the id it has in ours.
+        self._shared_chat_message_ids: "OrderedDict[str, str]" = OrderedDict()
 
     def _apply_api_credentials_from_store(self) -> None:
         """Merge Twitch app client id/secret from api_credentials.json (Settings source of truth)."""
@@ -2659,7 +2787,10 @@ class Twitch_API:
     async def on_chat_message(self, data: ChannelChatMessageEvent):
         self._note_event_received()
         username = data.event.chatter_user_name
-        message = data.event.message.text
+        raw_message = data.event.message.text
+        # Everything but the overlays works with what the viewer wrote, without /me's wrapper.
+        message, is_action = split_me_message(raw_message)
+        shared_source = shared_chat_source(data.event)
         logger.debug(
             f"Chat message from {data.event.chatter_user_name}: {data.event.message.text}"
         )
@@ -2667,6 +2798,8 @@ class Twitch_API:
         bus_event = current_event()
         if bus_event is not None:
             bus_event.user_id, bus_event.message = str(user_id or ""), str(message or "")
+            if shared_source:
+                bus_event.fields["from_shared_chat"] = True
         twmsg_id = data.event.message_id
         raw_color = getattr(data.event, "color", None)
         if isinstance(raw_color, str):
@@ -2731,8 +2864,11 @@ class Twitch_API:
             "timestamp": time.time(),
             "type": "chat",
             "message_type": message_type,
+            "is_action": is_action,
             "gif_url": None,
         }
+        if shared_source:
+            msg_dict.update(shared_source, from_shared_chat=True)
 
         # Convert fragments to JSON-serializable format
         if fragments:
@@ -2769,11 +2905,14 @@ class Twitch_API:
 
         # Chat filters (Chatbot → Moderation): a caught message stays off the overlay and out
         # of commands; Twitch is asked to delete it or time the chatter out. Connectors still
-        # get it, marked ``blocked``.
+        # get it, marked ``blocked``. What came from another channel of a shared chat is only kept
+        # off the overlay: that channel moderates its own viewers.
         try:
             from .chat_moderation import get_moderation
 
-            if get_moderation().handle(msg_dict) is not None:
+            moderation = get_moderation()
+            caught = moderation.check(msg_dict, hide_only=True) if shared_source else moderation.handle(msg_dict)
+            if caught is not None:
                 ev = current_event()
                 if ev is not None:
                     ev.blocked = True
@@ -2783,7 +2922,7 @@ class Twitch_API:
 
         # Overlay chat first (TW-03); stats/chatbot/giveaway still run below.
         try:
-            if not is_allowed_slash_message(message):
+            if not is_allowed_slash_message(raw_message):
                 logger.debug(
                     "Skipping Twitch slash command for overlay: %s",
                     safe_console_str(message),
@@ -2792,8 +2931,10 @@ class Twitch_API:
                 hasattr(web_engine, "web_engine_instance")
                 and web_engine.web_engine_instance
             ):
-                # Its own copy: the chatbot below adds command keys to msg_dict.
-                web_engine.web_engine_instance.new_message(stamp_current(dict(msg_dict), platform=True))
+                # Its own copy: the chatbot below adds command keys to msg_dict. Overlays know a
+                # /me message by Twitch's wrapper.
+                web_engine.web_engine_instance.new_message(
+                    stamp_current({**msg_dict, "message": raw_message}, platform=True))
                 logger.debug(
                     f"Sent chat message to WebSocket clients: {username}: {message}"
                 )
@@ -2806,6 +2947,15 @@ class Twitch_API:
                 f"Error sending chat message to WebSocket clients: {str(e)}",
                 exc_info=True,
             )
+
+        if shared_source:
+            # Written in another channel: shown, but no command, entry, vote or statistic here.
+            source_message_id = str(getattr(data.event, "source_message_id", "") or "")
+            if source_message_id:
+                self._shared_chat_message_ids[source_message_id] = str(twmsg_id or "")
+                while len(self._shared_chat_message_ids) > 1000:
+                    self._shared_chat_message_ids.popitem(last=False)
+            return
 
         try:
             stats_manager = statistics_manager.get_statistics_manager()
@@ -3003,7 +3153,8 @@ class Twitch_API:
         try:
             from .chatbot import is_own_chat_message
 
-            own_message = is_own_chat_message(user_id, message)
+            own_message = is_own_chat_message(user_id, message) or (
+                is_action and is_own_chat_message(user_id, f"/me {message}"))
         except Exception:
             own_message = False
         if own_message:
@@ -3024,14 +3175,22 @@ class Twitch_API:
     async def on_chat_notification(self, data: ChannelChatNotificationEvent):
         """Handle channel chat notifications.
 
-        New subs (``notice_type == sub``), watch streaks, and modiversaries are
-        handled here. Resubs stay on ``channel.subscription.message``.
+        New subs (``notice_type == sub``), watch streaks, modiversaries, sub upgrades, gifted subs
+        that are passed on and bits badges are handled here. Resubs stay on
+        ``channel.subscription.message``. What happened in another channel of a shared chat is
+        left out, apart from announcements.
         """
         self._note_event_received()
         ev = data.event
 
         notice_raw = getattr(ev, "notice_type", None)
         notice_type_str = _normalize_chat_notice_type(notice_raw)
+
+        if (
+            notice_type_str.startswith("shared_chat_") or shared_chat_source(ev)
+        ) and not is_chat_announcement_notice(notice_type_str):
+            logger.debug("Ignoring a %s notice of another channel in the shared chat", notice_type_str)
+            return
 
         # Harvest subscription-related notices into ever-subscribed registry (no alerts).
         if notice_type_str in {
@@ -3042,13 +3201,6 @@ class Twitch_API:
             "gift_paid_upgrade",
             "prime_paid_upgrade",
             "pay_it_forward",
-            "shared_chat_sub",
-            "shared_chat_resub",
-            "shared_chat_sub_gift",
-            "shared_chat_community_sub_gift",
-            "shared_chat_gift_paid_upgrade",
-            "shared_chat_prime_paid_upgrade",
-            "shared_chat_pay_it_forward",
         }:
             try:
                 chatter_id = getattr(ev, "chatter_user_id", None)
@@ -3056,15 +3208,11 @@ class Twitch_API:
                     ev, "chatter_user_name", None
                 )
                 months = None
-                resub_meta = getattr(ev, "resub", None) or getattr(
-                    ev, "shared_chat_resub", None
-                )
+                resub_meta = getattr(ev, "resub", None)
                 if resub_meta is not None:
                     months = getattr(resub_meta, "cumulative_months", None)
                 # Gift recipient id when present on sub_gift notices
-                gift_meta = getattr(ev, "sub_gift", None) or getattr(
-                    ev, "shared_chat_sub_gift", None
-                )
+                gift_meta = getattr(ev, "sub_gift", None)
                 if gift_meta is not None:
                     recip_id = getattr(gift_meta, "recipient_user_id", None)
                     recip_login = getattr(gift_meta, "recipient_user_login", None) or getattr(
@@ -3089,15 +3237,13 @@ class Twitch_API:
                             community_gift_id=getattr(gift_meta, "community_gift_id", None),
                             recipient=recip_display,
                         )
-                    if recip_display and notice_type_str in {
-                        "sub_gift",
-                        "shared_chat_sub_gift",
-                    }:
+                    if recip_display and notice_type_str == "sub_gift":
                         # chatter is the gifter for individual sub_gift notices
                         note_gift_recipient(
                             recip_display,
                             gifter_login=chatter_login,
                             gifter_id=str(chatter_id) if chatter_id else None,
+                            report="chat",
                         )
                 if chatter_id or chatter_login:
                     from .twitch_subscriber_registry import get_subscriber_registry
@@ -3123,6 +3269,10 @@ class Twitch_API:
 
         if notice_type_str == "modiversary":
             self._emit_modiversary_notice(ev)
+            return
+
+        if notice_type_str in _FEED_ONLY_NOTICES:
+            _emit_feed_only_notice(notice_type_str, ev)
             return
 
         if is_chat_announcement_notice(notice_type_str):
@@ -3276,10 +3426,12 @@ class Twitch_API:
     async def on_moderate(self, data: ChannelModerateEvent):
         self._note_event_received()
         logger.debug(f"Moderation event received: {data.event}")
-        warning = data.event.warn
-        timeout = data.event.timeout
-        delete = data.event.delete
-        ban = data.event.ban
+        event = data.event
+        warning = event.warn
+        # A moderator of another channel in a shared chat: the messages leave our chat as well.
+        timeout = event.timeout or getattr(event, "shared_chat_timeout", None)
+        delete = event.delete or getattr(event, "shared_chat_delete", None)
+        ban = event.ban or getattr(event, "shared_chat_ban", None)
 
         # Format moderation data for WebSocket transmission
         actions: Dict[str, Dict[str, Any]] = {}
@@ -3308,6 +3460,10 @@ class Twitch_API:
                 if hasattr(delete, "message_id")
                 else None,
             }
+            if not event.delete:
+                # Twitch doesn't say whether this is the message's id in our chat or in theirs.
+                message_id = str(actions["delete"]["message_id"] or "")
+                actions["delete"]["message_id"] = self._shared_chat_message_ids.get(message_id) or message_id
 
         if ban:
             actions["ban"] = {
@@ -3355,6 +3511,14 @@ class Twitch_API:
             previous_category = str(dataobjects.state_manager.get_twitch_data().current_category or "")
         except Exception:
             previous_category = ""
+
+        # Twitch also sends this for content labels, which Mycelian doesn't use.
+        update = (str(getattr(data.event, "title", "") or ""), str(current_category or ""),
+                  str(getattr(data.event, "language", "") or ""))
+        if update == self._last_channel_update and previous_category == update[1]:
+            logger.debug("Channel update without a new title, category or language; ignored")
+            return
+        self._last_channel_update = update
 
         # Update the current category in the state manager. This has to be
         # flushed: overlays read the cached value on load, so leaving it pending
@@ -3465,6 +3629,10 @@ class Twitch_API:
                 return
 
             category = channel_infos[0].game_name or ""
+            if self._last_channel_update is None:
+                known = tuple(getattr(channel_infos[0], key, None) for key in ("title", "game_name", "broadcaster_language"))
+                if all(isinstance(value, str) for value in known):
+                    self._last_channel_update = known
             twitch_data = dataobjects.state_manager.get_twitch_data()
             if twitch_data and twitch_data.current_category == category:
                 return
@@ -3632,6 +3800,7 @@ class Twitch_API:
         alert.username = username
         alert.alert_type = "sub"
         alert.tier = tier
+        alert.resub_month = alert.months_prepaid = 0
         alert.duration_months = duration_months
         alert.alert_id = alertutils.new_alert_id()
         alert.timestamp = current_timestamp
@@ -3917,6 +4086,7 @@ class Twitch_API:
             gifter_login=getattr(event, "gifter_user_login", None)
             or getattr(event, "gifter_login", None),
             gifter_id=str(gifter_id) if gifter_id else None,
+            report="subscribe",
         )
         statistics_manager.record_safely("record_event", "giftsub_received", username, 1, **_viewer(event))
         logger.debug(
@@ -3956,7 +4126,7 @@ class Twitch_API:
         )
 
     def _emit_modiversary_notice(self, ev) -> None:
-        """Show a modiversary in chat and both activity feeds. No overlay alert."""
+        """Show a modiversary in chat and both activity feeds (also after a restart). No overlay alert."""
         username = getattr(ev, "chatter_user_name", None) or "Someone"
         meta = getattr(ev, "modiversary", None)
         months = _int_from_watch_field(meta, "months")
@@ -3980,11 +4150,19 @@ class Twitch_API:
         # it is not shown twice. When alerts are off, the tagged event line is
         # the only copy and the template can hide it.
         if _twitch_alerts_enabled():
+            now = time.time()
+            alert_id = alertutils.new_alert_id()
+            alertutils.alert_state_manager.store_completed_alert(alert_id, stamp_current({
+                "alert_type": "modiversary", "alert_id": alert_id, "timestamp": now,
+                "username": username, "months": months,
+            }, platform=True))
             _add_twitch_alert_to_feed(
                 alert_type="Modiversary",
                 message=line,
                 badge_type="modiversary",
-                timestamp=str(int(time.time())),
+                timestamp=str(int(now)),
+                alert_id=alert_id,
+                months=months,
                 always_broadcast_html=True,
             )
         else:
@@ -4042,6 +4220,7 @@ class Twitch_API:
         alert.alert_type = "sub"
         alert.tier = tier
         alert.is_prime = bool(is_prime)
+        alert.resub_month = alert.months_prepaid = 0
         alert.duration_months = duration_months
         alert.alert_id = alertutils.new_alert_id()
         alert.timestamp = current_timestamp
@@ -4201,52 +4380,21 @@ class Twitch_API:
             gifter_id=None if alert.anonymous else (str(gifter_id) if gifter_id else None),
         )
 
-        # Process through chatbot system
-        try:
-            chatbot_manager = get_chatbot_manager()
-            cumulative = getattr(data.event, "cumulative_total", None)
-            recipient = (
-                _peek_matching_recent_recipient(
-                    None if alert.anonymous else gifter_login,
-                    None if alert.anonymous else (str(gifter_id) if gifter_id else None),
-                )
-                if alert.gift_qty == 1
-                else ""
-            )
-            giftsub_data = {
-                "username": gifter_name,
-                "user_login": "" if alert.anonymous else str(gifter_login or ""),
-                "user_id": "" if alert.anonymous else str(gifter_id or ""),
-                "is_anonymous": bool(alert.anonymous),
-                "tier": alert.tier,
-                "amount": alert.gift_qty,
-                "quantity": alert.gift_qty,
-                "total_gifts": cumulative if cumulative is not None else "",
-                "recipient": recipient,
-                "recipient_name": recipient,
-                "timestamp": alert.timestamp,
-                "source": "twitch",
-            }
-            chatbot_response = chatbot_manager.process_event(
-                EventType.GIFT_SUBSCRIPTION, stamp_current(giftsub_data)
-            )
-
-            if chatbot_response:
-                try:
-                    _dispatch_chatbot_event_response(chatbot_response)
-                    logger.debug(
-                        f"Chatbot responded to gift subscription from {gifter_name}: {chatbot_response}"
-                    )
-                except Exception as send_error:
-                    logger.error(
-                        f"Error sending chatbot gift subscription response: {str(send_error)}"
-                    )
-
-        except Exception as e:
-            logger.error(
-                f"Error processing gift subscription through chatbot: {str(e)}",
-                exc_info=True,
-            )
+        cumulative = getattr(data.event, "cumulative_total", None)
+        chatbot_data = {
+            "username": gifter_name,
+            "user_login": "" if alert.anonymous else str(gifter_login or ""),
+            "user_id": "" if alert.anonymous else str(gifter_id or ""),
+            "is_anonymous": bool(alert.anonymous),
+            "tier": alert.tier,
+            "amount": alert.gift_qty,
+            "quantity": alert.gift_qty,
+            "total_gifts": cumulative if cumulative is not None else "",
+            "timestamp": alert.timestamp,
+            "source": "twitch",
+        }
+        if alert.gift_qty != 1:
+            _tell_chatbot_about_gift(alert, chatbot_data)
 
         # Track gift sub statistics immediately when event occurs
         try:
@@ -4263,8 +4411,9 @@ class Twitch_API:
         except Exception as e:
             logger.error(f"Error tracking gift sub statistics: {e}")
 
-        # Queue + instant + activity feed: multi-gifts emit immediately; single
-        # gifts wait briefly for recipient name from channel.subscribe / chat sub_gift.
+        # Queue + instant + activity feed: multi-gifts emit immediately; single gifts (and
+        # their chatbot reply) wait briefly for the recipient's name from channel.subscribe /
+        # chat sub_gift.
         if alert.gift_qty == 1:
             begin_single_gift_wait(
                 alert,
@@ -4274,6 +4423,7 @@ class Twitch_API:
                     if alert.anonymous
                     else (str(gifter_id) if gifter_id else None)
                 ),
+                chatbot_data=chatbot_data,
             )
         else:
             _emit_giftsub_alert_and_instant(alert)
@@ -4284,13 +4434,14 @@ class Twitch_API:
         logger.debug(f"Bits cheered by {data.event.user_name}: {data.event.bits}")
         event_type = str(getattr(data.event, "type", "") or "").lower()
         bits_amount = int(str(data.event.bits))
+        is_anonymous = is_anonymous_cheerer(data.event)
 
         if (
             event_type == "cheer"
             and hasattr(data.event, "message")
             and data.event.message
         ):
-            user_id = str(getattr(data.event, "user_id", "") or "anonymous")
+            user_id = "anonymous" if is_anonymous else str(getattr(data.event, "user_id", "") or "anonymous")
             msg = data.event.message
             text = getattr(msg, "text", "") or ""
             fragments = getattr(msg, "fragments", None)
@@ -4454,16 +4605,16 @@ class Twitch_API:
         alert.amt_cheered = int(str(data.event.bits))
         cache_user_id = (
             "anonymous"
-            if data.event.is_anonymous
+            if is_anonymous
             else str(getattr(data.event, "user_id", "") or "anonymous")
         )
-        cached = _pop_cheer_bits_message(cache_user_id, alert.amt_cheered)
+        alert.message = data.event.message or ""
+        cached = _cheer_bits_message(cache_user_id, alert.amt_cheered, alert.message)
         if cached:
-            alert.message = cached.get("text") or data.event.message or ""
+            alert.message = cached.get("text") or alert.message
             alert.fragments = cached.get("fragments")
             alert.emotes = cached.get("emotes")
         else:
-            alert.message = data.event.message or ""
             alert.fragments = None
             alert.emotes = None
         if alert.message:
@@ -4579,15 +4730,17 @@ class Twitch_API:
 
         game_name = None
         try:
-            channel_infos = await self.twitch.get_channel_information(
-                data.event.from_broadcaster_user_id
+            # The category is a bonus: the alert doesn't wait long for it.
+            channel_infos = await asyncio.wait_for(
+                self.twitch.get_channel_information(data.event.from_broadcaster_user_id),
+                _RAID_LOOKUP_TIMEOUT_SECONDS,
             )
             if channel_infos and channel_infos[0].game_name:
                 game_name = channel_infos[0].game_name
                 alert.game_name = game_name
         except Exception as e:
             logger.warning(
-                f"Could not fetch channel info for raider {alert.username}: {e}"
+                f"Could not fetch channel info for raider {alert.username}: {str(e) or type(e).__name__}"
             )
 
         _queue_twitch_alert(alert, play=emit_overlay)
@@ -4861,8 +5014,9 @@ class Twitch_API:
         All-time high: the record is read once per train, from the first event Mycelian sees
         (``all_time_high_level`` at begin is the channel's record before this train). The first
         level above that record plays the "New all-time high" alert (when one is set up) instead
-        of the level alert, once per train. Without a known record (no earlier train of this type,
-        or Mycelian joined mid-train after Twitch already counted it) no record alert plays.
+        of the level alert, once per train. Without a known record (no earlier train, which Twitch
+        reports as level 1 with a total of 0, or Mycelian joined mid-train after Twitch already
+        counted it) no record alert plays.
         """
         try:
             level = int(getattr(event, "level", 0) or 0)
@@ -4879,6 +5033,8 @@ class Twitch_API:
             try:
                 record = int(getattr(event, "all_time_high_level", 0) or 0)
             except (TypeError, ValueError):
+                record = 0
+            if getattr(event, "all_time_high_total", None) == 0:
                 record = 0
             # Joined mid-train: count the levels already passed as announced.
             state = trains[train_id] = {"announced": 0 if begin else level - 1, "record": record, "record_played": False}
@@ -4906,6 +5062,15 @@ class Twitch_API:
             alert.alert_id = alertutils.new_alert_id()
             alert.timestamp = time.time()
             _queue_twitch_alert(alert)
+            _add_twitch_alert_to_feed(
+                alert_type="Hype Train",
+                message=f"Hype Train Level {reached}!",
+                badge_type="hype_train_level",
+                timestamp=str(int(alert.timestamp)),
+                alert_id=alert.alert_id,
+                level=reached,
+                hype_train_type=train_type,
+            )
         state["announced"] = level
 
     @_bus_handler("hype_train_start", connector="hype_train_start")
@@ -4913,10 +5078,10 @@ class Twitch_API:
         self, data: HypeTrainEvent
     ):  # data.event is HypeTrainBeginEventData
         self._note_event_received()
-        # Correctly access conductor_user_name for HypeTrainBeginEventData
-        conductor_name = getattr(data.event, "conductor_user_name", None) or "A viewer"
+        starter = _hype_train_starter(data.event)
+        conductor_name = starter["username"]
         level = data.event.level
-        logger.debug(f"Hype train started by {conductor_name} at level {level}")
+        logger.debug(f"Hype train started by {conductor_name or '(unknown)'} at level {level}")
 
         current_ts = time.time()
 
@@ -4966,7 +5131,7 @@ class Twitch_API:
 
         _add_twitch_alert_to_feed(
             alert_type="Hype Train",
-            message=f"Hype Train started by {conductor_name}! Level {level}.",
+            message=f"Hype Train started{f' by {conductor_name}' if conductor_name else ''}! Level {level}.",
             badge_type="hype_train",
             timestamp=str(int(current_ts)),
             alert_id=start_alert.alert_id,
@@ -4992,9 +5157,8 @@ class Twitch_API:
         _notify_chatbot_event(
             EventType.HYPE_TRAIN_START,
             {
-                "username": conductor_name,
-                "user_login": str(getattr(data.event, "conductor_user_login", "") or ""),
-                "user_id": str(getattr(data.event, "conductor_user_id", "") or ""),
+                **starter,
+                "username": conductor_name or "A viewer",  # replies are sentences with a name in them
                 "level": level,
                 "timestamp": current_ts,
                 "source": "twitch",
@@ -5099,15 +5263,9 @@ class Twitch_API:
         )  # data.event.level is already int
         alert.alert_id = alertutils.new_alert_id()
         alert.timestamp = current_ts  # Set the timestamp for the AlertObj
-        # Store completed alert using AlertStateManager
-        if _twitch_alerts_enabled():
-            alertutils.alert_state_manager.store_completed_alert(
-            alert.alert_id, stamp_current(alert.__dict__)
-            )
         # Optional: if Hype Train End should trigger an OBS alert:
         # alert_processor.ALERT_QUEUE.append(alert)
 
-        # Add to activity feed
         top_contrib_msgs = []
         if event_data.top_contributions:
             for tc in event_data.top_contributions[:2]:  # Show top 2 contributors
@@ -5117,6 +5275,14 @@ class Twitch_API:
         user_msg_details = (
             f"Top: {', '.join(top_contrib_msgs)}" if top_contrib_msgs else None
         )
+        if _twitch_alerts_enabled():
+            alertutils.alert_state_manager.store_completed_alert(alert.alert_id, stamp_current({
+                **alert.__dict__,
+                "message": user_msg_details or "",
+                "level": level,
+                "total_contributions": total_contributions,
+                "top_contributions": top_contrib_msgs,
+            }))
 
         # Send instant alert
         try:
@@ -5250,8 +5416,19 @@ class Twitch_API:
 
     @_bus_handler("poll_end")
     async def on_poll_end(self, data):
-        """channel.poll.end — Twitch's final counts; ends the matching chatbot poll."""
+        """channel.poll.end — Twitch's final counts; ends the matching chatbot poll.
+
+        Twitch sends it again, with status "archived", soon after a poll ended.
+        """
         self._note_event_received()
+        poll_id = str(getattr(data.event, "id", "") or "")
+        if poll_id:
+            if poll_id in self._ended_poll_ids:
+                logger.debug("Poll %s has ended already; ignored", poll_id)
+                return
+            self._ended_poll_ids[poll_id] = None
+            while len(self._ended_poll_ids) > 100:
+                self._ended_poll_ids.popitem(last=False)
         from . import twitch_polls
 
         await asyncio.to_thread(twitch_polls.handle_end, data.event)
@@ -5407,10 +5584,12 @@ class Twitch_API:
             get_ad_manager().on_ad_break_begin(int(getattr(event, "duration_seconds", 0) or 0))
         except Exception:
             logger.debug("Ad manager break hook failed", exc_info=True)
+        automatic = bool(getattr(event, "is_automatic", False))
         _emit_connector_event("twitch_ad_break_begin", {
             "duration_seconds": int(getattr(event, "duration_seconds", 0) or 0),
-            "is_automatic": bool(getattr(event, "is_automatic", False)),
-            "requester": str(getattr(event, "requester_user_name", "") or ""),
+            "is_automatic": automatic,
+            # Twitch names the broadcaster when nobody asked for it.
+            "requester": "" if automatic else str(getattr(event, "requester_user_name", "") or ""),
         })
 
     @_bus_handler("charity_donation")
@@ -5419,14 +5598,28 @@ class Twitch_API:
         self._note_event_received()
         event = data.event
         value, currency = charity_amount(getattr(event, "amount", None))
-        _emit_connector_event("twitch_charity_donation", {
-            "username": str(getattr(event, "user_name", "") or ""),
-            "user_login": str(getattr(event, "user_login", "") or ""),
-            "user_id": str(getattr(event, "user_id", "") or ""),
+        username = str(getattr(event, "user_name", "") or "")
+        viewer = _viewer(event)
+        charity = str(getattr(event, "charity_name", "") or "")
+        statistics_manager.record_safely("record_event", "charity", username, value, unit=currency, **viewer)
+        try:
+            _add_feed_only_event("charity_donation", username or "Someone", {
+                "charity_name": charity, "amount": value, "donation_amount": value, "currency": currency})
+        except Exception as e:
+            logger.error("Could not add a charity donation to the activity feed: %s", e, exc_info=True)
+        fields = {
+            "username": username,
+            "user_login": viewer["login"],
+            "user_id": viewer["user_id"],
             "amount": value,
             "currency": currency,
-            "charity_name": str(getattr(event, "charity_name", "") or ""),
-        })
+            "charity_name": charity,
+        }
+        from .uiwindows.activity_feed_model import format_money
+
+        _notify_chatbot_event(EventType.CHARITY_DONATION, {
+            **fields, "formatted_amount": format_money(value, currency), "timestamp": time.time(), "source": "twitch"})
+        _emit_connector_event("twitch_charity_donation", fields)
 
     @_bus_handler("charity_progress")
     async def on_charity_progress(self, data):

@@ -41,7 +41,7 @@ _ORIGINALS = {name: getattr(feed, name) for name in ("_emit_overlay_event", "_ru
 
 _GLOBALS = (
     "_live_seq", "_live_base", "_live_added", "_live_full_needed", "_legacy_hours_cache", "_person_payload", "_person_rows_payload", "_stored_loaded",
-    "_stored_loading",
+    "_stored_loading", "_stored_retry_at", "_stored_retry_wait", "_stored_retry_reload",
     "_condensed_update_scheduled", "_condensed_rebuild_running", "_condensed_rebuild_rerun",
     "_host", "_slot_cache", "_slot_rev", "_live_push_scheduled", "_queue_poll_timer", "_watchdog_timer",
     "_last_queue_sig", "_last_meta", "_meta_tick", "_health_failures", "_registered_event_clients",
@@ -393,6 +393,7 @@ def test_notify_view_not_saved(monkeypatch, isolated):
 
 def test_legacy_person_hours_cached(monkeypatch):
     calls = []
+    monkeypatch.setattr(feed, "_legacy_hours_cache", None)
     monkeypatch.setattr(feed, "_load_condensed_historical_hours", lambda: calls.append(1) or 6)
     assert feed._legacy_person_hours() == 6 and feed._legacy_person_hours() == 6 and calls == [1]
     monkeypatch.setattr(feed, "_legacy_hours_cache", None)
@@ -782,7 +783,7 @@ def test_convert_stored_variants(monkeypatch):
     assert conv(alert_type="donation", donation_text="5 bucks")["message"] == "U donated 5 bucks!"
     assert conv(alert_type="modiversary", months=2)["message"] == "U has been a moderator for 2 months!"
     r = conv(alert_type="hype_train_end", username="", level=3)
-    assert r["message"] == "Hype Train ended at Level 3!" and r["username"] == "Unknown User"
+    assert r["message"] == "Hype Train ended at Level 3!" and r["username"] == "" and r["row"]["user"] == "Hype Train"
     assert conv(alert_type="hype_train_start")["message"] == "Hype Train Level 1!"
     assert conv(alert_type="custom_thing")["message"] == "U triggered Custom Thing!"
     r = conv(alert_type="raid", raider_count="1,000", game_name="Hades")
@@ -910,6 +911,29 @@ def test_load_stored_into_feed_error(monkeypatch, settings, isolated):
     assert feed.load_stored_into_feed() == 0
     assert isolated.notes[-1][1]["dedupe_key"] == "activity_feed:stored_failed"
     assert feed._stored_loaded is False  # tried again next time
+
+
+def test_a_failed_load_is_tried_again_with_one_notice(monkeypatch, settings, isolated):
+    now = [100.0]
+    monkeypatch.setattr(feed.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(feed, "_after_stored_loaded", lambda: None)
+    pager = _Pager(lambda page: 1 / 0)
+    monkeypatch.setattr(alertutils, "alert_state_manager", pager)
+    tries = []
+    monkeypatch.setattr(feed, "schedule_stored_feed_load",
+                        lambda *, reload=False: tries.append(feed.load_stored_into_feed(reload=reload)))
+    assert feed.retry_stored_feed_load() is False  # nothing failed yet
+    feed.load_stored_into_feed()
+    assert feed.retry_stored_feed_load() is False  # not at once
+    now[0] += feed._STORED_RETRY_SEC
+    assert feed.retry_stored_feed_load() is True
+    assert feed.retry_stored_feed_load() is False  # waits longer each time
+    pager.pages = _pages([_stored(1)])
+    now[0] += feed._STORED_RETRY_SEC * 2
+    assert feed.retry_stored_feed_load() is True and tries == [0, 1]
+    now[0] += 9999
+    assert feed.retry_stored_feed_load() is False and feed._stored_loaded
+    assert len(isolated.notes) == 1
 
 
 def test_schedule_stored_feed_load(monkeypatch, isolated):
@@ -1130,13 +1154,104 @@ def test_by_person_counts_kick_gifts_and_kicks_like_the_feed(monkeypatch):
     assert [feed.feed_row_model(a)["filter"] for a in alerts] == ["giftsubs", "bits"]
     groups, _ = acc(alerts)
     (kim,) = feed.serialize_condensed_groups(groups)
-    assert [i["text"] for i in kim["items"]] == ["Gifted 5 Tier 1 subs", "Cheered 500 bits"]
-    assert kim["lines"] == ["Gifted 5 Tier 1 subs (1 month)!", "Gave 500 bits!"]
-    assert [t["text"] for t in kim["totals"]] == ["5 gifts", "500 bits"]
+    assert [i["text"] for i in kim["items"]] == ["Gifted 5 Tier 1 subs", "Sent 500 Kicks"]
+    assert kim["lines"] == ["Gifted 5 Tier 1 subs (1 month)!", "Sent 500 Kicks!"]
+    assert [t["text"] for t in kim["totals"]] == ["5 gifts", "500 Kicks"]
     # An unrelated filter keeps them, their own filters drop them.
     assert acc(alerts, dict(ALL, all=False, raids=False))[1] == ["ok", "ok"]
     assert acc(alerts, dict(ALL, all=False, giftsubs=False))[1] == ["excluded", "ok"]
     assert acc(alerts, dict(ALL, all=False, bits=False))[1] == ["ok", "excluded"]
+
+
+# What a service stores and what it sends to the live feed, per event.
+LIVE_AND_STORED = {
+    "prime": ({"alert_type": "sub_upgrade", "badge_type": "sub_upgrade", "upgrade_type": "prime", "tier": 1},
+              {"alert_type": "sub_upgrade", "upgrade_type": "prime", "tier": 1}),
+    "gift": ({"alert_type": "sub_upgrade", "badge_type": "sub_upgrade", "upgrade_type": "gift", "gifter_name": "Gia"},
+             {"alert_type": "sub_upgrade", "upgrade_type": "gift", "gifter_name": "Gia", "tier": 0}),
+    "forward": ({"alert_type": "pay_it_forward", "badge_type": "pay_it_forward", "gifter_name": "Gia"},
+                {"alert_type": "pay_it_forward", "gifter_name": "Gia", "recipient_name": ""}),
+    "badge": ({"alert_type": "bits_badge", "badge_type": "bits_badge", "threshold": 5000},
+              {"alert_type": "bits_badge", "threshold": 5000}),
+    "charity": ({"alert_type": "charity_donation", "badge_type": "charity_donation", "charity_name": "Kind Cause",
+                 "amount": 12.5, "currency": "EUR"},
+                {"alert_type": "charity_donation", "charity_name": "Kind Cause", "amount": 12.5, "currency": "EUR"}),
+    "jewels": ({"alert_type": "Jewels", "badge_type": "youtube_gift", "source": "youtube", "amt_cheered": 300,
+                "gift_name": "Rose", "combo_count": 3},
+               {"alert_type": "bit", "badge_type": "youtube_gift", "source": "youtube", "amt_cheered": 300,
+                "gift_name": "Rose", "combo_count": 3}),
+    "kicks": ({"alert_type": "Kicks", "badge_type": "bits", "source": "kick", "amt_cheered": 500, "gift_name": "Rage"},
+              {"alert_type": "bit", "source": "kick", "amt_cheered": 500, "gift_name": "Rage"}),
+    "kick reward": ({"alert_type": "Points", "badge_type": "points", "source": "kick", "point_cost": 50, "alert_name": "Hydrate"},
+                    {"alert_type": "point", "source": "kick", "point_cost": 50, "alert_name": "Hydrate"}),
+    "hype level": ({"alert_type": "Hype Train", "badge_type": "hype_train_level", "level": 3, "username": ""},
+                   {"alert_type": "hype_train_level", "hype_train_level": 3, "username": ""}),
+    "hype start": ({"alert_type": "Hype Train", "badge_type": "hype_train", "level": 1, "username": ""},
+                   {"alert_type": "hype_train_start", "hype_train_level": 1, "username": ""}),
+    "member up": ({"alert_type": "Membership", "badge_type": "membership", "source": "youtube", "member_level": "Gold",
+                   "tier": 1, "is_upgrade": True},
+                  {"alert_type": "sub", "source": "youtube", "member_level": "Gold", "tier": 1, "is_upgrade": True}),
+    "modiversary": ({"alert_type": "Modiversary", "badge_type": "modiversary", "months": 12},
+                    {"alert_type": "modiversary", "months": 12}),
+}
+NOT_REPLAYABLE = {"prime", "gift", "forward", "badge", "charity", "modiversary"}
+
+
+def _live_and_restored(monkeypatch, name):
+    live, stored = LIVE_AND_STORED[name]
+    defaults = {k: v for k, v in vars(alertutils.AlertObj()).items() if k not in stored}
+    stored = {**defaults, "username": "Mo", "message": "hi", "timestamp": 1000.0, "alert_id": "L1", **stored}
+    monkeypatch.setattr(alertutils.alert_state_manager, "initialize", lambda: None)
+    monkeypatch.setattr(alertutils.alert_state_manager, "get_stored_alert_by_id", lambda alert_id: dict(stored))
+    message = {"hype level": "Hype Train Level 3!", "hype start": "Hype Train started at Level 1!"}.get(name, "Mo did it!")
+    return (feed.build_activity_feed_alert_payload(**{"message": message, "username": "Mo", "user_message": "hi",
+                                                      "timestamp": 1000.0, "alert_id": "L1", **live}),
+            feed.convert_stored_alert_to_feed_format(dict(stored)))
+
+
+@pytest.mark.parametrize("name", LIVE_AND_STORED)
+def test_a_restored_row_reads_like_the_live_one(monkeypatch, name):
+    live, restored = _live_and_restored(monkeypatch, name)
+    left, right = ({k: v for k, v in a["row"].items() if k != "restored"} for a in (live, restored))
+    assert left == right and left["kind"] != "alert"
+    assert left["user"] == ("Hype Train" if name.startswith("hype") else "Mo")
+    assert left["can_replay"] is (name not in NOT_REPLAYABLE)
+
+
+def test_an_upgraded_membership_reads_as_an_upgrade_after_a_restart(monkeypatch):
+    live, restored = _live_and_restored(monkeypatch, "member up")
+    assert live["row"]["what"] == "upgraded their membership · Gold"
+    assert restored["message"] == "Mo upgraded their membership to Gold!"
+    groups, _ = acc([live, restored, dict(live, is_upgrade=False, stored_alert_data={})])
+    (mo,) = feed.serialize_condensed_groups(groups)
+    assert sorted(i["text"] for i in mo["items"]) == ["Became a member", "Upgraded their membership"]
+    assert "Upgraded their membership 2 times!" in mo["lines"]
+
+
+@pytest.mark.parametrize("name,text,total", [
+    ("prime", "Moved to a paid sub", "2"), ("forward", "Paid a gifted sub forward", "2"),
+    ("badge", "Earned the 5,000 bits badge", "2"), ("charity", "Donated €25.00 to charity", "€25.00"),
+    ("jewels", "Sent 600 Jewels", "600 Jewels"), ("kicks", "Sent 1,000 Kicks", "1,000 Kicks"),
+])
+def test_by_person_groups_live_and_restored_events_together(monkeypatch, name, text, total):
+    groups, _ = acc(list(_live_and_restored(monkeypatch, name)))
+    (mo,) = feed.serialize_condensed_groups(groups)
+    assert [(i["text"], i["count"]) for i in mo["items"]] == [(text, 2)]
+    assert [t["text"] for t in mo["totals"]] == [total]
+    assert mo["lines"][0].startswith(text)
+
+
+@pytest.mark.parametrize("name", ["hype level", "hype start"])
+def test_by_person_leaves_hype_trains_out(monkeypatch, name):
+    groups, _ = acc(list(_live_and_restored(monkeypatch, name)))
+    assert not groups
+
+
+def test_a_row_whose_alert_was_not_saved_offers_no_replay(monkeypatch):
+    monkeypatch.setattr(alertutils.alert_state_manager, "initialize", lambda: None)
+    monkeypatch.setattr(alertutils.alert_state_manager, "get_stored_alert_by_id", lambda alert_id: None)
+    row = feed.build_activity_feed_alert_payload("Raid", "Kim hosted!", "raid", alert_id="gone", username="Kim")["row"]
+    assert row["alert_id"] == "gone" and row["can_replay"] is False
 
 
 def test_by_person_keeps_the_currency_of_tips():

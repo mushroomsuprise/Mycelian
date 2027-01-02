@@ -211,6 +211,12 @@ KIND_META: Dict[str, tuple] = {
     "giftmember": ("card_giftcard", "var(--color-event-giftmember, var(--color-success))", "Gift", "giftsubs", "youtube"),
     "superchat": ("chat", "var(--color-event-superchat, var(--color-success))", "Super Chat", "donations", "youtube"),
     "supersticker": ("sticky_note_2", "var(--color-event-supersticker, var(--color-warning))", "Super Sticker", "donations", "youtube"),
+    "upgrade": ("upgrade", "var(--color-event-sub, var(--color-info))", "Sub upgrade", "subs", "twitch"),
+    "payforward": ("volunteer_activism", "var(--color-event-giftsub, var(--color-success))", "Paid forward", "giftsubs", "twitch"),
+    "bitsbadge": ("military_tech", "var(--color-event-bits, var(--color-warning))", "Bits badge", "bits", "twitch"),
+    "charity": ("favorite_border", "var(--color-event-donation, var(--color-success))", "Charity", "donations", "twitch"),
+    "kicks": ("bolt", "var(--color-event-bits, var(--color-warning))", "Kicks", "bits", "kick"),
+    "jewels": ("redeem", "var(--color-event-superchat, var(--color-success))", "Jewels", "donations", "youtube"),
     "alert": ("notifications", "var(--color-event-other, var(--color-primary))", "Alert", "", "twitch"),
 }
 
@@ -240,6 +246,7 @@ _KIND_ALIASES = {
     "hype_train_start": "hype",
     "hype_train_progress": "hype",
     "hype_train_end": "hype",
+    "hype_train_level": "hype",
     "hypetrain": "hype",
     "modiversary": "modiversary",
     "membership": "member",
@@ -252,9 +259,20 @@ _KIND_ALIASES = {
     "superchat": "superchat",
     "super sticker": "supersticker",
     "supersticker": "supersticker",
+    "sub_upgrade": "upgrade",
+    "upgrade": "upgrade",
+    "pay_it_forward": "payforward",
+    "payforward": "payforward",
+    "bits_badge": "bitsbadge",
+    "bitsbadge": "bitsbadge",
+    "charity_donation": "charity",
+    "charity": "charity",
+    "kicks": "kicks",
+    "youtube_gift": "jewels",
+    "jewels": "jewels",
 }
 
-_YOUTUBE_KINDS = frozenset({"member", "milestone", "giftmember", "superchat", "supersticker"})
+_YOUTUBE_KINDS = frozenset({"member", "milestone", "giftmember", "superchat", "supersticker", "jewels"})
 _TIP_PLATFORMS = frozenset({"streamlabs", "streamelements"})
 # Extra live platforms whose events carry their own mark (modules/live_platforms.py).
 _LIVE_PLATFORMS = frozenset({"kick"})
@@ -277,6 +295,8 @@ def feed_kind(alert: Mapping[str, Any]) -> str:
         return "alert"
     if kind == "bits" and str(_pick(alert, "power_up_type") or "").strip():
         return "powerup"
+    if kind == "bits" and source == "kick":
+        return "kicks"  # Kicks play a bits alert, but they aren't bits
     if source == "youtube" and kind in ("sub", "resub", "giftsub", "donation"):
         kind = {"sub": "member", "resub": "milestone", "giftsub": "giftmember", "donation": "superchat"}[kind]
         stored = alert.get("stored_alert_data") if isinstance(alert.get("stored_alert_data"), Mapping) else {}
@@ -321,6 +341,15 @@ def _pick(alert: Mapping[str, Any], *keys: str) -> Any:
         if value not in (None, ""):
             return value
     return None
+
+
+def _pick_amount(alert: Mapping[str, Any], *keys: str) -> Any:
+    """Like :func:`_pick`, but a 0 only counts when no other key has a value.
+
+    Stored alerts carry every alert field, so the ones an event doesn't use are there as 0.
+    """
+    found = [value for value in (_pick(alert, key) for key in keys) if value not in (None, "")]
+    return next((value for value in found if _to_float(value) != 0), found[0] if found else None)
 
 
 def _to_int(value: Any) -> Optional[int]:
@@ -519,6 +548,8 @@ def feed_row_model(alert: Mapping[str, Any], *, seq: Optional[int] = None) -> Di
         lowered = message.lower()
         if "ended" in lowered or "end" == str(alert.get("alert_type") or "")[-3:]:
             what = "Hype Train ended" + (f" at level {level}" if level else "")
+        elif level and "hype_train_level" in (alert.get("badge_type"), alert.get("alert_type"), _stored(alert).get("alert_type")):
+            what = f"Hype Train reached level {level}"
         else:
             what = "Hype Train started" + (f" · level {level}" if level else "")
         if user == "Hype Train":
@@ -532,7 +563,7 @@ def feed_row_model(alert: Mapping[str, Any], *, seq: Optional[int] = None) -> Di
         what = f"has been a moderator for {months} {unit}" if months else "celebrated a modiversary"
     elif kind == "member":
         level = str(_pick(alert, "member_level") or "").strip()
-        what = "became a member" + (f" · {level}" if level else "")
+        what = ("upgraded their membership" if _pick(alert, "is_upgrade") else "became a member") + (f" · {level}" if level else "")
     elif kind == "milestone":
         months = _to_int(_pick(alert, "resub_month", "months", "total_months"))
         if not months:
@@ -560,6 +591,39 @@ def feed_row_model(alert: Mapping[str, Any], *, seq: Optional[int] = None) -> Di
             else:
                 match = _PAREN_AMOUNT_RE.search(message)
                 amount = match.group(1).strip() if match else ""
+
+    elif kind == "upgrade":
+        paid = f"a paid Tier {raw_tier} sub" if raw_tier and 1 <= raw_tier <= 3 else "a paid sub"
+        gifter = str(_pick(alert, "gifter_name") or "").strip()
+        if str(_pick(alert, "upgrade_type") or "") == "gift":
+            what = "turned their gifted sub" + (f" from {gifter}" if gifter else "") + f" into {paid}"
+        else:
+            what = f"turned their Prime sub into {paid}"
+    elif kind == "payforward":
+        gifter = str(_pick(alert, "gifter_name") or "").strip()
+        what = "is paying forward the sub they got" + (f" from {gifter}" if gifter else "")
+        recipient = str(_pick(alert, "recipient_name") or "").strip()
+        if recipient:
+            what += f" · gift for {recipient}"
+    elif kind == "bitsbadge":
+        badge = _to_int(_pick(alert, "threshold"))
+        what = f"earned the {_num(badge)} bits badge" if badge else "earned a new bits badge"
+    elif kind == "charity":
+        charity = str(_pick(alert, "charity_name") or "").strip()
+        what = "donated to " + (charity or "charity")
+        value = _pick_amount(alert, "donation_amount", "amount")
+        if value not in (None, ""):
+            amount = format_money(value, _pick(alert, "currency"))
+    elif kind in ("kicks", "jewels"):
+        gift = str(_pick(alert, "gift_name") or "").strip()
+        coin = "Kicks" if kind == "kicks" else "Jewels"
+        what = f"sent {gift}" if gift else f"sent {coin}"
+        combo = _to_int(_pick(alert, "combo_count"))
+        if combo and combo > 1:
+            what += f" ×{_num(combo)}"
+        value = _to_int(_pick_amount(alert, "amt_cheered", "bits", "amount"))
+        if value:
+            amount = f"{_num(value)} {coin}"
 
     if not what:
         what = _strip_user(message, user) or label.lower()
@@ -755,7 +819,9 @@ def person_totals(items: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     for kind, slot in acc.items():
         if kind in ("bits", "powerup"):
             text = f"{int(slot['amount']):,} bits"
-        elif kind in ("donation", "superchat", "supersticker"):
+        elif kind in ("kicks", "jewels"):
+            text = f"{int(slot['amount']):,} {'Kicks' if kind == 'kicks' else 'Jewels'}"
+        elif kind in ("donation", "superchat", "supersticker", "charity"):
             text = money_text(slot["money"]) if slot["amount"] else str(slot["count"])
         elif kind in ("giftsub", "giftmember"):
             n = int(slot["amount"]) or slot["count"]

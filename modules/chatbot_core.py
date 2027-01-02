@@ -51,6 +51,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+from .broadcast import chat_of
 from .connector_placeholders import (
     _ctx_lookup_found,
     _stringify,
@@ -590,6 +591,10 @@ class EventType(Enum):
     INTERVAL = "interval"
     SPECIFIC_TIME = "specific_time"
     CHAT_MESSAGE = "chat_message"
+    SUB_UPGRADE = "sub_upgrade"
+    PAY_IT_FORWARD = "pay_it_forward"
+    BITS_BADGE = "bits_badge"
+    CHARITY_DONATION = "charity_donation"
     # YouTube live chat / monetization
     YOUTUBE_CHAT_MESSAGE = "youtube_chat_message"
     YOUTUBE_MEMBERSHIP = "youtube_membership"
@@ -597,6 +602,7 @@ class EventType(Enum):
     YOUTUBE_GIFT_MEMBERSHIP = "youtube_gift_membership"
     YOUTUBE_SUPERCHAT = "youtube_superchat"
     YOUTUBE_SUPERSTICKER = "youtube_supersticker"
+    YOUTUBE_GIFT = "youtube_gift"
     # Kick (chat and channel events)
     KICK_CHAT_MESSAGE = "kick_chat_message"
     KICK_FOLLOW = "kick_follow"
@@ -604,6 +610,7 @@ class EventType(Enum):
     KICK_GIFT_SUBSCRIPTION = "kick_gift_subscription"
     KICK_HOST = "kick_host"
     KICK_KICKS = "kick_kicks_gifted"
+    KICK_REWARD = "kick_reward"
     # Discord (server messages and new members)
     DISCORD_MESSAGE = "discord_message"
     DISCORD_MEMBER_JOIN = "discord_member_join"
@@ -716,7 +723,7 @@ def user_permission_level(data: Dict[str, Any]) -> str:
     if (
         "broadcaster" in ids
         or data.get("is_broadcaster")
-        or (user_id and user_id == _broadcaster_user_id())
+        or (user_id and chat_of(data) == "twitch" and user_id == _broadcaster_user_id())
     ):
         return "broadcaster"
     if ids & {"moderator", "lead_moderator"} or data.get("is_mod") or data.get("is_moderator"):
@@ -902,6 +909,9 @@ def normalize_specific_time(value: Any) -> Optional[str]:
 
 TWITCH_MESSAGE_LIMIT = 500
 TWITCH_MAX_PARTS = 3
+# (the longest message a chat takes, the most messages one reply is split into), as each service sends it.
+CHAT_MESSAGE_LIMITS = {"twitch": (TWITCH_MESSAGE_LIMIT, TWITCH_MAX_PARTS), "youtube": (200, 5), "kick": (500, 3),
+                       "discord": (2000, 5)}
 
 
 def split_chat_message(text: str, limit: int = TWITCH_MESSAGE_LIMIT, max_parts: int = TWITCH_MAX_PARTS) -> List[str]:
@@ -1512,6 +1522,9 @@ class ChatEvent:
             return chat_text_matches(
                 data.get("message"), self.chat_message_text, self.chat_message_match_type
             )
+        if etype == EventType.KICK_REWARD:
+            wanted = self.channel_point_reward_name.strip().casefold()
+            return not wanted or wanted == str(data.get("reward_title") or "").strip().casefold()
         if etype == EventType.BITS:
             return self.bits_quantity <= 0 or _at_least(data, ("amount",), self.bits_quantity)
         if etype == EventType.HYPE_TRAIN_PROGRESS:

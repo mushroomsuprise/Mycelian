@@ -31,7 +31,7 @@ from types import SimpleNamespace
 
 from . import alert_template_ties, audio_ducking
 from .alert_payloads import with_common_names
-from .alertutils import AlertObj, initialize_alert_state
+from .alertutils import NO_ALERT_TYPES, AlertObj, initialize_alert_state
 from .hub_safe_lock import HubSafeLock
 from .notification_engine import nav_actions_main_tab, nav_actions_settings, notify, notify_critical
 from .shutdown import is_shutdown_in_progress
@@ -125,6 +125,9 @@ def enqueue_alert(obj: AlertObj) -> None:
     """
     from . import alert_rules
 
+    if str(getattr(obj, "alert_type", "") or "").lower() in NO_ALERT_TYPES:
+        logger.debug("Not queued: %s events have no on-screen alert", obj.alert_type)
+        return
     try:
         rules = alert_rules.get_rules()
         reason = alert_rules.filter_reason(obj, rules)
@@ -302,6 +305,16 @@ def note_current_alert_duration(queue_seq: int, duration_ms: float) -> bool:
         cur["duration_ms"] = ms
     _broadcast_queue_state()
     return True
+
+
+def note_current_alert_restarted(queue_seq: int) -> None:
+    """The playing alert starts over on a refreshed overlay, so its timer does too."""
+    with _CURRENT_ALERT_LOCK:
+        cur = _current_alert
+        if not cur or cur.get("queue_seq") != queue_seq:
+            return
+        cur["started_at_ms"] = int(time.time() * 1000)
+    _broadcast_queue_state()
 
 
 def _alert_duration_ms(alert) -> int | None:
@@ -512,8 +525,8 @@ def _log_queue_hold(alert: AlertObj, session, queue_seq: int) -> None:
     if session is None or session.seq != queue_seq:
         return
     reason = session.finish_reason or "unknown"
-    if reason == "skip":
-        return
+    if reason == "skip" or session.resends:
+        return  # skipped, or it started over on a refreshed overlay
     elapsed = time.monotonic() - session.started_at
     expected = float(session.duration_sec or 0) + float(session.delay_between_sec or 0)
     if elapsed <= expected + _HOLD_SLACK_SEC:

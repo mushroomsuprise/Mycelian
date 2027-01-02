@@ -111,3 +111,19 @@ def test_oauth_callback_server(query, expect_code):
 
 def test_first():
     assert lp.first(["", None, "x", "y"]) == "x" and lp.first([], "d") == "d"
+
+
+def test_chat_statistics_say_who_is_answered():
+    plain, reply = lp.chat_stat_calls("a", "hi", platform="kick"), lp.chat_stat_calls("a", "hi", reply_to=("7", "Bo"), platform="kick")
+    assert plain[1] == ("note_chat_message", [], {"username": "a", "message": "hi", "platform": "kick"})
+    assert reply[1][2]["reply_to"] == ("7", "Bo") and "reply_to" not in reply[0][2]
+
+
+def test_an_alert_keeps_the_details_it_has_no_field_for(monkeypatch):
+    from modules import alertutils
+
+    monkeypatch.setattr(alertutils, "fetch_bits_alert", lambda amount: alertutils.AlertObj())
+    details = dict(feed_label="Kicks", feed_message="x", badge_type="bits", amt_cheered=5, gift_name="Hype")
+    alert_id, payload = lp.build_alert("kick", "bits", "Mika", amount=5, **details)
+    assert payload["stored"]["gift_name"] == payload["feed"]["gift_name"] == "Hype"
+    assert payload["stored"]["amt_cheered"] == 5 and payload["feed"]["alert_id"] == alert_id

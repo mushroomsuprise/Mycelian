@@ -751,3 +751,11 @@ def test_live_counter_updates_without_hero_rebuild(env):
         assert panel.stats.content == before
 
     mount(env, check)
+
+
+def test_a_failed_announcement_names_the_chat_unless_it_is_twitch_alone():
+    from modules.uiwindows.chatbot_giveaways import _where
+
+    assert _where({}) == "" and _where({"failed": ["twitch"], "chats": ["twitch"]}) == ""
+    assert _where({"failed": ["youtube"], "chats": ["twitch", "youtube"]}) == " in YouTube chat"
+    assert _where({"failed": ["twitch", "kick"], "chats": ["twitch", "kick"]}) == " in Twitch and Kick chat"

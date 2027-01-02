@@ -722,7 +722,93 @@ def test_fetch_storage_collection_fallback(env):
 def test_fetch_storage_error(env):
     db, mgr = env
     db.database_manager.storage_result = RuntimeError("down")
-    assert mgr._fetch_alert_storage_from_database() == {}
+    with pytest.raises(au.AlertStorageUnavailable, match="down"):
+        mgr._fetch_alert_storage_from_database()
+    db.database_manager.storage_result = None
+    db.read_fail.add("Alerts/AlertStorage")
+    with pytest.raises(au.AlertStorageUnavailable):
+        mgr._fetch_alert_storage_from_database()
+
+
+def test_fetch_storage_timeout_is_not_an_empty_history(env):
+    db, mgr = env
+    db.database_manager._initialized, db.database_manager._database = True, object()
+    with pytest.raises(au.AlertStorageUnavailable, match="in time"):
+        mgr._fetch_alert_storage_from_database()
+
+
+def _down(db, down=True):
+    db.database_manager.storage_result = RuntimeError("locked") if down else {"old": {"timestamp": 1.0}}
+    (db.write_fail.add if down else db.write_fail.discard)("Alerts/AlertStorage/new")
+
+
+def test_alerts_stored_while_the_history_is_unreadable_are_merged_and_saved_later(env):
+    db, mgr = env
+    _down(db)
+    with pytest.raises(au.AlertStorageUnavailable):
+        mgr.get_limited_stored_alerts_paginated()
+    assert mgr._alert_storage_loaded is False
+    assert mgr.store_completed_alert("new", {"alert_type": "follow", "username": "ann", "timestamp": 2.0}) is False
+    assert mgr.get_stored_alert_by_id("new")["username"] == "ann"  # it can be replayed
+    _down(db, False)
+    assert [a["alert_id"] for a in mgr.get_limited_stored_alerts_paginated()["alerts"]] == ["new", "old"]
+    assert db.store["Alerts/AlertStorage/new"]["username"] == "ann" and not mgr._unsaved_alert_ids
+
+
+def test_an_alert_that_was_not_saved_is_written_with_the_next_one(env):
+    db, mgr = env
+    _down(db)
+    mgr.store_completed_alert("new", {"alert_type": "follow", "username": "ann"})
+    assert mgr.store_completed_alert("b", {"alert_type": "follow", "username": "bo"}) is True
+    assert mgr._unsaved_alert_ids == {"new"}  # still failing: kept
+    db.write_fail.clear()
+    mgr.store_completed_alert("c", {"alert_type": "follow", "username": "cy"})
+    assert "Alerts/AlertStorage/new" in db.store and not mgr._unsaved_alert_ids
+
+
+def test_nothing_is_written_or_trimmed_after_a_failed_load(env):
+    db, mgr = env
+    _down(db)
+    mgr._load_alerts_from_firebase()
+    assert mgr._alert_storage_loaded is False
+    assert mgr.sync_to_firebase() is False
+    for backend in ("sql", "firebase"):
+        db.database_manager.database_type = backend
+        assert mgr.trim_stored_alerts(mode="quantity", keep_count=1) == 0
+    assert db.writes == [] and db.deletes == [] and mgr.get_trim_progress()["active"] is False
+    assert mgr.get_all_alerts()["alert_storage"] == {}  # the alert settings are still there
+
+
+def test_callers_that_waited_for_a_failed_load_hear_about_it(env, monkeypatch):
+    _, mgr = env
+    mgr._storage_load_event = threading.Event()
+    monkeypatch.setattr(mgr, "_wait_event", lambda e: setattr(mgr, "_alert_storage_failed", True))
+    with pytest.raises(au.AlertStorageUnavailable):
+        mgr.get_stored_alerts_since(0)
+
+
+NEW_TYPES = {
+    "sub_upgrade": {"upgrade_type": "gift", "tier": 2, "gifter_name": "Gia"},
+    "pay_it_forward": {"gifter_name": "Gia", "recipient_name": "Rex"},
+    "bits_badge": {"threshold": 5000},
+    "charity_donation": {"charity_name": "Kind Cause", "amount": 12.5, "currency": "EUR"},
+    "modiversary": {"months": 12},
+}
+
+
+@pytest.mark.parametrize("kind", NEW_TYPES)
+def test_events_without_an_alert_keep_their_fields_and_never_play(env, monkeypatch, kind):
+    from modules import alert_processor
+
+    db, mgr = env
+    monkeypatch.setattr(au, "alert_state_manager", mgr)
+    fields = {"username": "Mo", "message": "hi", "timestamp": 5.0, "alert_id": "N1", **NEW_TYPES[kind]}
+    assert mgr.store_completed_alert("N1", {"alert_type": kind, **fields})
+    saved = db.store["Alerts/AlertStorage/N1"]
+    assert {k: saved[k] for k in fields} == fields and saved["alert_type"] == kind
+    assert au.replay_alert("N1")["reason"] == "no_alert"
+    alert_processor.enqueue_alert(au.AlertObj(alert_type=kind))
+    assert list(alert_processor.ALERT_QUEUE) == []
 
 
 # ======================================================================= globals and keys

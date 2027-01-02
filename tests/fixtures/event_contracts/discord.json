@@ -3,6 +3,7 @@
   "connector": [
    {
     "display_name": "Bo",
+    "event_id": "<v>",
     "event_type": "discord_member_join",
     "guild_id": "200",
     "guild_name": "Server",
@@ -17,15 +18,18 @@
  "message": {
   "connector": [
    {
+    "attachment_urls": "https://cdn.example/a.png",
     "channel_id": "100",
     "channel_name": "general",
     "command": "Hello",
     "display_name": "Mika",
+    "event_id": "<v>",
     "event_type": "discord_message",
     "guild_id": "200",
     "guild_name": "Server",
     "is_command": true,
     "message": "!Hello there",
+    "message_clean": "!Hello there",
     "message_id": "300",
     "source": "discord",
     "timestamp": "<v>",

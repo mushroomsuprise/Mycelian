@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import threading
 import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
@@ -28,6 +29,9 @@ logger = logging.getLogger(__name__)
 _BOT_INVITE_PERMISSIONS = 1024 | 2048 | 16384 | 65536
 
 _READY_TIMEOUT_SEC = 45.0
+DISCORD_MESSAGE_LIMIT = 2000  # what Discord takes in one message
+_MESSAGE_MAX_PARTS = 5
+_CUSTOM_EMOJI_RE = re.compile(r"<a?(:\w+:)\d+>")
 # discord.py retries a dropped connection by itself; after this long, start a new one.
 _RECONNECT_OVERDUE_SEC = 120.0
 
@@ -213,6 +217,7 @@ class GoLiveAnnouncer:
         with self._lock:
             if self.live_since is None:
                 self.live_since = time.time()
+                self.last_title = ""  # the one before belongs to an older stream
             if title:
                 self.last_title = title
 
@@ -846,6 +851,11 @@ class DiscordService:
         if not client:
             self.last_send_errors.append("bot not connected")
             return False
+        from .chatbot_core import split_chat_message
+
+        parts = [message]
+        if len(message) > DISCORD_MESSAGE_LIMIT:
+            parts = split_chat_message(message, DISCORD_MESSAGE_LIMIT, _MESSAGE_MAX_PARTS)
         any_ok = False
         for target in channels:
             channel_id = target.get("channel_id") or ""
@@ -870,7 +880,8 @@ class DiscordService:
                     logger.warning("Discord target %s is not sendable", channel_id)
                     self.last_send_errors.append(f"{channel_id}: not a text channel")
                     continue
-                await channel.send(message)
+                for part in parts:
+                    await channel.send(part)
                 any_ok = True
             except Exception as e:
                 logger.error(
@@ -881,6 +892,15 @@ class DiscordService:
                 )
                 self.last_send_errors.append(f"{channel_id}: {type(e).__name__}: {e}")
         return any_ok
+
+
+def _readable_text(message: Any, text: str) -> str:
+    """*text* with names instead of ids: @Mika, #general, :pog:."""
+    try:
+        clean = message.clean_content
+    except Exception:
+        clean = None
+    return _CUSTOM_EMOJI_RE.sub(r"\1", clean if isinstance(clean, str) else text)
 
 
 def discord_message_fields(message: Any, own_id: Any = None) -> Optional[Dict[str, Any]]:
@@ -901,6 +921,9 @@ def discord_message_fields(message: Any, own_id: Any = None) -> Optional[Dict[st
         "display_name": str(getattr(author, "display_name", "") or ""),
         "user_id": str(getattr(author, "id", "") or ""),
         "message": text,
+        "message_clean": _readable_text(message, text),
+        "attachment_urls": ", ".join(
+            str(a.url) for a in getattr(message, "attachments", None) or () if getattr(a, "url", "")),
         "is_command": is_command,
         # Original case, like Twitch chat (conditions choose case-sensitivity).
         "command": text[1:].split()[0] if is_command and len(text) > 1 else "",

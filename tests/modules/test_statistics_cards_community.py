@@ -114,6 +114,24 @@ def test_support_cards(mgr):
     assert rows(read(mgr, "rewards"), "value", "detail") == [("Hydrate", 1, "50 points")]
 
 
+def test_upgrades_charity_and_jewels(mgr):
+    def event(kind, name, amount, unit="", platform="twitch"):
+        mgr.record_event(kind, username=name, amount=amount, unit=unit, platform=platform)
+
+    event("sub_upgrade", "Ann", 1, "prime")
+    event("sub_upgrade", "Bo", 1, "gift")
+    event("sub_upgrade", "Cy", 1, "prime")
+    event("charity", "Ann", 10, "USD")
+    event("charity", "Bo", 5, "USD")
+    event("jewels", "Kim", 100, platform="youtube")
+    mgr._flush_pending_events()
+    upgrades = read(mgr, "sub_upgrades")
+    assert rows(upgrades, "value") == [("From Prime", 2), ("From a gifted sub", 1)] and upgrades.total == 3
+    assert rows(read(mgr, "charity"), "text", "detail") == [("USD", "$15.00", "2 donations")]
+    assert rows(read(mgr, "top_jewels"), "value") == [("Kim", 100)]
+    assert read(mgr, "sub_tiers").total == 0  # an upgrade isn't counted as a new sub
+
+
 def test_hype_record(mgr):
     store.save_state(mgr, channel_history.HYPE_STATE, {"level": 6, "total": 12850, "when": T0})
     assert [f[:2] for f in read(mgr, "hype_record").facts] == [("Highest level", "6"), ("Points in that train", "12,850")]

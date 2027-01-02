@@ -235,9 +235,100 @@ def test_note_disconnect_paths(monkeypatch):
     assert s.note_disconnect("stranger") is False
     s.note_playing("a", "alerts")
     s.note_playing("b", "alerts")
-    assert s.note_disconnect("a") is False
-    assert s.note_disconnect("b") is True
+    assert s.note_disconnect("a") is False and not s.away  # "b" still shows it
+    assert s.note_disconnect("b") is False and s.away  # it may come back
+    assert s.tick(now=100.5 + aps.RETURN_GRACE_SEC) is True
     assert s.note_disconnect("b") is False  # finished
+
+
+# ---------------------------------------------------------------- tied overlays and refreshed pages
+
+def test_a_page_that_is_done_at_once_waits_for_the_tied_overlay():
+    s = _session(holders=("alerts", "boo game"))
+    assert s.note_complete("a", "alerts", now=100.0) == (True, False)
+    assert s.note_playing("b", "boo%20game", now=100.3)
+    assert s.tick(now=102.0) is False
+    assert s.note_complete("b", "boo game", now=105.0) == (True, True)
+
+
+def test_a_tied_overlay_that_never_comes_does_not_hold_the_queue():
+    s = _session(holders=("alerts", "boo game"))
+    s.note_complete("a", "alerts", now=100.0)
+    assert s.tick(now=s.registration_deadline - 0.1) is False
+    assert s.tick(now=s.registration_deadline) is True
+
+
+def _gone(now=101.0, **kw):
+    s = _session(**kw)
+    s.payload = {"queue_seq": 1}
+    s.note_playing("a", "alerts", now=100.0)
+    assert s.note_disconnect("a", now=now) is False
+    return s
+
+
+def test_a_refreshed_page_gets_the_alert_again_and_then_holds_it():
+    s = _gone()
+    assert s.note_returned("x", "chat", now=101.5) == (None, False)
+    assert s.note_returned("b", "alerts", now=102.0) == ({"queue_seq": 1}, False)
+    s.note_playing("b", "alerts", now=102.1)
+    assert s.note_returned("c", "alerts", now=102.2) == (None, False)  # "b" shows it
+    s.note_progress("b", now=106.5)
+    assert s.tick(now=107.0) is False  # past the wait, still playing
+    assert s.note_complete("b", "alerts", now=107.5) == (True, True)
+
+
+def test_a_page_that_comes_back_after_the_alert_only_frees_the_queue():
+    s = _gone(now=105.2)  # shown for its whole duration
+    assert s.tick(now=106.0) is False
+    assert s.note_returned("b", "alerts", now=106.5) == (None, True)
+
+
+def test_a_page_that_never_reports_playing_does_not_hold_the_queue():
+    s = _gone()
+    assert s.note_returned("b", "alerts", now=102.0)[0]
+    assert s.tick(now=102.0 + aps.RETURN_GRACE_SEC) is True
+
+
+def test_a_page_that_keeps_reloading_gets_the_alert_a_few_times_only():
+    s = _gone()
+    for turn in range(aps.MAX_RESENDS):
+        assert s.note_returned(f"p{turn}", "alerts", now=102.0 + turn)[0]
+        s.note_playing(f"p{turn}", "alerts", now=102.0 + turn)
+        s.note_disconnect(f"p{turn}", now=102.5 + turn)
+    assert s.note_returned("last", "alerts", now=105.0) == (None, True)
+
+
+def test_a_page_that_lost_its_connection_keeps_its_place():
+    s = _gone()
+    assert s.note_progress("b", "chat", now=102.0) is False
+    assert s.note_progress("b", "alerts", now=102.0) is True  # new connection, same page
+    assert s.note_returned("b", "alerts", now=102.1) == (None, False)
+    assert s.note_complete("b", "alerts", now=103.0) == (True, True)
+
+
+def test_the_page_that_only_holds_a_tied_alert_is_not_sent_it_again():
+    s = _session(holders=("alerts", "boo"))
+    s.payload = {"queue_seq": 1}
+    s.note_playing("a", "alerts", now=100.0)
+    s.note_playing("b", "boo", now=100.0)
+    s.note_disconnect("a", now=101.0)
+    assert s.note_returned("a2", "alerts", now=102.0) == (None, False)
+    s.note_disconnect("b", now=102.0)
+    assert s.note_returned("b2", "boo", now=102.5)[0]  # the one people see
+
+
+def test_a_skip_ends_the_wait():
+    s = _gone()
+    assert s.force_finish("skip") and s.note_returned("b", "alerts", now=102.0) == (None, False)
+
+
+def test_keep_payload_only_for_the_current_alert():
+    s = aps.begin_session(4, ["alerts"], 5.0)
+    aps.keep_payload({"queue_seq": 3})
+    aps.keep_payload("x")
+    assert s.payload is None
+    aps.keep_payload({"queue_seq": 4})
+    assert s.payload == {"queue_seq": 4}
 
 
 # ---------------------------------------------------------------- module session API

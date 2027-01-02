@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 import asyncio
 import contextlib
 import threading
+import time
 import types
 from dataclasses import dataclass
 from datetime import datetime
@@ -185,7 +186,11 @@ class FakeLoop:
         self.run_error = run_error
         self.close_error = close_error
         self.tasks = []
+        self.soon = []
         self.closed = False
+
+    def call_soon(self, fn, *args):
+        self.soon.append(fn)
 
     def create_task(self, coro):
         coro.close()
@@ -1161,3 +1166,95 @@ def test_rename_scene_only_touches_its_own_actions(env):
     env.m._load_failed = True
     env.mp.setattr(env.m, "_recover_after_failed_load", lambda: False)
     assert env.m.rename_scene("stage", "main") is False
+
+
+# --------------------------------------------------------------------------- events that come in while starting
+
+
+def _start_on_a_thread(m):
+    loop = asyncio.new_event_loop()
+    m.connector_loop = loop
+    m._reset_event_pipeline(loop)
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    return loop, thread
+
+
+def _wait(check):
+    for _ in range(500):
+        if check():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_events_held_during_the_start_run_in_order(env):
+    m = env.m
+    seen = []
+
+    async def single(event):
+        seen.append(event["n"])
+
+    env.mp.setattr(m, "_process_single_event", single)
+    assert m.hold_event({"n": 1})  # before start()
+    env.mp.setattr(m, "load_connectors", lambda: m.hold_event({"n": 2}) and None)
+    m.start()
+    assert not m._schedule_event_on_connector_loop({"n": 0})  # no loop yet: the caller holds it
+    assert m.hold_event({"n": 3})
+    loop, thread = _start_on_a_thread(m)
+    try:
+        assert _wait(lambda: len(seen) == 3)
+        assert m.hold_event({"n": 4})  # the loop came up between the check and the hold
+        assert _wait(lambda: len(seen) == 4)
+        assert seen == [1, 2, 3, 4]
+    finally:
+        m.is_running = False
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(5)
+
+
+def test_a_loop_that_is_up_first_waits_for_the_connectors_to_be_read(env):
+    m = env.m
+    seen = []
+
+    async def single(event):
+        seen.append((event["n"], sorted(m.connectors)))
+
+    def load():
+        assert not m._schedule_event_on_connector_loop({"n": 1})
+        m.hold_event({"n": 1})
+        time.sleep(0.05)
+        m.connectors["c"] = SimpleNamespace(enabled=False)
+
+    env.mp.setattr(m, "_process_single_event", single)
+    env.mp.setattr(m, "load_connectors", load)
+    loop, thread = _start_on_a_thread(m)
+    try:
+        m.start()
+        assert _wait(lambda: seen)
+        assert seen == [(1, ["c"])]
+    finally:
+        m.connectors.clear()
+        m.is_running = False
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(5)
+
+
+def test_held_events_are_bounded_get_stale_and_end_with_stop(env):
+    m = env.m
+    for n in range(cm.MAX_HELD_EVENTS + 5):
+        m.hold_event({"n": n})
+    assert len(m._held_events) == cm.MAX_HELD_EVENTS and m._held_events[0][1] == {"n": 5}
+    m._held_events.clear()
+    m._held_events.append((time.monotonic() - cm.HELD_EVENT_SECONDS - 1, {"n": "old"}))
+    m._held_events.append((time.monotonic(), {"n": "new"}))
+
+    async def replay():
+        m.is_running, m.event_queue = True, asyncio.Queue()
+        m._replay_held_events()
+        return m.event_queue.get_nowait(), m.event_queue.empty()
+
+    assert run(replay()) == ({"n": "new"}, True)
+    m.hold_event({"n": 1})
+    run(m.stop())
+    assert not m._held_events and m.hold_event({"n": 2}) is False

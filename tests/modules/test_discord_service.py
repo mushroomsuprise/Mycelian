@@ -1152,6 +1152,23 @@ def test_recap_sent_once_when_all_platforms_go_offline(monkeypatch):
     assert ann.send_recap(0, 10_000) is False
 
 
+def test_the_recap_doesnt_use_the_title_of_an_older_stream(monkeypatch):
+    from modules import discord_service as ds
+
+    posted = []
+    monkeypatch.setattr(ds, "post_recap", lambda start, end, title="": posted.append(title) or True)
+    monkeypatch.setattr(ds, "_helix_twitch_is_live", lambda: False)
+    monkeypatch.setattr(ds.state_manager, "get_discord_data", lambda: ds.DiscordData(recap_enabled=True))
+    clock = [10_000.0]
+    monkeypatch.setattr(ds.time, "time", lambda: clock[0])
+    ann = ds.GoLiveAnnouncer()
+    for platform, title in (("youtube", "Frog hour"), ("twitch", "")):
+        ann.on_platform_live(platform, title=title)
+        clock[0] += 3600
+        ann.on_platform_offline(platform)
+    assert posted == ["Frog hour", ""]
+
+
 def test_discord_triggers_match():
     from modules.connector_core import TriggerType
     from modules.connector_triggers import create_trigger

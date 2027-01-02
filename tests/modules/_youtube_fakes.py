@@ -63,7 +63,8 @@ class FakeState:
 
 
 class Resp:
-    def __init__(self, status=200, payload=None, text="", json_error=None):
+    def __init__(self, status=200, payload=None, text="", json_error=None, headers=None):
+        self.headers = headers or {}
         self.status_code = status
         self._payload = payload
         self.text = text
@@ -108,6 +109,8 @@ class FakeClock:
 
     def time(self):
         return self.now
+
+    monotonic = time
 
     def sleep(self, s):
         self.sleeps.append(s)

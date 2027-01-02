@@ -55,7 +55,7 @@ def test_every_list_and_chart_of_the_tab_can_be_picked():
 
 
 def test_services_that_are_not_connected_offer_nothing():
-    assert not {"top_cheerers", "clip_top", "rewards"} & set(keys(parts.lists(("kick",)))) and "top_kicks" in keys(parts.lists(("kick",)))
+    assert not {"top_cheerers", "clip_top", "sub_upgrades"} & set(keys(parts.lists(("kick",)))) and "top_kicks" in keys(parts.lists(("kick",)))
     assert "clips" not in keys(parts.tiles(("kick",))) and "followers" not in keys(parts.charts(("kick",)))
     assert keys(parts.lists(())) == keys(parts.lists(ALL))  # nothing connected: everything
 

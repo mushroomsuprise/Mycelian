@@ -14,7 +14,7 @@
 <tr><td>API key</td><td><strong>Chatbot variables</strong> for the latest video, globally and per channel.</td></tr>
 <tr><td>API key</td><td><strong>Playlist filter</strong>: skip videos from playlists you name.</td></tr>
 <tr><td>OAuth</td><td><strong>Live chat</strong>: read your active broadcast's chat and post chatbot replies.</td></tr>
-<tr><td>OAuth</td><td><strong>Alerts</strong>: memberships become sub, resub and gift sub alerts; Super Chats and Super Stickers become donation alerts. They use the same alert configs as Twitch.</td></tr>
+<tr><td>OAuth</td><td><strong>Alerts</strong>: memberships become sub, resub and gift sub alerts; Super Chats and Super Stickers become donation alerts; Jewels gifts play the bits alert. They use the same alert configs as Twitch.</td></tr>
 </tbody>
 </table></div>
 
@@ -110,6 +110,12 @@
 
 <p>YouTube chat messages are <strong>off by default</strong> in the chat overlay. In the chat template's Source Settings, turn on <strong>Enable YouTube Chat</strong> (<code>EnableYouTubeChat</code> in <code>chat.json</code>). Membership and Super Chat alerts still fire when it is off.</p>
 
+<h3>Which messages count</h3>
+
+<p>Like on Twitch, only what is sent while you are live and Mycelian is open counts. Messages and Super Chats from the waiting room, or from before you opened Mycelian, are never shown, played or counted. If your internet drops for a moment, what was sent in between still arrives once.</p>
+
+<p>The <a href="help:chatbot_moderation">chat filters</a> also check YouTube messages. A message they catch is hidden and runs no commands. You, your moderators and the bot account are never filtered. Messages that are deleted in YouTube chat, and those of a viewer who is banned or timed out, disappear from your overlays too.</p>
+
 <h3>Event mapping</h3>
 
 <div class="hx-table-wrap"><table>
@@ -117,15 +123,21 @@
 <tbody>
 <tr><td>Text message</td><td>Chat overlay (if Enable YouTube Chat is on)</td></tr>
 <tr><td>New membership</td><td>Sub alert (feed: Membership)</td></tr>
+<tr><td>Membership upgrade</td><td>Sub alert with its own text in the feed. Not counted as a new member in the statistics</td></tr>
 <tr><td>Member milestone</td><td>Resub alert (feed: Member Milestone)</td></tr>
 <tr><td>Gift memberships</td><td>Gift sub alert (feed: Gift Membership)</td></tr>
 <tr><td>Super Chat / Super Sticker</td><td>Donation alert (feed: Super Chat / Super Sticker)</td></tr>
+<tr><td>Jewels gift</td><td>Bits alert for the number of Jewels (feed: Jewels). When someone sends the same gift several times in a row, each alert counts only the new ones</td></tr>
 </tbody>
 </table></div>
 
 <h3>Permission</h3>
 
 <p>Live chat uses the <code>youtube.force-ssl</code> scope so Mycelian can <strong>read</strong> live chat and <strong>send</strong> chatbot replies. If you connected earlier with read-only access, click the {{icon:logout}} <strong>Disconnect</strong> icon on the live chat card, then <strong>Connect</strong> to grant it.</p>
+
+<h3>Long replies</h3>
+
+<p>YouTube takes up to 200 characters per chat message. Mycelian sends a longer reply as up to five messages.</p>
 
 <h2>Bot account</h2>
 

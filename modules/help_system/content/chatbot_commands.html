@@ -1,4 +1,4 @@
-<p class="hx-lead">A command is a word that starts with <code>!</code>. When someone types it in Twitch chat, the chatbot posts your reply. Replies can include <a href="help:chatbot_variables">variables</a> such as the viewer's name, the words they typed after the command, or live Twitch info like how long they have followed.</p>
+<p class="hx-lead">A command is a word that starts with <code>!</code>. When someone types it in Twitch, Kick or YouTube chat, the chatbot posts your reply. Replies can include <a href="help:chatbot_variables">variables</a> such as the viewer's name, the words they typed after the command, or live Twitch info like how long they have followed.</p>
 
 <div class="hx-meta">
   <span>{{icon:schedule}} About 3 minutes</span>
@@ -230,7 +230,7 @@
   <li data-n="1">The command (no spaces; the <code>!</code> and capitals are dropped for you), its aliases, who can use it, the cooldown, the use limit and the type. See the next two sections.</li>
   <li data-n="2">Each input gives a word a name. Here the first word becomes <code>{target}</code>; if the viewer types nothing after the command, <code>{target}</code> is <code>{username}</code>. The <em>Viewers type</em> line shows the result.</li>
   <li data-n="3">An optional Twitch lookup. Its <em>Gives you</em> chips are the variables it adds, and the last row is the text posted instead when it fails. See <strong>Twitch lookups</strong> below.</li>
-  <li data-n="4">The reply, with a live preview using sample values. <strong>Send to</strong> picks Twitch and/or YouTube, <strong>Channel</strong> adds Discord channels, and <strong>Show as banner</strong> shows the reply on the chat overlay banner instead of posting it.</li>
+  <li data-n="4">The reply, with a live preview using sample values. <strong>Send to</strong> picks Twitch, YouTube and Kick, <strong>Channel</strong> adds Discord channels, and <strong>Show as banner</strong> shows the reply on the chat overlay banner instead of posting it.</li>
   <li data-n="5"><strong>Variables</strong> lists everything this command can use, with example values. Click one to insert it where your cursor was; {{icon:tune}} picks a date format. <strong>New custom variable</strong> opens the builder (see <a href="help:chatbot_variables">Chatbot Variables</a>). The panel is hidden when the window is narrow.</li>
   <li data-n="6">The status names the first problem, such as <em>Type the command viewers use.</em>, <em>!dc is already used by “Discord link”.</em> or <em>Write the reply.</em> <strong>Save &amp; test</strong> saves, then tests with sample data.</li>
 </ol>
@@ -391,7 +391,7 @@ Reply:   Reset !{target_command} (was {target_count})</code></pre>
 
 <details class="hx-details">
   <summary>Nothing happens when I type the command</summary>
-  <p>Check that the card is on, the message starts with <code>!</code> and the command has no typo, and that Twitch is connected. Commands only listen to <strong>Twitch</strong> chat; YouTube chat does not trigger them, even when YouTube is in <strong>Send to</strong>. A blocked command is silent too: check <strong>Who can use it</strong>, the cooldown and the limit, and whether a lookup failed with an empty fallback.</p>
+  <p>Check that the card is on, the message starts with <code>!</code> and the command has no typo, and that the platform is connected. Commands work in <strong>Twitch</strong>, <strong>Kick</strong> and <strong>YouTube</strong> chat. For Kick and YouTube, check that <strong>Chatbot commands</strong> is on in Settings → Kick or Settings → YouTube (on YouTube it is off until you turn it on). The reply always goes to the chat the command was typed in, and also to the chats picked under <strong>Send to</strong>. A blocked command is silent too: check <strong>Who can use it</strong>, the cooldown and the limit, and whether a lookup failed with an empty fallback.</p>
 </details>
 
 <details class="hx-details">
@@ -401,7 +401,15 @@ Reply:   Reset !{target_command} (was {target_count})</code></pre>
 
 <details class="hx-details">
   <summary>My reply is very long</summary>
-  <p>Twitch allows 500 characters per message. The editor warns when the preview is longer, and the bot splits it at word breaks into up to 3 messages; anything beyond that is cut off and ends with <em>…</em>.</p>
+  <p>Each chat has its own limit. The bot splits a longer reply at word breaks into several messages; anything beyond that is cut off and ends with <em>…</em>. The editor warns under the preview for each chat you picked.</p>
+  <div class="hx-table-wrap"><table>
+  <thead><tr><th>Chat</th><th>Characters per message</th><th>Most messages for one reply</th></tr></thead>
+  <tbody>
+  <tr><td>Twitch</td><td>500</td><td>3</td></tr>
+  <tr><td>Kick</td><td>500</td><td>3</td></tr>
+  <tr><td>YouTube</td><td>200</td><td>5</td></tr>
+  <tr><td>Discord</td><td>2,000</td><td>5</td></tr>
+  </tbody></table></div>
 </details>
 
 <details class="hx-details">
