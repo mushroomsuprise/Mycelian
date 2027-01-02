@@ -137,20 +137,27 @@
         const refreshBtn = document.getElementById('refresh-goals');
         const testConnectionBtn = document.getElementById('test-connection');
 
-        document.addEventListener('DOMContentLoaded', function () {
+        document.addEventListener('DOMContentLoaded', async function () {
             setupEventListeners();
-            readSettingsFromComponents();
+            await mycelianLoadSettings(applySettings);
             loadGames();
         });
 
-        function setupEventListeners() {
-            const serverUrlField = document.querySelector('[setting="serverUrl"]');
-            if (serverUrlField) {
-                serverUrlField.addEventListener('change', function () {
-                    currentSettings.serverUrl = this.value;
-                    loadGames();
-                });
+        function applySettings(settings) {
+            currentSettings = settings;
+            currentSettings.serverUrl = settings.serverUrl || '127.0.0.1:5000';
+            if (availableGames.length) {
+                populateGameSelect();
             }
+        }
+
+        function setupEventListeners() {
+            mycelianOnServerChange(function (serverUrl) {
+                if (serverUrl !== currentSettings.serverUrl) {
+                    currentSettings.serverUrl = serverUrl;
+                    loadGames();
+                }
+            });
 
             gameSelect.addEventListener('change', function () {
                 const option = this.options[this.selectedIndex];
@@ -177,20 +184,6 @@
             return document.getElementById(id);
         }
 
-        function readSettingsFromComponents() {
-            const serverUrlField = document.querySelector('[setting="serverUrl"]');
-            if (serverUrlField && serverUrlField.value) {
-                currentSettings.serverUrl = serverUrlField.value;
-            }
-            [['gameKey', 'gameKeySetting'], ['gameTitle', 'gameTitleSetting'], ['goalId', 'goalIdSetting'],
-             ['goalName', 'goalNameSetting']].forEach(function (pair) {
-                const field = settingField(pair[1]);
-                if (field && field.value) {
-                    currentSettings[pair[0]] = field.value;
-                }
-            });
-        }
-
         function saveSettings() {
             [['gameKey', 'gameKeySetting'], ['gameTitle', 'gameTitleSetting'], ['goalId', 'goalIdSetting'],
              ['goalName', 'goalNameSetting']].forEach(function (pair) {
@@ -210,9 +203,7 @@
         }
 
         function serverBase() {
-            const serverUrlField = document.querySelector('[setting="serverUrl"]');
-            const serverUrl = (serverUrlField && serverUrlField.value) || currentSettings.serverUrl || '127.0.0.1:5000';
-            const { host, port } = parseServerUrl(serverUrl);
+            const { host, port } = parseServerUrl(mycelianServerUrl());
             return `http://${host}:${port}`;
         }
 
@@ -300,22 +291,6 @@
             if (currentSettings.goalId && game.goals.some(function (g) { return g.id === currentSettings.goalId; })) {
                 goalSelect.value = currentSettings.goalId;
             }
-        }
-
-        if (typeof $SD !== 'undefined' && typeof $SD.on === 'function') {
-            $SD.on('didReceiveSettings', function (settings) {
-                const newSettings = settings || {};
-                if (!newSettings.serverUrl) {
-                    newSettings.serverUrl = '127.0.0.1:5000';
-                }
-                currentSettings = newSettings;
-                readSettingsFromComponents();
-                if (availableGames.length === 0) {
-                    loadGames();
-                } else {
-                    populateGameSelect();
-                }
-            });
         }
     </script>
 </body>

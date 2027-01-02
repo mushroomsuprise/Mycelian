@@ -23,6 +23,7 @@ from urllib.parse import urlencode
 import requests
 
 from . import api_usage
+from .game_tracker.models import percent_done
 from .hub_safe_lock import HubSafeRLock
 from .steam_data import SteamData
 
@@ -489,7 +490,7 @@ class SteamClient:
         data.has_achievements = True
         data.current_game_achievements = merged
         data.achievement_counts = {"unlocked": len(unlocked), "total": len(merged)}
-        data.current_game_progress = round(len(unlocked) * 100 / len(merged)) if merged else None
+        data.current_game_progress = percent_done(len(unlocked), len(merged)) if merged else None
 
         names = {a["api_name"] for a in unlocked}
         known = self._known_unlocked.get(appid)

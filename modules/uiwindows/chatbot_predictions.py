@@ -186,6 +186,7 @@ class PredictionsPanel(ChatbotPanel):
             self._render_empty()
             return
         manager = get_prediction_manager()
+        self._note_shown(manager.stored_unread)
         config = manager.get_config(self.template)
         snapshot = manager.get_overlay_state(self.template)
         self._status = str(snapshot.get("status") or "idle")
@@ -309,6 +310,9 @@ class PredictionsPanel(ChatbotPanel):
             return
         if not self.template:
             return
+        if self._shown_unread and not manager.stored_unread:
+            self._render()  # the saved setup could be read after all
+            return
         snapshot = manager.get_overlay_state(self.template)
         status = str(snapshot.get("status") or "idle")
         if status != self._status:
@@ -380,24 +384,35 @@ class PredictionsPanel(ChatbotPanel):
                 "Remove").set_enabled(total > tp.OUTCOMES_MIN)
 
         def save(_=None) -> None:
-            get_prediction_manager().rename_outcome(self.template, oid, name.value or "")
+            if (name.value or "") != (outcome.get("name") or "") and not self._blocked():
+                get_prediction_manager().rename_outcome(self.template, oid, name.value or "")
+                outcome["name"] = name.value or ""
 
         name.on("blur", save)
         name.on("keydown.enter", save)
 
+    def _blocked(self) -> bool:
+        return self._save_blocked(get_prediction_manager().stored_unread, self._render)
+
     def _add_outcome(self) -> None:
+        if self._blocked():
+            return
         ok, msg = get_prediction_manager().add_outcome(self.template)
         if not ok:
             _warn(msg)
         self._render()
 
     def _remove_outcome(self, oid: str) -> None:
+        if self._blocked():
+            return
         ok, msg = get_prediction_manager().remove_outcome(self.template, oid)
         if not ok:
             _warn(msg)
         self._render()
 
     def _save(self, **updates: Any) -> None:
+        if self._blocked():
+            return
         manager = get_prediction_manager()
         manager.update_config(self.template, **updates)
         if self._status not in LIVE:

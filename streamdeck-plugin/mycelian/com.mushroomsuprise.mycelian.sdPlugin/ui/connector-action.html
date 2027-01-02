@@ -162,14 +162,12 @@
         }
 
         function setupEventListeners() {
-            const serverUrlField = document.querySelector('[setting="serverUrl"]');
-            if (serverUrlField) {
-                serverUrlField.addEventListener('change', function () {
-                    currentSettings.serverUrl = this.value;
-                    saveSettings();
+            mycelianOnServerChange(function (serverUrl) {
+                if (serverUrl !== currentSettings.serverUrl) {
+                    currentSettings.serverUrl = serverUrl;  // the field saves itself
                     loadConnectors();
-                });
-            }
+                }
+            });
 
             connectorSelect.addEventListener('change', function () {
                 const option = this.options[this.selectedIndex];
@@ -301,8 +299,7 @@
         }
 
         async function testServerConnection() {
-            const serverUrl = currentSettings.serverUrl || '127.0.0.1:5000';
-            const { host, port } = parseServerUrl(serverUrl);
+            const { host, port } = parseServerUrl(mycelianServerUrl());
             showConnectionStatus('Testing connection...', 'info');
 
             try {

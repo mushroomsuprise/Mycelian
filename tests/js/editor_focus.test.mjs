@@ -305,3 +305,71 @@ test("VS7/VS8/A12: plain words for the New template alert cards, Custom code int
     const tip = zoom.getAttribute("title") || zoom.getAttribute("data-ss-tip") || "";
     // Written the Ctrl way in editor.html and turned into Mac keys on a Mac, like the other zoom tips.
     assert.equal(tip, s.win.SporeUI.isMac ? "Back to 100% (⌘0 or ⇧0)" : "Back to 100% (Ctrl+0 or Shift+0)");});
+
+/* ------------------------------------------------------------------ a field that is still being typed in */
+
+/* Type without leaving the field. Like WebKit (the Mac app), the test DOM fires no change when a field is removed. */
+function typeIn(s, field, value) {
+    assert.ok(field, "the field");
+    changeOnBlur(s.win, field);
+    field.focus();
+    field.value = value;
+    field.dispatchEvent(new s.win.Event("input", { bubbles: true }));
+}
+const stageNode = (s, id) => s.$('#ss-stage .ss-element[data-spore-id="' + id + '"]');
+const press = (s, target, init = {}) => fire(s.win, target, "mousedown", Object.assign({ button: 0, buttons: 1, clientX: 400, clientY: 100 }, init));
+async function twoBlocks() {
+    const s = await blank();
+    const a = await s.add("text", 10, 10, { text: "A" });
+    const b = await s.add("text", 400, 100, { text: "B" });
+    s.select(a.id);
+    return { s, a, b, host: s.$("#ss-properties-host") };
+}
+
+test("clicking another block saves what was being typed, to the block it was typed for", async () => {
+    const { s, a, b, host } = await twoBlocks();
+    typeIn(s, host.querySelector("textarea"), "Hello stream");
+    press(s, stageNode(s, b.id));
+    fire(s.win, s.doc, "mouseup", { button: 0, clientX: 400, clientY: 100 });
+    assert.equal(s.E.state.selectedId, b.id);
+    assert.deepEqual([a.props.text, b.props.text], ["Hello stream", "B"]);
+    assert.equal(s.E.state.dirty, true);
+});
+
+test("a typed size redraws the canvas under the press: the same press still selects and drags the other block", async () => {
+    const { s, a, b, host } = await twoBlocks();
+    const old = stageNode(s, b.id);
+    typeIn(s, control(host, "W"), "333");
+    press(s, old);
+    assert.equal(a.size.w, 333);
+    assert.notEqual(stageNode(s, b.id), old, "redrawn");
+    assert.equal(s.E.state.selectedId, b.id);
+    const x0 = b.position.x;
+    fire(s.win, s.doc, "mousemove", { clientX: 430, clientY: 100, buttons: 1, altKey: true });
+    assert.equal(stageNode(s, b.id).style.left, x0 + 30 + "px", "the block on the page moves, not the old copy");
+    fire(s.win, s.doc, "mouseup", { button: 0, clientX: 430, clientY: 100, altKey: true });
+    assert.equal(b.position.x, x0 + 30);
+});
+
+test("a typed size, then a press on a resize handle: resizing goes on from that size", async () => {
+    const { s, a, host } = await twoBlocks();
+    typeIn(s, control(host, "W"), "300");
+    press(s, stageNode(s, a.id).querySelector('[data-handle="e"]'), { clientX: 310, clientY: 20 });
+    assert.equal(a.size.w, 300);
+    fire(s.win, s.doc, "mousemove", { clientX: 340, clientY: 20, buttons: 1, altKey: true });
+    fire(s.win, s.doc, "mouseup", { button: 0, clientX: 340, clientY: 20, altKey: true });
+    assert.equal(a.size.w, 330);
+});
+
+test("a right click on empty canvas and a redraw from elsewhere keep what was being typed", async () => {
+    const { s, a, host } = await twoBlocks();
+    typeIn(s, host.querySelector("textarea"), "One");
+    press(s, s.$("#ss-stage"), { button: 2, buttons: 2, clientX: 700, clientY: 390 });
+    assert.equal(s.E.state.selectedId, null);
+    assert.equal(a.props.text, "One");
+    s.select(a.id);
+    typeIn(s, host.querySelector("textarea"), "Two");
+    s.E.renderInspector();
+    assert.equal(a.props.text, "Two");
+    assert.equal(host.querySelector("textarea").value, "Two");
+});

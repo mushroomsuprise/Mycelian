@@ -1177,7 +1177,7 @@
             "value": 0,
             "min": 0,
             "max": 100000,
-            "description": "Starting number of bits"
+            "description": "Number of bits the bar starts with. Changing it starts the bar over."
         },
         {
             "type": "number",
@@ -1249,6 +1249,19 @@
             "description": "Process test alerts (disable to skip all test processing)"
         }
     ],
+    "dynamic_controls": {
+        "elements": [
+            {
+                "type": "button",
+                "id": "reset_bar",
+                "label": "Reset the bar",
+                "description": "Start over from the default values in Source Settings",
+                "button_text": "Reset",
+                "action": "reset",
+                "data": {}
+            }
+        ]
+    },
     "connector_actions": {
         "add_bits": {
             "action_name": "Add bits",
@@ -1279,6 +1292,11 @@
                     "description": "Amount of bits to remove from the bar"
                 }
             ]
+        },
+        "reset": {
+            "action_name": "Reset the bar",
+            "trigger": "reset",
+            "elements": []
         }
     }
 }

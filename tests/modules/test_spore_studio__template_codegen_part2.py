@@ -5,6 +5,7 @@ the public JSON config, dynamic controls, the template logger and compile_model.
 
 from __future__ import annotations
 
+import html as htmllib
 import re
 import sys
 from pathlib import Path
@@ -558,3 +559,20 @@ def test_real_instant_template_switched_to_queue_gets_the_queue_boilerplate(name
     assert "socket.on('next_alert'" in html and "sporeProcessNext" in html
     assert "socket.on('instant_alert'" not in html
     assert f'data-mycelian-template="{name}"' in html
+
+
+def test_timer_text_settings_hidden_from_source_settings_are_escaped_once():
+    hidden = {k: False for k in ("end_scene", "format", "mode", "start_seconds", "limit_seconds", "auto_start")}
+    for expose in ({}, hidden):
+        out, _ = _render(_model([{"id": "t", "type": "timer", "source_settings_expose": expose,
+                                  "props": {"end_scene": "Q&A <1> \"it's\"", "format": "{mm}&{ss}"}}]))
+        tag = re.search(r'<div id="t"[^>]*>', out).group(0)
+        attrs = {k: htmllib.unescape(v) for k, v in re.findall(r'([\w-]+)="([^"]*)"', tag)}
+        assert attrs["data-spore-timer-end-scene"] == "Q&A <1> \"it's\""
+        assert attrs["data-spore-timer-format"] == "{mm}&{ss}"
+
+
+def test_list_row_spacing_zero_hidden_from_source_settings():
+    out, _ = _render(_model([{"id": "l", "type": "list", "source_settings_expose": {"row_gap": False},
+                              "props": {"row_gap": 0}}]))
+    assert 'data-spore-list-gap="0"' in out

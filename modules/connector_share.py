@@ -13,6 +13,7 @@ webhook key and the connector's last error. Import never trusts the file:
 * every connector, trigger and action gets a new ID, and the name is made unique;
 * imported connectors start switched off;
 * a webhook trigger gets a fresh key;
+* actions that run or switch another connector of the file point at its imported copy;
 * connectors with a trigger this version doesn't know are skipped, and actions it
   doesn't know are dropped, each with a plain reason;
 * actions that can touch this computer (run a command, write a file, web request,
@@ -43,6 +44,9 @@ RISKY_ACTIONS = {
     "api_call": "Web request",
     "key_press": "Press keys",
 }
+
+# Actions with a ``connector`` (an ID, or a name in old data) that they run or switch.
+LINK_ACTIONS = ("run_connector", "set_connector_enabled")
 
 _RUNTIME_KEYS = ("last_triggered", "trigger_count")
 
@@ -197,10 +201,40 @@ def unique_name(base: str, taken: set) -> str:
     return f"{base} ({n})"
 
 
-def prepare_for_install(data: Dict[str, Any], taken_names: set) -> Dict[str, Any]:
+def _links(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The actions of a stored connector that run or switch a connector."""
+    return [a for a in data.get("actions") or []
+            if isinstance(a, dict) and a.get("action_type") in LINK_ACTIONS and str(a.get("connector") or "").strip()]
+
+
+def _link_key(ref: Any, connectors: List[Dict[str, Any]]) -> Optional[int]:
+    """Which of *connectors* an action means, by ID or else by name (like the action itself); None: none of them."""
+    ref = str(ref).strip()
+    by_id = [i for i, c in enumerate(connectors) if str(c.get("connector_id") or "") == ref]
+    by_name = [i for i, c in enumerate(connectors) if str(c.get("name") or "").casefold() == ref.casefold()]
+    return next(iter(by_id + by_name), None)
+
+
+def relink(data: Dict[str, Any], connectors: List[Dict[str, Any]], new_ids: List[str]) -> None:
+    """Point *data*'s actions at the copies (*new_ids*) of *connectors*. Links to other connectors stay."""
+    for action in _links(data):
+        index = _link_key(action["connector"], connectors)
+        if index is not None:
+            action["connector"] = new_ids[index]
+
+
+def broken_links(preview: ImportPreview, known: Iterable[str]) -> List[str]:
+    """Names of connectors that run or switch one that is neither in the file nor in *known* (IDs and names here)."""
+    here = {str(k).casefold() for k in known}
+    return [str(c.get("name") or "") for c in preview.connectors
+            if any(_link_key(a["connector"], preview.connectors) is None and str(a["connector"]).strip().casefold() not in here
+                   for a in _links(c))]
+
+
+def prepare_for_install(data: Dict[str, Any], taken_names: set, new_id: str = "") -> Dict[str, Any]:
     """New IDs, unique name, switched off, fresh webhook key, no run history."""
     out = deepcopy(data)
-    new_id = str(uuid.uuid4())
+    new_id = new_id or str(uuid.uuid4())
     out["connector_id"] = new_id
     out["name"] = unique_name(str(out.get("name") or ""), taken_names)
     out["enabled"] = False
@@ -228,8 +262,10 @@ def install(preview: ImportPreview, manager: Any) -> Tuple[List[str], List[Tuple
     taken = {getattr(c, "name", "") for c in manager.get_all_connectors().values()}
     added: List[str] = []
     failed: List[Tuple[str, str]] = []
-    for data in preview.connectors:
-        prepared = prepare_for_install(data, taken)
+    new_ids = [str(uuid.uuid4()) for _ in preview.connectors]
+    for data, new_id in zip(preview.connectors, new_ids):
+        prepared = prepare_for_install(data, taken, new_id)
+        relink(prepared, preview.connectors, new_ids)
         connector = manager.connector_from_dict(prepared)
         if connector is None:
             failed.append((prepared["name"], "its settings couldn't be read"))
@@ -261,8 +297,8 @@ def add_folder(layout: Dict[str, Any], name: str, connector_ids: List[str]) -> D
     return layout
 
 
-def describe_preview(preview: ImportPreview) -> List[str]:
-    """Plain lines for the confirm dialog."""
+def describe_preview(preview: ImportPreview, known: Iterable[str] = ()) -> List[str]:
+    """Plain lines for the confirm dialog. *known*: IDs and names of the connectors that are here already."""
     lines: List[str] = []
     n = len(preview.connectors)
     lines.append(f"{n} connector{'s' if n != 1 else ''} will be added, switched off.")
@@ -272,6 +308,11 @@ def describe_preview(preview: ImportPreview) -> List[str]:
     if preview.dropped_actions:
         kinds = sorted({kind for _n, kind in preview.dropped_actions})
         lines.append(f"{len(preview.dropped_actions)} action(s) this version doesn't know were left out ({', '.join(kinds)}).")
+    broken = broken_links(preview, known)
+    if broken:
+        names = ", ".join(f"“{n}”" for n in broken[:5]) + (f" and {len(broken) - 5} more" if len(broken) > 5 else "")
+        lines.append(f"{names} run{'s' if len(broken) == 1 else ''} or switch{'es' if len(broken) == 1 else ''} a connector that "
+                     "isn't in this file. Pick another one in that action after importing.")
     return lines
 
 

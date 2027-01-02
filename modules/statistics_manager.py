@@ -1014,6 +1014,15 @@ class StatisticsManager:
         """Return a connection to the statistics DB pool."""
         if conn is None:
             return
+        # A write that failed leaves its transaction open, and every later write on this
+        # connection would fail (same as SQLDatabase._return_connection).
+        try:
+            if conn.in_transaction:
+                conn.rollback()
+        except Exception:
+            logger.debug("Dropping a statistics connection that couldn't roll back", exc_info=True)
+            conn.close()
+            return
         with self._stats_db_pool_lock:
             if len(self._stats_db_pool) < self._stats_db_pool_size:
                 self._stats_db_pool.append(conn)
@@ -2295,7 +2304,11 @@ class StatisticsManager:
                 self._return_stats_db_connection(conn)
         return sorted({self.current_name(name) for name in usernames})
 
+    @_stats_data_locked
     def _wins_by_viewer(self) -> Dict[str, int]:
+        if self.viewers.has_moves:
+            self._flush_pending_events()  # a renamed viewer's rows must be under the new name first
+        self._ensure_giveaway_wins_resident()
         wins: Dict[str, int] = {}
         for name, count in self.data.giveaways.user_wins.items():
             label = self.current_name(name)
@@ -3987,6 +4000,7 @@ class StatisticsManager:
                 # Get connector count dynamically from connector_manager
                 "connectors_created": self._get_connector_count(),
                 "connectors_triggered": self.data.connectors.connectors_triggered,
+                "different_triggered": len(self.data.connectors.connector_stats),
                 "total_triggers": self.data.connectors.total_triggers,
             },
             "chatbot": {

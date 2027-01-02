@@ -430,7 +430,8 @@ def test_load_restores_open_poll_and_schedules_timer(env, clock):
     assert set(m._templates) == {"live", "expired", "permanent"}
     assert m._templates["expired"]["runtime"]["status"] == "idle"
     assert m._templates["permanent"]["runtime"]["status"] == "open"
-    assert m._templates["permanent"]["runtime"]["ends_at"] is None
+    # Started with a timer; "Until I stop it" was picked later, for the next poll.
+    assert m._templates["permanent"]["runtime"]["ends_at"] == 5000
     timer = m._timers["live"]
     assert timer.delay == 30 and timer.started and timer.daemon
     assert m.get_overlay_state("live")["options"][0]["votes"] == 2
@@ -457,13 +458,45 @@ def test_apply_stored_without_schedule(env, clock):
     assert m._timers == {}
 
 
-@pytest.mark.parametrize(
-    "duration,ends_at,expected",
-    [(0, None, False), (10, None, True), (10, "", True), (10, "bad", True), (10, 999, True), (10, 1001, False)],
-)
-def test_is_expired(env, duration, ends_at, expected):
+@pytest.mark.parametrize("ends_at,expected", [(None, False), (999, True), (1000, True), (1001, False)])
+def test_is_expired(env, ends_at, expected):
     m = _manager(env, persist=False)
-    assert m._is_expired({"duration_seconds": duration}, {"ends_at": ends_at}, 1000.0) is expected
+    assert m._is_expired({"ends_at": ends_at}, 1000.0) is expected
+
+
+@pytest.mark.parametrize("started_with,picked_later", [(0, 300), (300, 0), (300, 60)])
+def test_changing_the_time_during_a_poll_leaves_the_running_poll_alone(env, clock, started_with, picked_later):
+    m = _ready_poll(env, duration_seconds=started_with)
+    m.start_poll("poll")
+    _vote(m, "u1", "#Yes")
+    clock["now"] = 1010.0
+    before = m.get_overlay_state("poll")
+    m.update_config("poll", {"duration_seconds": picked_later})
+    assert m.get_overlay_state("poll") == before
+    m.flush()
+    env.stored = env.last()
+    again = _manager(env)  # the app starts again
+    assert again.get_overlay_state("poll") == before
+    assert ("poll" in again._timers) is bool(started_with)
+    # The new time counts from the next start.
+    again.stop_poll("poll")
+    again.start_poll("poll")
+    assert again.get_overlay_state("poll")["duration_seconds"] == picked_later
+
+
+def test_a_restored_twitch_poll_waits_for_twitch_as_long_as_a_new_one(env, clock):
+    def delay(now):
+        m = _manager(env, persist=False)
+        raw = {"templates": {"t": {
+            "config": {"duration_seconds": 60, "twitch_poll": True, "categories": [{"id": "a", "name": "A"}]},
+            "runtime": {"status": "open", "started_at": 1000, "ends_at": 1060, "twitch_poll_id": "tp", "votes": {"a": 2}}}}}
+        restored, timers = m._parse_stored(raw, now)
+        return restored["t"]["runtime"]["status"], timers
+
+    grace = pm._TWITCH_END_GRACE_SECONDS
+    assert delay(1000.0) == ("open", [("t", 60 + grace)])
+    assert delay(1062.0) == ("open", [("t", grace - 2)])  # Twitch's final counts may still be on their way
+    assert delay(1060.0 + grace) == ("idle", [])
 
 
 def test_normalize_config_values(env):
@@ -517,7 +550,7 @@ def test_normalize_runtime(env):
     m = _manager(env, persist=False)
     config = {"duration_seconds": 0, "categories": [{"id": "a"}, {"id": "b"}]}
     rt = m._normalize_runtime({
-        "status": "weird", "started_at": "bad", "ends_at": 5, "ended_at": "",
+        "status": "weird", "started_at": "bad", "ends_at": "bad", "ended_at": "",
         "votes": {"a": "3", "b": "x", "z": 9}, "voters": {"u1": "a", "": "a", "u2": "z"},
         "winners": ["a", "z"], "twitch_poll_id": "  ", "twitch_choices": {"c1": "a"},
     }, config)

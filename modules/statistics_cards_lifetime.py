@@ -83,7 +83,7 @@ def _chatbot(q: Query) -> CardData:
 def _connectors(q: Query) -> CardData:
     return CardData(
         facts=_facts(q, (("Connectors", "connectors", "connectors_created", ()),
-                         ("Distinct ran", "connectors", "connectors_triggered", ()),
+                         ("Distinct ran", "connectors", "different_triggered", ()),
                          ("Total runs", "connectors", "total_triggers", ()))),
         rows=_top({c["connector_name"]: c["trigger_count"] for c in q.manager.get_top_connectors(limit=q.limit)}, q.limit),
         rows_title="Most active connectors", unit="runs")

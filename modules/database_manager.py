@@ -26,6 +26,7 @@ SOFTWARE.
 import asyncio
 import concurrent.futures
 import copy
+import hashlib
 import logging
 import sqlite3
 import json
@@ -169,12 +170,37 @@ class DatabaseConfig:
     retry_attempts: int = 3
 
 
+# What decides which database a type opens, and with which sign-in.
+_CONNECTION_FIELDS = {
+    "sql": ("sql_database_path",),
+    "firebase": ("firebase_service_account_path", "firebase_database_url"),
+    "mongodb": ("mongodb_connection_string", "mongodb_database_name"),
+}
+
+
+def same_database(a: DatabaseConfig, b: DatabaseConfig) -> bool:
+    """Whether two configurations open the same database with the same details."""
+
+    def details(config: DatabaseConfig) -> List[str]:
+        values = []
+        for name in _CONNECTION_FIELDS.get(config.database_type, ()):
+            value = str(getattr(config, name) or "")
+            if name == "sql_database_path" and value and not os.path.isabs(value):
+                value = get_data_path(value)
+            elif name == "firebase_database_url":
+                value = normalize_firebase_database_url(value)
+            values.append(value)
+        return values
+
+    return a.database_type == b.database_type and details(a) == details(b)
+
+
 class DatabaseInterface(ABC):
     """Abstract base class for database implementations"""
 
     # Plain-language reason for the last failed initialize() (shown in notification details).
     last_error: str = ""
-    # Set by get_snapshot() when the read failed (it still returns {} for old callers).
+    # Set by get_snapshot() and get_all_paths() when the read failed (they still return {} or []).
     snapshot_error: str = ""
 
     @abstractmethod
@@ -436,6 +462,15 @@ class SQLDatabase(DatabaseInterface):
 
     def _return_connection(self, conn):
         """Return connection to pool"""
+        # A write that failed leaves its transaction open. In the pool it would keep the
+        # lock or an old snapshot, and every later write on this connection would fail.
+        try:
+            if conn.in_transaction:
+                conn.rollback()
+        except Exception:
+            logger.debug("Dropping a SQLite connection that couldn't roll back", exc_info=True)
+            conn.close()
+            return
         with self._pool_lock:
             if len(self._connection_pool) < self._pool_size:
                 self._connection_pool.append(conn)
@@ -758,6 +793,7 @@ class SQLDatabase(DatabaseInterface):
             logger.error(
                 f"Error getting all paths from SQLite: {str(e)}", exc_info=True
             )
+            self.snapshot_error = str(e)
             return []
         finally:
             if conn:
@@ -1042,50 +1078,32 @@ class FirebaseDatabase(DatabaseInterface):
                 )
                 return False
 
-            # Check if Firebase app already exists
+            # One Firebase app per set of connection details. An app keeps the URL and key it
+            # was made with, so reusing one would send corrected details to the old project.
+            identity = "\n".join(
+                [self.database_url, str(self._http_timeout())]
+                + [str(key_data[name]) for name in ("project_id", "private_key_id", "client_email")]
+            )
+            app_name = "mycelian_" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
             try:
-                self._app = firebase_admin.get_app()
+                self._app = firebase_admin.get_app(app_name)
                 logger.debug("Using existing Firebase app")
             except ValueError:
-                # App doesn't exist, create it
+                cred = firebase_admin.credentials.Certificate(self.service_account_path)
                 try:
-                    cred = firebase_admin.credentials.Certificate(
-                        self.service_account_path
-                    )
                     self._app = firebase_admin.initialize_app(
                         cred,
                         {
                             "databaseURL": self.database_url,
                             "httpTimeout": self._http_timeout(),
                         },
+                        name=app_name,
                     )
                     logger.debug("Firebase initialized successfully")
                 except ValueError as e:
-                    if "already exists" in str(e):
-                        # Try to get the existing app
-                        try:
-                            self._app = firebase_admin.get_app()
-                            logger.debug(
-                                "Using existing Firebase app after initialization conflict"
-                            )
-                        except ValueError:
-                            # Create with unique name
-                            import uuid
-
-                            app_name = f"mycelian_{uuid.uuid4().hex[:8]}"
-                            self._app = firebase_admin.initialize_app(
-                                cred,
-                                {
-                                    "databaseURL": self.database_url,
-                                    "httpTimeout": self._http_timeout(),
-                                },
-                                name=app_name,
-                            )
-                            logger.debug(
-                                f"Firebase initialized with unique name: {app_name}"
-                            )
-                    else:
-                        raise e
+                    if "already exists" not in str(e):
+                        raise
+                    self._app = firebase_admin.get_app(app_name)  # another thread was first
 
             # Initialize the root reference
             self._root_ref = firebase_db.reference(
@@ -1350,6 +1368,7 @@ class FirebaseDatabase(DatabaseInterface):
             return True
         except Exception as e:
             logger.error(f"Firebase connection test failed: {str(e)}")
+            self.last_error = f"Firebase didn't accept the connection: {e}"
             return False
 
     async def get_multiple_data_async(
@@ -1412,47 +1431,38 @@ class FirebaseDatabase(DatabaseInterface):
             logger.error(
                 f"Error getting all paths from Firebase: {str(e)}", exc_info=True
             )
+            self.snapshot_error = str(e)
             return []
 
-    def get_migration_paths(self) -> List[str]:
-        """Return app-level paths for migration (one extra level, not per-alert keys)."""
+    def get_migration_data(self) -> Tuple[Dict[str, Any], List[str]]:
+        """Everything stored, as ``({path: document}, paths that couldn't be read)``.
+
+        Split into the paths the app reads (see ``database_paths``). Raises
+        DatabaseReadError when nothing could be listed, so a failed read is never
+        mistaken for an empty database.
+        """
         if not self._initialized:
             self.initialize()
+        if self._root_ref is None:
+            raise DatabaseReadError(self.last_error or "Firebase database not initialized")
+        from .database_paths import split_node
 
         try:
-            if self._root_ref is None:
-                return []
             top = self._root_ref.get(shallow=True)
-            if not isinstance(top, dict) or not top:
-                return []
-            paths: List[str] = []
-            for key in top.keys():
-                key_s = str(key)
-                try:
-                    node = self._root_ref.child(key_s).get()
-                except Exception as child_err:
-                    logger.error(
-                        "Error reading Firebase node %s for migration: %s",
-                        key_s,
-                        child_err,
-                    )
-                    paths.append(key_s)
-                    continue
-                if not isinstance(node, dict) or not node:
-                    paths.append(key_s)
-                    continue
-                if all(isinstance(v, dict) for v in node.values()):
-                    for child_key in node.keys():
-                        paths.append(f"{key_s}/{child_key}")
-                else:
-                    paths.append(key_s)
-            return sorted(paths)
         except Exception as e:
-            logger.error(
-                f"Error getting migration paths from Firebase: {str(e)}",
-                exc_info=True,
-            )
-            return self.get_all_paths()
+            logger.error("Error listing Firebase data to copy: %s", e, exc_info=True)
+            raise DatabaseReadError(str(e)) from e
+        documents: Dict[str, Any] = {}
+        unreadable: List[str] = []
+        for key in sorted(str(k) for k in top) if isinstance(top, dict) else ():
+            try:
+                node = self._root_ref.child(key).get()
+            except Exception as e:
+                logger.error("Error reading Firebase node %s to copy it: %s", key, e)
+                unreadable.append(f"{key} ({e})")
+                continue
+            documents.update(split_node(key, {} if node is None else node))
+        return documents, unreadable
 
     def _extract_paths(self, data: Any, current_path: str, paths: List[str]) -> None:
         """Recursively extract all paths from nested data"""
@@ -1643,9 +1653,7 @@ class MongoDatabase(DatabaseInterface):
                 logger.debug("MongoDB alert timestamp index unavailable: %s", index_error)
 
             self._initialized = True
-            logger.info(
-                f"Connected to MongoDB at {self.connection_string}, database: {self.database_name}"
-            )
+            logger.info(f"Connected to MongoDB, database: {self.database_name}")  # the address can hold a password
             return True
 
         except Exception as e:
@@ -1700,8 +1708,12 @@ class MongoDatabase(DatabaseInterface):
             if path.startswith("/"):
                 path = path[1:]
 
+            # As JSON first, like the local file: MongoDB refuses keys that aren't text, and
+            # dates would come back as another type.
+            data = json.loads(json.dumps(data, default=str))
+
             # Create document
-            etag = str(hash(json.dumps(data, sort_keys=True, default=str)))
+            etag = str(hash(json.dumps(data, sort_keys=True)))
             document = {
                 "data_path": path,
                 "data": data,
@@ -1883,6 +1895,7 @@ class MongoDatabase(DatabaseInterface):
             logger.error(
                 f"Error getting all paths from MongoDB: {str(e)}", exc_info=True
             )
+            self.snapshot_error = str(e)
             return []
 
     def get_snapshot(self) -> Dict[str, Any]:
@@ -2327,6 +2340,44 @@ class DatabaseManager:
         """Get the current database configuration"""
         return self._config
 
+    def check_config(self, config: DatabaseConfig) -> Tuple[bool, str]:
+        """Whether a database answers with *config*, and why not: ``(ok, reason)``.
+
+        Uses its own connection, so the database in use isn't touched. Waits for the
+        network: call it from a worker thread.
+        """
+        result: Dict[str, Any] = {"ok": False, "reason": ""}
+
+        def check() -> None:
+            db: Any = None
+            try:
+                if config.database_type == "firebase":
+                    db = FirebaseDatabase(config)
+                elif config.database_type == "mongodb":
+                    db = MongoDatabase(config)
+                else:
+                    db = SQLDatabase(config)
+                result["ok"] = bool(db.initialize() and db.test_connection())
+                result["reason"] = "" if result["ok"] else str(db.last_error or "")
+            except Exception as e:
+                logger.warning("Checking the new database settings failed", exc_info=True)
+                result["reason"] = str(e)
+            finally:
+                for name in ("_connection", "_client"):
+                    opened = getattr(db, name, None)
+                    if hasattr(opened, "close"):
+                        opened.close()
+                for conn in getattr(db, "_connection_pool", ()):
+                    conn.close()
+
+        seconds = max(5, int(config.connection_timeout or 30)) + 5
+        worker = threading.Thread(target=check, name="MycelianDBCheck", daemon=True)
+        worker.start()
+        worker.join(seconds)
+        if worker.is_alive():
+            return False, f"No answer after {seconds} seconds."
+        return result["ok"], result["reason"]
+
     def update_config(self, **kwargs) -> bool:
         """Update database configuration and reinitialize if necessary"""
         with self._lock:
@@ -2412,7 +2463,11 @@ class DatabaseManager:
             data, ok = outcome if outcome is not None else ({}, False)
             overlaid = self._offline_writes.overlay(path, data)
             if overlaid is not data:
-                return overlaid, True  # the waiting write is the current value
+                if ok or self._offline_writes.replaces(path):
+                    return overlaid, True  # the waiting write is the current value
+                # Only some fields are waiting and the rest couldn't be read: a caller
+                # that took this for everything would save it over the stored document.
+                return {}, False
         if outcome is None:
             return {}, False
         return outcome
@@ -2875,21 +2930,46 @@ class DatabaseManager:
                 }
                 return False
 
-            if hasattr(source_db, "get_migration_paths"):
-                paths_to_migrate = source_db.get_migration_paths()
+            if not target_db.test_connection():  # Firebase opens without contacting it
+                self.last_migration_result = {
+                    "ok": False,
+                    "stage": "target",
+                    "error": target_db.last_error or "Couldn't open the target database.",
+                }
+                return False
+
+            # Data that is only in the target isn't in this app's memory yet.
+            target_db.snapshot_error = ""
+            target_had_data = bool(target_db.get_all_paths() or target_db.snapshot_error)
+
+            documents: Dict[str, Any] = {}
+            failed_paths: List[str] = []
+            if hasattr(source_db, "get_migration_data"):
+                try:
+                    documents, failed_paths = source_db.get_migration_data()
+                except DatabaseReadError as e:
+                    self.last_migration_result = {"ok": False, "stage": "source", "error": str(e)}
+                    return False
+                paths_to_migrate = list(documents)
             else:
+                source_db.snapshot_error = ""
                 paths_to_migrate = source_db.get_all_paths()
+                if source_db.snapshot_error:
+                    self.last_migration_result = {
+                        "ok": False, "stage": "source", "error": source_db.snapshot_error,
+                    }
+                    return False
             logger.info(
                 f"Migrating {len(paths_to_migrate)} paths from "
                 f"{source_config.database_type} to {target_config.database_type}"
             )
 
             migrated_count = 0
-            failed_count = 0
-            failed_paths: List[str] = []
+            failed_count = len(failed_paths)
+            total = len(paths_to_migrate) + failed_count
             for path in paths_to_migrate:
                 try:
-                    data = source_db.get_data(path)
+                    data = documents[path] if path in documents else source_db.get_data(path)
                     if target_db.set_data(path, data):
                         migrated_count += 1
                         logger.debug(f"Migrated data from path: {path}")
@@ -2903,10 +2983,11 @@ class DatabaseManager:
                     logger.error(f"Error migrating path {path}: {str(e)}")
             self.last_migration_result = {
                 "ok": failed_count == 0,
-                "total": len(paths_to_migrate),
+                "total": total,
                 "migrated": migrated_count,
                 "failed": failed_count,
                 "failed_paths": failed_paths,
+                "target_had_data": target_had_data,
             }
 
             logger.info(
@@ -2914,18 +2995,6 @@ class DatabaseManager:
                 f"{failed_count} failures ({source_config.database_type} -> "
                 f"{target_config.database_type})"
             )
-            if failed_count == 0:
-                try:
-                    settings = target_db.get_data("DatabaseSettings") or {}
-                    if isinstance(settings, dict):
-                        settings = dict(settings)
-                        settings["database_type"] = target_config.database_type
-                        target_db.set_data("DatabaseSettings", settings)
-                except Exception as persist_err:
-                    logger.warning(
-                        "Could not persist target database_type after migration: %s",
-                        persist_err,
-                    )
             return failed_count == 0
 
         except Exception as e:
@@ -2990,6 +3059,20 @@ def database_label(database_type: Optional[str] = None) -> str:
 
 # Global database manager instance
 database_manager = DatabaseManager()
+
+
+def next_start_config() -> DatabaseConfig:
+    """The database config.json picks. Settings → Database saves a change there, and the
+    next start uses it: everything in memory belongs to the database that is open now."""
+    from .config_manager import config_manager
+
+    known = DatabaseConfig.__dataclass_fields__
+    return DatabaseConfig(**{k: v for k, v in (config_manager.get_database_config() or {}).items() if k in known})
+
+
+def switch_waiting() -> bool:
+    """True when another database was saved in the settings and Mycelian hasn't restarted yet."""
+    return not same_database(next_start_config(), database_manager.get_config())
 
 
 # Convenience functions for backward compatibility

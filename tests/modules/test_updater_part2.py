@@ -1086,6 +1086,13 @@ def test_install_on_close_skipped_while_the_system_shuts_down(mgr, syncer, monke
     assert syncer.helper == [] and first.extra["discarded"] and second.extra["discarded"]
 
 
+def test_an_older_version_picked_later_wins_over_the_waiting_update(mgr, syncer):
+    """Its helper is already running; a second one would replace the same files."""
+    mgr.staged_update = waiting = staged_update()
+    mgr.install_staged_on_close(up.UPDATE_RESTART_REASON)
+    assert syncer.helper == [] and waiting.extra["discarded"] and mgr.staged_update is None
+
+
 def test_restart_now_uses_the_waiting_download(mgr, sched, syncer, sync_threads, client, finish, dialogs):
     client.client = contextlib.nullcontext()
     mgr.staged_update, syncer.result = staged_update(), 99

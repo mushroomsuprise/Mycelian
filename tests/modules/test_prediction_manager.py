@@ -15,7 +15,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from modules import prediction_manager as pm  # noqa: E402
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _stored_state_env import db  # noqa: E402,F401
+from modules import prediction_manager as pm, stored_state  # noqa: E402
 
 
 class FakeTwitch:
@@ -91,16 +95,51 @@ def test_config_defaults_outcome_editing_and_persistence(env):
     assert len(pm.PredictionManager().get_config("predictions")["outcomes"]) == 10
 
 
-def test_failed_load_never_overwrites(env):
+def test_failed_load_never_overwrites(db, env):  # db: no retry thread
     env.store["ok"] = False
     m = pm.PredictionManager()
     m.update_config("predictions", title="New")
     assert env.store["writes"] == []  # still unreadable: nothing written
     env.store["ok"] = True
     env.store["data"] = {"templates": {"stored": {"config": {"title": "Kept"}}}, "last_template": "stored"}
+    stored_state.retry_unread()
     m.update_config("predictions", title="New 2")
     templates = env.store["writes"][-1][1]["templates"]
     assert templates["stored"]["config"]["title"] == "Kept" and templates["predictions"]["config"]["title"] == "New 2"
+
+
+SAVED = {"templates": {"predictions": {"config": {
+    "title": "Win the run?", "outcomes": [{"id": "a", "name": "Yes!"}, {"id": "b", "name": "Nope"}], "window_seconds": 300,
+    "announce_chat": False}}}, "last_template": "predictions"}
+
+
+def test_a_setup_that_was_only_looked_at_while_unread_is_kept(env, db):
+    db.store[pm.DATA_PATH] = json.loads(json.dumps(SAVED))
+    db.readable = False
+    m = pm.PredictionManager()
+    assert m.stored_unread and m.get_config("predictions")["title"] == ""  # opening the page shows the defaults
+    assert m.update_config("predictions", announce_banner=True)["announce_banner"] is False  # nothing to change yet
+    assert m.start_prediction("predictions") == (False, pm.UNREAD_MESSAGE)
+    assert db.writes == []
+    db.readable = True
+    stored_state.retry_unread()
+    m.update_config("predictions", announce_banner=True)
+    saved = db.store[pm.DATA_PATH]["templates"]["predictions"]["config"]
+    assert (saved["title"], saved["window_seconds"], saved["announce_chat"], saved["announce_banner"]) == ("Win the run?", 300, False, True)
+    assert [o["name"] for o in saved["outcomes"]] == ["Yes!", "Nope"]
+
+
+def test_a_result_that_came_in_while_unread_is_saved_with_the_stored_setup(env, db):
+    db.store[pm.DATA_PATH] = json.loads(json.dumps(SAVED))
+    db.readable = False
+    m = pm.PredictionManager()
+    m.apply_twitch_update(update("active"))
+    m.apply_twitch_update(update("resolved", winner="t1"))
+    assert db.writes == []
+    db.readable = True
+    stored_state.retry_unread()
+    saved = db.store[pm.DATA_PATH]["templates"]["predictions"]["config"]
+    assert saved["title"] == "Win the run?" and saved["last_result"]["winner"] == "Yes"
 
 
 def test_start_lock_resolve_lifecycle(env):
@@ -182,6 +221,14 @@ def test_dashboard_prediction_lands_on_the_last_used_overlay_and_sync(env):
     assert m.sync_from_twitch() is False
     env.twitch.current = None
     assert m.sync_from_twitch() is False
+
+
+def test_sync_closes_a_prediction_that_ended_while_away(env):
+    m = pm.PredictionManager()
+    m.apply_twitch_update(update("active", pid="p1"), kind="begin")
+    env.twitch.current = {"id": "p1", "status": "CANCELED", "title": "T", "outcomes": []}
+    assert m.sync_from_twitch() is False
+    assert m.get_overlay_state("predictions")["status"] == "canceled" and m.live_template() == ""
 
 
 def test_lock_event_keeps_known_times(env):

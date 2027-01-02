@@ -6,12 +6,12 @@
     <title>Spotify Now Playing</title>
     <style>
         @font-face{
-          font-family: main-font;
+          font-family: Renogare;
           src: url("/assets/default_assets/fonts/Renogare.ttf")
         }
 
         :root {
-            --font-family: main-font;
+            --font-family: Renogare;
             --track-name-font-size: 65px;
             --track-name-font-size-long: 65px;
             --artist-name-font-size: 35px;
@@ -61,7 +61,7 @@
             transition: all var(--transition-duration) ease;
         }
 
-        .spotify-container:hover {
+        .spotify-container.hover-effects:hover {
             transform: translateY(-2px);
         }
 
@@ -347,6 +347,7 @@
         const llama = document.getElementById('llama');
 
         let lastTrackId = null;
+        let lastData = null;
         let isPlaying = false;
         let hideTimer = null;
         let isHidden = true; // Start as hidden since container has 'hidden' class by default
@@ -765,8 +766,15 @@
                 document.documentElement.style.setProperty('--transition-duration', config.TransitionDuration + 's');
             }
 
+            container.classList.toggle('hover-effects', config.EnableHoverEffects !== false);
+
             // Store config values for use in other functions
             window.spotifyConfig = config;
+
+            // What plays can arrive before the settings do
+            if (lastData && isHidden && config.HideWhenNotPlaying === false) {
+                updateSpotifyDisplay(lastData);
+            }
         }
 
         function updateSpotifyDisplay(data) {
@@ -776,6 +784,7 @@
                 playing: data.is_playing
             });
 
+            lastData = data;
             syncPlaybackFromServer(data);
 
             const trackTitle = data.track_name || 'Nothing playing';
@@ -835,15 +844,20 @@
             // Handle playing/paused/nothing playing states and auto-hide functionality
             const config = window.spotifyConfig || {};
             const hideWhenNotPlaying = config.HideWhenNotPlaying !== false;
-            const nothingPlayingOpacity = config.NothingPlayingOpacity || 0.6;
+            const nothingPlayingOpacity = config.NothingPlayingOpacity ?? 0.6;
             const hideDelayMs = (config.HideDelaySeconds || 30) * 1000; // Convert seconds to milliseconds
             
             if (trackTitle === 'Nothing playing') {
-                // Nothing is playing - hide the player immediately or keep it hidden
+                // Nothing is playing - hide the player immediately or keep it hidden, unless it should stay
                 container.classList.add('nothing-playing');
                 container.classList.remove('paused-playing');
                 
-                if (!isHidden) {
+                if (!hideWhenNotPlaying) {
+                    container.style.opacity = nothingPlayingOpacity;
+                    if (isHidden) {
+                        showPlayer();
+                    }
+                } else if (!isHidden) {
                     console.log('Nothing playing - hiding player');
                     hidePlayer();
                 }
@@ -893,6 +907,8 @@
                         }, hideDelayMs);
                         lastPauseState = currentPauseState;
                     }
+                } else if (isHidden) {
+                    showPlayer();
                 }
                 
                 // Add fade-in animation for new tracks (if enabled)
@@ -936,6 +952,7 @@
         function hidePlayer() {
             stopPlaybackTick();
             if (!isHidden) {
+                container.style.opacity = ''; // it would keep a hidden player visible
                 // Start dissolve out animation
                 container.classList.remove('visible', 'dissolve-in');
                 container.classList.add('dissolve-out');

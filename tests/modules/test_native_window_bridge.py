@@ -387,6 +387,29 @@ def test_macos_screens_count_from_the_bottom(fake_webview, monkeypatch):
     assert nwb._screen_areas()[1] == (1920, -360, 2560, 1440)
 
 
+@pytest.mark.parametrize("platform, screens, saved, expected", [
+    # main screen first, another one left of it
+    ("win32", [(0, 0), (-1920, 0)], (-1800, 40), (-1800, 40)),
+    ("darwin", [(0, 0), (-1920, 0)], (-1800, 40), (-1800, 40)),
+    # Linux counts all screens from the top left: here the main one starts at 1920
+    ("linux", [(1920, 0), (0, 0)], (100, 40), (-1820, 40)),
+    ("linux", [(1920, 0), (0, 0)], (2000, 40), (80, 40)),
+    # that screen is gone
+    ("win32", [(0, 0)], (-1800, 40), None),
+    ("linux", [(0, 0)], (2500, 40), None),
+])
+def test_main_window_opens_where_it_was(fake_webview, monkeypatch, platform, screens, saved, expected):
+    fake_webview.screens[:] = [SimpleNamespace(x=x, y=y, width=1920, height=1080) for x, y in screens]
+    monkeypatch.setattr(nwb.sys, "platform", platform)
+    monkeypatch.setattr(nwb, "_attach_tray_hooks", lambda w: None)
+    setattr(fake_webview, nwb._ORIG_CREATE_ATTR, fake_webview.create_window)
+    nwb._create_window_with_tray_hooks(url="u", width=1600, x=saved[0], y=saved[1])
+    kwargs = fake_webview.created[0].kwargs
+    assert ((kwargs["x"], kwargs["y"]) if "x" in kwargs else None) == expected
+    assert ("screen" in kwargs) is (expected is not None and platform != "win32")
+    assert kwargs["url"] == "u" and kwargs["width"] == 1600
+
+
 def test_position_counts_from_the_first_screen(fake_appkit, monkeypatch):
     def rect(x, y, width, height):
         return SimpleNamespace(origin=SimpleNamespace(x=x, y=y), size=SimpleNamespace(width=width, height=height))

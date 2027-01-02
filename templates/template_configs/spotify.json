@@ -255,7 +255,7 @@
             "id": "FontFamily",
             "label": "Font Family",
             "value": "Renogare",
-            "description": "Font family for all text (Google Fonts supported)"
+            "description": "Font for all text: Renogare, which comes with Mycelian, or the name of a font installed on the computer that runs OBS"
         },
         {
             "type": "number",
@@ -698,13 +698,6 @@
             "transparent": false
         },
         {
-            "type": "checkbox",
-            "id": "EnableProgressIndicator",
-            "label": "Enable Progress Indicator",
-            "value": true,
-            "description": "Show white indicator at the end of progress bar"
-        },
-        {
             "type": "separator",
             "label": "Time Display"
         },
@@ -817,15 +810,6 @@
         },
         {
             "type": "number",
-            "id": "UpdateInterval",
-            "label": "Update Interval",
-            "value": 1000,
-            "min": 500,
-            "max": 5000,
-            "description": "How often to request new data in milliseconds"
-        },
-        {
-            "type": "number",
             "id": "LongTitleThreshold",
             "label": "Long Title Character Threshold",
             "value": 25,
@@ -848,7 +832,7 @@
             "min": 0.1,
             "max": 1,
             "step": 0.1,
-            "description": "Opacity when nothing is playing"
+            "description": "Opacity when nothing is playing and \"Hide When Nothing Playing\" is off"
         },
         {
             "type": "number",

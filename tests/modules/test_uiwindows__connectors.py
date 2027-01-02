@@ -50,6 +50,7 @@ def conn(cid, name=None, enabled=True, trigger_type=TriggerType.TWITCH_BITS, act
 def env(monkeypatch):
     monkeypatch.setattr(cm, "get_listener", lambda: Hotkeys())
     mgr = cm.ConnectorManager()
+    mgr._load_failed = False  # as after start(): the stored connectors were read
     mgr.saves = 0
 
     def save():
@@ -79,7 +80,7 @@ def env(monkeypatch):
         "folder_cards": {}, "connector_parent_folder": {}, "_client_drag_state": {}, "_folder_dialog_host": None,
         "_folder_floaters": {}, "folder_tile_title_labels": {}, "_active_editor": None,
         "_folder_tile_refs": {}, "_card_stats": {}, "_folder_geom": {}, "_syncing_switch": False,
-        "_move_dialog": None, "_live_timer": None, "_live_version": 0,
+        "_move_dialog": None, "_live_timer": None, "_live_version": 0, "_shown_unloaded": False,
     }.items():
         monkeypatch.setattr(cx, name, value)
     return SimpleNamespace(mgr=mgr, store=store, notes=notes, mp=monkeypatch)
@@ -122,6 +123,63 @@ def test_empty_tab(env):
         await user.should_see("Create your first connector")
         assert cx._no_match_label is None
         assert cx._bar_sub_label.text == "When something happens, do something. 0 connectors."
+
+    tab(env, check)
+
+
+def test_tab_opened_before_the_connectors_are_loaded_keeps_folders_and_order(env):
+    """Also after a failed load: the manager then has no connectors, or only ones made since."""
+    env.mgr._load_failed = True
+    stored = folder_layout([{"kind": "connector", "id": "c"}, {"kind": "folder", "id": "f1"}],
+                           {"f1": {"name": "Raids", "connector_ids": ["a", "b"]}})
+    env.store["layout"] = deepcopy(stored)
+
+    async def check(user):
+        await user.should_see("Your connectors aren't loaded yet")
+        await user.should_not_see("No connectors yet")
+        assert env.store["layout"] == stored and env.store["saves"] == []
+        # A change made meanwhile keeps the rest too
+        add(env, conn("new"))
+        cx.refresh_connectors()
+        cx.show_rename_folder_dialog("f1")
+        next(iter(user.find(kind=ui.input, content="Raids").elements)).value = "Big raids"
+        user.find("Save").click()
+        assert env.store["layout"]["folders"] == {"f1": {"name": "Big raids", "connector_ids": ["a", "b"]}}
+        assert env.store["layout"]["root_items"] == [*stored["root_items"], {"kind": "connector", "id": "new"}]
+        # The load finishes: the tab fills in by itself
+        add(env, conn("a"), conn("b"), conn("c"))
+        cx._poll_card_updates()
+        assert set(cx.connector_cards) == {"new"}
+        env.mgr._load_failed = False
+        cx._poll_card_updates()
+        assert set(cx.connector_cards) == {"new", "c"} and set(cx.folder_cards) == {"f1"}
+        assert cx._shown_unloaded is False
+
+    tab(env, check)
+
+
+def test_connector_this_version_cannot_read_keeps_its_folder(env):
+    add(env, conn("a"))
+    env.mgr._unreadable_raw = {"newer": {"name": "From a newer version"}}
+    layout = folder_layout([{"kind": "folder", "id": "f1"}, {"kind": "connector", "id": "a"}],
+                           {"f1": {"name": "Later", "connector_ids": ["newer"]}})
+    env.store["layout"] = deepcopy(layout)
+
+    async def check(user):
+        await user.should_see("Later")
+        assert env.store["layout"] == layout and env.store["saves"] == []
+
+    tab(env, check)
+
+
+def test_no_match_text_when_every_connector_is_in_a_folder(env):
+    add(env, conn("a"), conn("b"))
+    env.store["layout"] = folder_layout([{"kind": "folder", "id": "f1"}], {"f1": {"name": "Raids", "connector_ids": ["a", "b"]}})
+
+    async def check(user):
+        cx.search_input.value = "zzz"
+        assert hidden(cx.folder_cards["f1"]) and not hidden(cx._no_match_label)
+        assert cx._no_match_label.text == "No connectors match “zzz”"
 
     tab(env, check)
 

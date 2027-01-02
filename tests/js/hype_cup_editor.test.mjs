@@ -234,3 +234,78 @@ test("a reward can run several modifiers; a modifier can stop the ones below it"
     setValue(t.s.win, row().querySelectorAll("select")[1], "damage", ["change"]);
     assert.ok(/When it breaks/.test(row().textContent) && /Damage/.test(row().textContent));
 });
+
+/* A cup with these modifiers and one reward that runs `option`. */
+async function rewardCup(names, option) {
+    const t = await cup();
+    const M = t.s.win.SporeHypeCupMods;
+    t.el.props.hc_mods = M.serialize(names.map((name) => ({ name, on: true, match: "all", when: [], then: [M.blank("do", "glow")] })));
+    t.el.props.hc_rewards = "Shake |  | shake |  | 2 |  |\nBoom | r1 | mod | " + option + " |  | 5 | yes";
+    t.s.select(t.el.id);
+    t.mod = (i) => t.prop("hc_mods").querySelectorAll(".ss-hc-mod")[i];
+    t.chips = () => [...t.prop("hc_rewards").querySelectorAll(".ss-hc-kind")].map((c) => c.textContent + (c.getAttribute("aria-pressed") === "true" ? "*" : ""));
+    // What a redeem runs, by the overlay's own code.
+    t.runs = () => {
+        const list = M.parse(t.el.props.hc_mods);
+        let ran = [];
+        t.HC.Cup.prototype.runMod.call({ mods: { list }, dropWithMod: (ev, at) => { ran = plain(at).map((i) => list[i].name); } }, t.HC.parseRows(t.el.props.hc_rewards)[1][3], {});
+        return [...ran];
+    };
+    t.rename = (i, name) => setValue(t.s.win, t.mod(i).querySelector(".ss-hc-mod__name"), name, ["change"]);
+    return t;
+}
+
+test("renaming a modifier keeps the rewards that run it", async () => {
+    const t = await rewardCup(["Alpha", "Beta"], "beta, Alpha");
+    t.rename(0, "Gold");
+    assert.equal(t.el.props.hc_rewards, "Shake |  | shake |  | 2 |  |\nBoom | r1 | mod | Beta, Gold |  | 5 | yes");
+    assert.deepEqual(t.runs(), ["Beta", "Gold"]);
+    assert.deepEqual(t.chips(), ["Gold*", "Beta*"], "the open Rewards list follows");
+    t.prop("hc_rewards").querySelectorAll(".ss-hc-kind")[1].click();
+    assert.deepEqual(t.runs(), ["Gold"], "and saves the new name");
+    t.rename(0, "Big, heavy | gold");
+    assert.deepEqual(t.runs(), ["Big, heavy | gold"]);
+    assert.deepEqual(t.chips(), ["Big, heavy | gold*", "Beta"]);
+    t.s.clock.tick(500);
+    t.s.E.undo();
+    assert.equal(t.s.E.selectedElement().props.hc_rewards.includes("Big"), false, "one undo step for both");
+});
+
+test("a reward left with an old modifier name drops it at the next pick; new modifiers show at once", async () => {
+    const t = await rewardCup(["Gold", "Beta"], "Alpha");
+    assert.deepEqual(t.runs(), []);
+    t.prop("hc_rewards").querySelectorAll(".ss-hc-kind")[0].click();
+    assert.deepEqual(t.runs(), ["Gold"]);
+    buttonByText(t.prop("hc_mods"), "+ New modifier").click();
+    assert.deepEqual(t.chips(), ["Gold*", "Beta", "Modifier 3"]);
+    t.mod(0).querySelector('[aria-label="Move down"]').click();
+    assert.deepEqual(t.chips(), ["Beta", "Gold*", "Modifier 3"]);
+    assert.deepEqual(t.runs(), ["Gold"]);
+});
+
+test("a reward that runs a modifier which is gone says so, until another is picked", async () => {
+    const t = await rewardCup(["Gold", "Big, heavy"], "gold, Alpha, big, heavy");
+    const notes = () => plain(t.prop("hc_rewards").querySelectorAll(".ss-hc-note").map((n) => n.textContent)).filter((n) => n.includes("exist"));
+    assert.deepEqual(plain(t.s.win.SporeHypeCupEditor.lostModifiers(t.el.props)), [{ reward: "Boom", modifier: "Alpha" }]);
+    assert.equal(notes().length, 1);
+    t.prop("hc_rewards").querySelectorAll(".ss-hc-kind")[0].click();
+    assert.deepEqual(notes(), []);
+    assert.deepEqual(plain(t.s.win.SporeHypeCupEditor.lostModifiers(t.el.props)), []);
+});
+
+test("an unfolded modifier stays open when modifiers move, are copied or removed", async () => {
+    const t = await rewardCup(["Alpha", "Beta", "Gamma"], "Alpha");
+    const open = () => [0, 1, 2, 3].map(t.mod).filter((m) => m && m.querySelector(".ss-hc-mod__part")).map((m) => m.querySelector(".ss-hc-mod__name").value);
+    const press = (i, label) => t.mod(i).querySelector('[aria-label="' + label + '"]').click();
+    press(0, "Unfold");
+    press(0, "Move down");
+    assert.deepEqual(open(), ["Alpha"]);
+    press(1, "Move up");
+    assert.deepEqual(open(), ["Alpha"]);
+    press(1, "Remove this modifier");
+    assert.deepEqual(open(), ["Alpha"]);
+    press(1, "Duplicate");
+    assert.deepEqual(open(), ["Alpha", "Gamma (copy)"]);
+    press(0, "Fold");
+    assert.deepEqual(open(), ["Gamma (copy)"]);
+});

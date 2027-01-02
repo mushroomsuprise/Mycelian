@@ -3214,3 +3214,92 @@ test("BH6: Send to preview sends the alert this overlay gets for an Automatic al
     assert.deepEqual(emits, ["next_alert", "instant_alert", "instant_alert", "poll_state"]);
     assert.equal(s.E.feedPreviewEmit(el, feed(["next_alert"]), { alert_type: "follow" }).alert_type, "follow");
 });
+
+/* ------------------------------------------------------------------ counters, copies and defaults */
+
+const counterIds = (s) => s.E.state.model.elements.filter((e) => e.counter).map((e) => e.counter.counter_id);
+
+test("a new counter never takes an id another counter still uses", async () => {
+    const s = await blank();
+    const first = await s.add("counter", 10, 10);
+    s.E.renameElementId(first, "sub_count");
+    const second = await s.add("counter", 50, 50);
+    assert.equal(second.id, "counter1");
+    assert.equal(first.counter.counter_id, "counter1", "renaming the block keeps its saved count");
+    assert.equal(new Set(counterIds(s)).size, 2);
+    assert.equal(second.counter.database_key, second.counter.counter_id);
+});
+
+test("every gradient has its own color stops", async () => {
+    const s = await blank();
+    const a = await s.add("gradient", 10, 10);
+    const b = await s.add("gradient", 50, 50);
+    s.select(a.id);
+    buttonByText(pane(s), "+ Add stop").click();
+    assert.equal(a.props.color_stops.length, 3);
+    assert.equal(b.props.color_stops.length, 2);
+    assert.equal((await s.add("gradient", 90, 90)).props.color_stops.length, 2, "nor the next new one");
+    // Filled in for older saved blocks too.
+    const old = s.E.normalizeModel(blankModel("old", { elements: [{ id: "g1", type: "gradient" }, { id: "g2", type: "gradient" }] }));
+    assert.notEqual(old.elements[0].props.color_stops, old.elements[1].props.color_stops);
+    assert.notEqual(old.elements[0].size, old.elements[1].size);
+});
+
+test("a copied container's links to its counters point at the copied counters", async () => {
+    const s = await blank();
+    const outside = await s.add("counter", 300, 10);
+    const box = await s.add("container", 10, 10);
+    const count = await s.add("counter", 5, 5, {}, box.id);
+    const bar = await s.add("progress_bar", 5, 40, {}, box.id);
+    const cid = count.counter.counter_id;
+    Object.assign(bar.progress_source, { counter_id: cid, max_kind: "counter", max_counter_id: outside.counter.counter_id });
+    bar.data_feed = [{ id: "f", value: { source: "counter", source_id: cid }, other: { source: "stats", source_id: cid },
+        actions: [{ target: "counter_adjust", options: { counter_id: cid } }] }];
+    s.select(box.id);
+    s.E.duplicateSelected();
+    const els = s.E.state.model.elements;
+    const copyOf = (type) => els.find((e) => e.type === type && e.parent_id === s.E.state.selectedId);
+    const newCid = copyOf("counter").counter.counter_id;
+    const copy = copyOf("progress_bar");
+    assert.equal(new Set(counterIds(s)).size, 3);
+    assert.equal(copy.progress_source.counter_id, newCid);
+    assert.equal(copy.progress_source.max_counter_id, outside.counter.counter_id, "a counter outside the copy stays");
+    assert.equal(copy.data_feed[0].value.source_id, newCid);
+    assert.equal(copy.data_feed[0].actions[0].options.counter_id, newCid);
+    assert.equal(copy.data_feed[0].other.source_id, cid, "a statistic with that name is not a counter");
+    assert.equal(bar.progress_source.counter_id, cid, "the original is untouched");
+});
+
+test("renaming a counter leaves statistics and settings with the same name alone", async () => {
+    const s = await blank();
+    const c = await s.add("counter", 10, 10);
+    const rename = (to) => setValue(s.win, control(pane(s), "Counter name (used in code)"), to, ["change"]);
+    rename("follows");
+    const card = await s.add("stat_card", 60, 60);
+    card.stat_source = { kind: "data_source", source: "stats", source_id: "follows" };
+    card.zz = { source: "counter", source_id: "follows" };
+    s.select(c.id);
+    rename("goal_follows");
+    assert.equal(c.counter.counter_id, "goal_follows");
+    assert.equal(card.stat_source.source_id, "follows");
+    assert.equal(card.zz.source_id, "goal_follows");
+});
+
+test("opening Source controls with a counter button changes nothing", async () => {
+    for (const delta of [undefined, { kind: "fixed", value: 3 }, { kind: "data_source", source: "counter.c1" }]) {
+        const ctrl = { type: "button", id: "adj", label: "Add", action: "counter_adjust", target_counter_id: "c1" };
+        if (delta) { ctrl.delta = delta; }
+        const s = await blank({ dynamic_controls: { elements: [ctrl] } });
+        const before = JSON.stringify(s.E.state.model);
+        s.win.SporeStudioShell.openSettings("sourcecontrols");
+        s.clock.tick(1000);
+        await settle();
+        const host = s.$("#ss-sourcecontrols-host");
+        assert.ok(control(host, "Amount"), "the amount is shown");
+        assert.equal(s.E.state.dirty, false);
+        assert.equal(JSON.stringify(s.E.state.model), before);
+        setValue(s.win, control(host, "Amount"), "random_int", ["change"]);
+        assert.equal(s.E.state.dirty, true);
+        assert.equal(s.E.state.model.dynamic_controls.elements[0].delta.kind, "random_int");
+    }
+});

@@ -221,25 +221,23 @@ class TestFirebaseInit:
         assert db._initialized and not db._connection_tested
         assert fb_env.store.calls == []  # connection test deferred
 
-    def test_reuses_existing_app(self, fb_env):
-        fb_env.admin.apps["[DEFAULT]"] = "existing"
-        db = FirebaseDatabase(fb_env.cfg)
-        assert db.initialize() is True
-        assert db._app == "existing" and fb_env.admin.init_calls == []
+    def test_reuses_the_app_for_the_same_details_only(self, fb_env):
+        first, second = FirebaseDatabase(fb_env.cfg), FirebaseDatabase(fb_env.cfg)
+        assert first.initialize() and second.initialize()
+        assert second._app is first._app and len(fb_env.admin.init_calls) == 1
+        fb_env.cfg.firebase_database_url = "https://other.firebaseio.com"
+        third = FirebaseDatabase(fb_env.cfg)
+        assert third.initialize() and third._app is not first._app
 
-    def test_already_exists_then_get_app(self, fb_env):
-        fb_env.admin.get_app_errors = [ValueError("none")]
-        fb_env.admin.apps["[DEFAULT]"] = "raced"
-        fb_env.admin.init_errors = [ValueError("The default Firebase app already exists.")]
+    def test_another_thread_made_the_app_first(self, fb_env, monkeypatch):
+        def raced(cred, options, name="[DEFAULT]"):
+            fb_env.admin.apps[name] = "raced"
+            raise ValueError(f'Firebase app named "{name}" already exists.')
+
+        monkeypatch.setattr(fb_env.admin, "initialize_app", raced)
         db = FirebaseDatabase(fb_env.cfg)
         assert db.initialize() is True
         assert db._app == "raced"
-
-    def test_already_exists_unique_name(self, fb_env):
-        fb_env.admin.init_errors = [ValueError("app already exists")]
-        db = FirebaseDatabase(fb_env.cfg)
-        assert db.initialize() is True
-        assert fb_env.admin.init_calls[-1][2].startswith("mycelian_")
 
     def test_other_value_error_fails(self, fb_env):
         fb_env.admin.init_errors = [ValueError("bad cert")]
@@ -514,38 +512,31 @@ class TestFirebasePaths:
         fb_env.cfg.firebase_database_url = ""
         db = FirebaseDatabase(fb_env.cfg)
         assert db.get_all_paths() == []
-        assert db.get_migration_paths() == []
+        with pytest.raises(DatabaseReadError):
+            db.get_migration_data()
         assert db.get_snapshot() == {}
 
-    def test_migration_paths(self, fb):
+    def test_migration_data(self, fb):
         _tree(fb).update({
             "Alerts": {"BitAlerts": {"a": 1}, "AlertStorage": {"id1": {"t": 1}}},
             "AppSettings": {"theme": "dark", "nested": {"x": 1}},
-            "Empty": {},
             "Scalar": 5,
             "Broken": {"x": {"y": 1}},
         })
         fb.store.fail["child:Broken"] = RuntimeError("read")
-        assert fb.db.get_migration_paths() == [
-            "Alerts/AlertStorage", "Alerts/BitAlerts", "AppSettings", "Broken", "Empty", "Scalar",
-        ]
+        assert fb.db.get_migration_data() == ({
+            "Alerts/AlertStorage/id1": {"t": 1}, "Alerts/BitAlerts": {"a": 1},
+            "AppSettings": {"theme": "dark", "nested": {"x": 1}}, "Scalar": 5,
+        }, ["Broken (read)"])
 
-    def test_migration_paths_empty_top(self, fb):
-        assert fb.db.get_migration_paths() == []
+    def test_migration_data_of_an_empty_database(self, fb):
+        assert fb.db.get_migration_data() == ({}, [])
 
-    def test_migration_paths_error_falls_back(self, fb, monkeypatch):
+    def test_migration_data_raises_when_nothing_can_be_listed(self, fb):
         _tree(fb)["X"] = {"a": 1}
-        calls = {"n": 0}
-        real_get = FakeRef.get
-
-        def get(self, etag=False, shallow=False):
-            calls["n"] += 1
-            if calls["n"] == 1:
-                raise RuntimeError("first shallow read fails")
-            return real_get(self, etag, shallow)
-
-        monkeypatch.setattr(FakeRef, "get", get)
-        assert fb.db.get_migration_paths() == ["X"]
+        fb.store.fail["get"] = RuntimeError("offline")
+        with pytest.raises(DatabaseReadError, match="offline"):
+            fb.db.get_migration_data()
 
     def test_extract_paths(self, fb):
         paths = []

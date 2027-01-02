@@ -208,8 +208,8 @@ class CardBoard:
         if data is not None:
             frame.note.set_text(data.note)
             frame.note.set_visibility(bool(data.note))
-            if data.sub and frame.sub is not None:
-                frame.sub.set_text(data.sub)
+            if frame.sub is not None and not frame.spec.special:  # those write their own
+                frame.sub.set_text(data.sub or frame.spec.sub)
 
     def _draw_new(self, frame: Frame, data: Optional[CardData]) -> Optional[Drawn]:
         if data is None:

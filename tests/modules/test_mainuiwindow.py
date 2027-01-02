@@ -622,6 +622,15 @@ def test_start_ui_restores_window_geometry(start_env):
     assert app.native.window_args["x"] == 10 and os.environ["MYCELIAN_TRAY_MODE"] == "1"
 
 
+def test_start_ui_restores_a_position_left_of_or_above_the_main_screen(start_env):
+    for x, y in ((-1800, 40), (200, -900), (-1, 40)):
+        start_env.state.settings = _settings(start_maximized=False, window_width=1600, window_height=900,
+                                             window_x=x, window_y=y)
+        mw.start_ui()
+        args = json.loads(os.environ["MYCELIAN_NATIVE_WINDOW_ARGS"])
+        assert (args["x"], args["y"]) == (x, y)
+
+
 def test_start_ui_size_without_position_and_too_small(start_env):
     start_env.state.settings = _settings(start_maximized=False, window_width=1600, window_height=900)
     mw.start_ui()

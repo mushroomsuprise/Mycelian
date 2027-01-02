@@ -1291,6 +1291,29 @@ def test_sync_release_reports_download_progress(install, monkeypatch):
     assert [s[0] for s in seen][-2:] == ["merging", "restarting"]
 
 
+def test_the_shown_download_speed_is_the_real_one(install, monkeypatch):
+    """A steady 10 MB/s download shows 10 MB/s all the way, not a figure that grows with the bytes so far."""
+    chunk, rate = 64 * 1024, 10 * 1024 * 1024
+    install.add("Mycelian", b"B" * (480 * chunk))  # 3 seconds
+    clock = [100.0]
+    monkeypatch.setattr(us.time, "perf_counter", lambda: clock[0])
+    state, speeds = {}, []
+
+    async def steady(session, url, dest, sha, on_chunk, cancel_event):
+        for _ in range(480):
+            clock[0] += chunk / rate
+            on_chunk(chunk)
+            speeds.append(state["speed_bps"])
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"B")
+
+    monkeypatch.setattr(us, "_download_file", steady)
+    monkeypatch.setattr(us, "LARGE_FILE_BYTES", 10 ** 9)
+    sync(state)
+    assert len(speeds) == 480
+    assert min(speeds) == pytest.approx(rate, rel=0.01) and max(speeds) == pytest.approx(rate, rel=0.01)
+
+
 # --------------------------------------------------------------------------- links, exec bits, backups
 
 def link_entry(install, target, **kw):

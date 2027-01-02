@@ -409,7 +409,7 @@
     else if (a === 'search-open') { this.searchOpen = true; this.renderHead(); this.r.search.focus(); }
     else if (a === 'clear-search') { this.r.search.value = ''; this.onSearchInput(); this.r.search.focus(); }
     else if (a === 'clear-filters') {
-      s.view.filters = normFilters(null); this.r.search.value = ''; this.onSearchInput();
+      s.view.filters = normFilters(null); s.view.page = 1; this.r.search.value = ''; this.onSearchInput();
       this.send('filter', { key: 'all', value: true });
     }
     else if (a === 'page') {
@@ -432,12 +432,14 @@
     else if (key !== 'all') {
       f.all = val && Object.keys(f).every(function (k) { return k === 'all' || k === key || f[k]; });
     }
+    this.s.view.page = 1;  // other events match now: start at the newest (Mycelian does the same)
     this.renderAll();
     this.send('filter', { key: key, value: val });
   };
 
   Feed.prototype.onSearchInput = function () {
     var self = this, text = this.r.search.value || '';
+    if (text !== this.s.view.search) { this.s.view.page = 1; }
     this.s.view.search = text;
     this.pendingSearch = text;
     this.renderHead();

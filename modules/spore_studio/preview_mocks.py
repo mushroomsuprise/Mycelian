@@ -545,6 +545,92 @@ def _twitch_goal_payload() -> Dict[str, Any]:
     }
 
 
+def _twitch_goal_end_payload() -> Dict[str, Any]:
+    """A sample Twitch Creator Goal that reached its target."""
+    goal = _twitch_goal_payload()
+    goal.update(current_amount=goal["target_amount"], percent=100.0, is_achieved=True, status="ended",
+                ended_at=time.time())
+    return goal
+
+
+# A picture every installation has, for samples that show one.
+_SAMPLE_IMAGE = "/assets/default_assets/images/Mycelian.png"
+
+
+def _now_playing_payload() -> Dict[str, Any]:
+    from ..dataobjects import SpotifyData
+    from ..spotify import public_spotify_payload
+
+    return public_spotify_payload(SpotifyData(
+        connection_status="Connected", track_name="Midnight City", artist_name="M83",
+        album_name="Hurry Up, We're Dreaming", album_image_url=_SAMPLE_IMAGE, current_tracktime="1:41",
+        track_length="4:03", current_tracktime_seconds=101.0, track_length_seconds=243.0, is_playing=True,
+        progress_percentage=41.6))
+
+
+def _steam_achievement() -> Dict[str, Any]:
+    return {
+        "api_name": "ACH_PREVIEW", "name": "Into the Undergrowth", "description": "Reach the deepest cave.",
+        "icon_url": _SAMPLE_IMAGE, "icon_gray_url": _SAMPLE_IMAGE, "achieved": True,
+        "unlock_time": int(time.time()), "hidden": False, "global_percent": 12.4,
+    }
+
+
+def _steam_data_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
+    from ..steam_data import SteamData
+    from ..steamapi import public_payload
+
+    last = _steam_unlock_payload()
+    return public_payload(SteamData(
+        persona_name=random.choice(pools["usernames"]), avatar_url=_SAMPLE_IMAGE, persona_state="Online",
+        is_online=True, steam_level=42, connection_status="Connected", current_game_name="Mossy Hollow",
+        current_game_appid=1, current_game_art_url=_SAMPLE_IMAGE, has_achievements=True,
+        achievement_counts={"unlocked": 18, "total": 40}, current_game_progress=45,
+        current_game_achievements=[last], recent_unlocks=[last], last_unlock=last))
+
+
+def _steam_unlock_payload() -> Dict[str, Any]:
+    return {**_steam_achievement(), "game_name": "Mossy Hollow", "appid": 1}
+
+
+def _tracked_game() -> Tuple[Any, List[Any]]:
+    """A made-up game with two goals, as the Games Tracker keeps it."""
+    from ..game_tracker.goals import GameGoal
+    from ..game_tracker.models import TrackedGame
+
+    now = time.time()
+    game = TrackedGame(
+        platform="steam", game_id="preview", title="Mossy Hollow", platform_label="Steam", progress=45,
+        unlocked_ids=[str(i) for i in range(18)], total_achievements=40, playtime_min=1260, last_played=now)
+    goals = [GameGoal(platform="steam", game_id="preview", name="Get every ending", target=5, current=2),
+             GameGoal(platform="steam", game_id="preview", name="Beat the final boss", target=1, current=1, order=1)]
+    return game, goals
+
+
+def _tracker_event_payload() -> Dict[str, Any]:
+    from ..game_tracker.models import GameEvent
+
+    event = GameEvent(
+        kind="unlock", platform="steam", game_id="preview", game_title="Mossy Hollow", platform_label="Steam",
+        progress=45, earned=18, total=40, unlock_name="Into the Undergrowth", unlock_grade="achievement",
+        unlock_description="Reach the deepest cave.", unlock_rarity=12.4, unlock_icon=_SAMPLE_IMAGE,
+        goals_done=1, goals_total=2)
+    return event.fields_for_events()
+
+
+def _tracker_game_payload() -> Dict[str, Any]:
+    from ..game_tracker.goals import game_payload
+
+    return game_payload(*_tracked_game())
+
+
+def _tracker_totals_payload() -> Dict[str, Any]:
+    from ..game_tracker.service import summarize
+
+    game, goals = _tracked_game()
+    return summarize([game], {game.key: goals})
+
+
 def _giveaway_winner_payload(pools: Dict[str, Any]) -> Dict[str, Any]:
     names = list(pools["usernames"])
     if len(names) < 2:
@@ -723,6 +809,18 @@ _BUILDERS: Dict[str, Tuple[str, Any]] = {
         "poll_ended",
         lambda pools: _poll_payload(True),
     ),
+    "twitch_goal_begin": ("twitch_goal_begin", lambda pools: _twitch_goal_payload()),
+    "twitch_goal_end": ("twitch_goal_end", lambda pools: _twitch_goal_end_payload()),
+    "spotify_data_update": ("spotify_data_update", lambda pools: _now_playing_payload()),
+    "steam_data_update": ("steam_data_update", lambda pools: _steam_data_payload(pools)),
+    "steam_achievement_unlocked": ("steam_achievement_unlocked", lambda pools: _steam_unlock_payload()),
+    "game_tracker_event": ("game_tracker_event", lambda pools: _tracker_event_payload()),
+    "game_tracker_game": ("game_tracker_game", lambda pools: _tracker_game_payload()),
+    "game_tracker_games": (
+        "game_tracker_games",
+        lambda pools: {"mode": "selected", "keys": [], "games": [_tracker_game_payload()]},
+    ),
+    "game_tracker_update": ("game_tracker_update", lambda pools: _tracker_totals_payload()),
     "twitch_goal_progress": (
         "twitch_goal_progress",
         lambda pools: _twitch_goal_payload(),

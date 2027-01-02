@@ -396,6 +396,24 @@ def test_conditions_editing(env):
     editor(env, check, "c1", [conn])
 
 
+@pytest.mark.parametrize("joins, removed, left", [
+    (("and", "or", "and"), 1, ["and", "or"]),  # A, or B and C  ->  A or C
+    (("and", "or", "or"), 1, ["and", "or"]),
+    (("and", "and", "or"), 1, ["and", "or"]),
+    (("and", "or", "and"), 2, ["and", "or"]),
+    (("and", "and", "and"), 1, ["and", "and"]),
+    (("and", "or", "and"), 0, ["and", "and"]),
+])
+def test_removing_a_condition_keeps_the_or_groups(env, joins, removed, left):
+    conn = chat_connector("c1", conditions=[TriggerCondition("message", O.CONTAINS, str(i), join=j) for i, j in enumerate(joins)])
+
+    async def check(user, ed):
+        ed._remove_condition(removed)
+        assert [c["join"] for c in ed.state.conditions] == left
+
+    editor(env, check, "c1", [conn])
+
+
 def test_conditions_number_field_and_triggerless(env):
     conn = chat_connector("c1", conditions=[TriggerCondition("amount", O.GREATER_THAN, 5)])
 

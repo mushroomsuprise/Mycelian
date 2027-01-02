@@ -31,7 +31,7 @@ from collections import deque
 from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional, Set, Tuple
+from typing import Any, Deque, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import ff7_lifestream
 from .base import HookUiMetadata, runtime_os_key
@@ -45,6 +45,8 @@ FF7_READ_ONLY_ERROR = "Lifestream can only be read for now. This works with the 
 
 _FF7_BOSS_LOG_PATH = "GameHooks/ff7_boss_log"
 _FF7_CONNECTOR_OVERRIDES_PATH = "GameHooks/ff7_connector_overrides"
+# What running timed effects changed, to put it back when Mycelian or the game closed first.
+_FF7_TIMED_EFFECTS_PATH = "GameHooks/ff7_timed_effects"
 
 CANON_IMAGE_BASE = 0x00400000
 
@@ -1978,6 +1980,39 @@ def ff7_game_speed_select_options() -> Dict[str, str]:
     return out
 
 
+# Timed effects, by what they change. Each has one value to go back to, the one from before the first
+# effect, however many overlap. Menu rows are one effect per row and word ("menu_locks_u16:9").
+EFFECT_GAME_SPEED = "game_speed"  # in the running game only
+EFFECT_INFINITE_ITEMS = "infinite_items"  # in the running game only
+EFFECT_BATTLE_SPEED = "battle_speed"  # this and what follows is part of the save
+EFFECT_ATB_MODE = "battle_atb_mode"
+_MENU_WORDS = {"visibility_u16": ADDR_MENU_VISIBILITY, "locks_u16": ADDR_MENU_LOCKS}
+_RESTORE_OP_EFFECTS = {
+    "restore_game_speed": EFFECT_GAME_SPEED,
+    "restore_infinite_items": EFFECT_INFINITE_ITEMS,
+    "restore_battle_speed": EFFECT_BATTLE_SPEED,
+    "restore_battle_atb_mode": EFFECT_ATB_MODE,
+}
+GAMEPLAY_MODULES = (1, 2, 3)  # field, battle, world map: a save is loaded
+MENU_MODULE = 5
+
+
+def _menu_effect(word: str, bit: int) -> str:
+    return f"menu_{word}:{int(bit)}"
+
+
+def effect_of_restore(op: str, kwargs: Dict[str, Any]) -> Optional[str]:
+    """Which timed effect a restore operation ends (None: it isn't one)."""
+    if op == "restore_menu_words" and kwargs.get("bit") is not None:
+        word = next((w for w in _MENU_WORDS if kwargs.get(w) is not None), None)
+        return _menu_effect(word, kwargs["bit"]) if word else None
+    return _RESTORE_OP_EFFECTS.get(op)
+
+
+def is_save_effect(key: str) -> bool:
+    return key not in (EFFECT_GAME_SPEED, EFFECT_INFINITE_ITEMS)
+
+
 class FF7Hook:
     """Attach to one PC version: read snapshots and optional memory writes."""
 
@@ -1991,10 +2026,14 @@ class FF7Hook:
         self._speed_backup: Optional[Dict[str, Any]] = None
         self._pending_battle_id: Optional[int] = None
         self._post_success_timed: List[Tuple[str, Dict[str, Any], int]] = []
+        # Running timed effects: key -> {"before": value to go back to, "written": value we set}
+        self._effects: Dict[str, Dict[str, Any]] = {}
+        self._ended_effects: List[str] = []
         self._battle_speed_restore_byte: Optional[int] = None
         self._infinite_items_active = False
         self._infinite_items_backup: Optional[bytes] = None
         self._infinite_items_backup_len = 0
+        self._infinite_items_adopted = False  # taken over from before a crash of Mycelian
         self._prev_inventory_sig: Optional[bytes] = None
         self._prev_materia_inv_sig: Optional[bytes] = None
         self._prev_equipped_unified_counts: Optional[Dict[int, int]] = None
@@ -2018,6 +2057,117 @@ class FF7Hook:
         self._post_success_timed.clear()
         return out
 
+    # ----- timed effects -----
+
+    def consume_ended_effects(self) -> List[str]:
+        """Pop the effects that ended since the last call: put back, or replaced for good."""
+        out = list(self._ended_effects)
+        self._ended_effects.clear()
+        return out
+
+    def running_effects(self) -> Dict[str, Dict[str, Any]]:
+        return self._effects
+
+    def _end_effect(self, key: str) -> None:
+        if self._effects.pop(key, None) is not None:
+            self._ended_effects.append(key)
+
+    def _track_effect(self, key: str, current: Any, written: Any, duration_sec: int) -> Any:
+        """Note a change just made over ``current``. Returns the value to go back to.
+
+        While an effect still holds, that is the value from before it. A change without an end
+        takes the place of a running effect, so nothing is put back afterwards."""
+        if int(duration_sec) <= 0:
+            self._end_effect(key)
+            return current
+        running = self._effects.get(key)
+        before = running["before"] if running is not None and running["written"] == current else current
+        self._effects[key] = {"before": before, "written": written}
+        return before
+
+    def _effect_value(self, key: str) -> Optional[int]:
+        """What the loaded save has now for a ``is_save_effect`` key (None: not readable)."""
+        if not self._proc:
+            return None
+        if key.startswith("menu_"):
+            word, bit = key[len("menu_"):].split(":")
+            value = self._read_u16(_rebase(self._proc.module_base, _MENU_WORDS[word]))
+            return None if value is None else (value >> int(bit)) & 1
+        data, _ = self._read_savemap()
+        offset = SAVE_OFF_BATTLE_SPEED if key == EFFECT_BATTLE_SPEED else SAVE_OFF_GENERAL_CONFIG
+        if not data or len(data) <= offset:
+            return None
+        return int(data[offset]) & (0xFF if key == EFFECT_BATTLE_SPEED else SAVEMAP_ATB_MASK)
+
+    def _effect_is_gone(self, key: str) -> bool:
+        """True when the game no longer has the value we set: another save was loaded, or the player
+        changed it in the game's settings. Then there is nothing to put back."""
+        running = self._effects.get(key)
+        if running is None:
+            return False
+        now = self._effect_value(key)
+        return now is not None and now != running["written"]
+
+    def saved_effect(self, key: str) -> Optional[Dict[str, Any]]:
+        """A running effect as JSON, for ``adopt_effect`` after a restart (None: it ends with this run)."""
+        effect = dict(self._effects[key])
+        if key == EFFECT_INFINITE_ITEMS:
+            if not self._infinite_items_backup:
+                return None
+            effect["before"] = self._infinite_items_backup.hex()
+        if key == EFFECT_GAME_SPEED:
+            effect["before"] = self._speed_backup_to_json()
+        return effect
+
+    def adopt_effect(self, key: str, before: Any, written: Any) -> bool:
+        """Take over an effect from before Mycelian or the game closed. False when the game doesn't have it."""
+        if is_save_effect(key) and self._effect_value(key) != written:
+            return False
+        if key == EFFECT_GAME_SPEED:
+            self._adopt_speed(before, written)
+        if key == EFFECT_INFINITE_ITEMS:
+            backup = bytes.fromhex(before)
+            if len(backup) != BATTLE_PARTY_ITEMS_BLOB_SIZE or self._infinite_items_active:
+                return False
+            self._infinite_items_backup = backup
+            self._infinite_items_backup_len = len(backup)
+            self._infinite_items_active = self._infinite_items_adopted = True
+            before = None
+        self._effects[key] = {"before": before, "written": written}
+        return True
+
+    def _adopt_speed(self, before: Any, written: Any) -> None:
+        self._speed_backup = self._speed_backup_from_json(before)
+
+    def _speed_backup_to_json(self) -> Dict[str, Any]:
+        backup = dict(self._speed_backup or {})
+        if "vanilla" in backup:
+            nops = [[addr, bytes(orig).hex()] for addr, orig in backup["vanilla"]["nops"]]
+            backup["vanilla"] = {"fps": [list(x) for x in backup["vanilla"]["fps"]], "nops": nops}
+        return backup
+
+    @staticmethod
+    def _speed_backup_from_json(raw: Any) -> Dict[str, Any]:
+        backup = dict(raw)
+        if "vanilla" in backup:
+            nops = [(int(addr), bytes.fromhex(orig)) for addr, orig in backup["vanilla"]["nops"]]
+            backup["vanilla"] = {"fps": [(int(a), v) for a, v in backup["vanilla"]["fps"]], "nops": nops}
+        return backup
+
+    def process_key(self) -> str:
+        """The running game, told apart from an earlier run with the same process ID."""
+        pid = int(self._mem.pid or 0) if self._mem else 0
+        try:
+            import psutil
+
+            return f"{pid}:{psutil.Process(pid).create_time():.0f}" if pid else ""
+        except Exception:
+            return str(pid) if pid else ""
+
+    def can_put_back(self, key: str) -> bool:
+        """Save values are only written while a save is loaded: on the title screen the next load would undo it."""
+        return not is_save_effect(key) or self._current_module_byte() in GAMEPLAY_MODULES
+
     @property
     def _proc(self) -> Optional[AttachedProcess]:
         if self._mem and self._mem.is_attached():
@@ -2031,6 +2181,13 @@ class FF7Hook:
     def close(self) -> None:
         if self._mem:
             self._mem.close()
+        self._effects.clear()
+        self._ended_effects.clear()
+        self._speed_backup = None
+        self._infinite_items_active = False
+        self._infinite_items_backup = None
+        self._infinite_items_backup_len = 0
+        self._infinite_items_adopted = False
         self._battle_ui_latched = False
         self._battle_ui_off_ticks = 0
         self._bl_name_cache = None
@@ -3496,7 +3653,9 @@ class FF7Hook:
                 sp,
             )
         # set_game_speed: field/battle/world FPS + NOPs only (no world_speed_multiplier).
-        self._speed_backup = backup
+        if EFFECT_GAME_SPEED not in self._effects:
+            self._speed_backup = backup
+        self._track_effect(EFFECT_GAME_SPEED, None, None, duration_sec)
         if int(duration_sec) > 0:
             self._post_success_timed.append(
                 ("restore_game_speed", {}, int(duration_sec))
@@ -3508,36 +3667,72 @@ class FF7Hook:
         if not b or not self._proc:
             return False, "no speed backup"
         mode = b.get("mode")
+        written = []
         if mode == "ffnx" or "ffnx" in b:
             e = b.get("ffnx") or {}
             if e.get("f30") is not None and e.get("a30") is not None:
-                self._write_double_robust(int(e["a30"]), float(e["f30"]))
+                written.append(self._write_double_robust(int(e["a30"]), float(e["f30"])))
             if e.get("f15") is not None and e.get("a15") is not None:
-                self._write_double_robust(int(e["a15"]), float(e["f15"]))
+                written.append(self._write_double_robust(int(e["a15"]), float(e["f15"])))
         elif mode == "vanilla" or "vanilla" in b:
             van = b.get("vanilla") or {}
             for addr, prev in van.get("fps") or []:
                 if prev is not None:
-                    self._write_double_robust(int(addr), float(prev))
+                    written.append(self._write_double_robust(int(addr), float(prev)))
             for addr, orig in van.get("nops") or []:
                 if orig is not None:
-                    self._win_protect_write(int(addr), bytes(orig), flush_icache=True)
+                    written.append(self._win_protect_write(int(addr), bytes(orig), flush_icache=True))
+        if not all(written):
+            return False, "restore game speed failed"
         self._speed_backup = None
+        self._end_effect(EFFECT_GAME_SPEED)
         return True, None
 
     def _op_restore_menu_words(self, kwargs: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         if not self._proc:
             return False, "Not attached"
-        v = kwargs.get("visibility_u16")
-        lk = kwargs.get("locks_u16")
-        if v is not None:
-            addr = _rebase(self._proc.module_base, ADDR_MENU_VISIBILITY)
-            if not self._write(addr, struct.pack("<H", int(v) & 0xFFFF)):
-                return False, "restore menu visibility failed"
-        if lk is not None:
-            addr = _rebase(self._proc.module_base, ADDR_MENU_LOCKS)
-            if not self._write(addr, struct.pack("<H", int(lk) & 0xFFFF)):
-                return False, "restore menu locks failed"
+        # With ``bit`` only that row goes back: the game and other effects change the rest meanwhile.
+        bit = kwargs.get("bit")
+        for word, label in (("visibility_u16", "visibility"), ("locks_u16", "locks")):
+            value = kwargs.get(word)
+            if value is None:
+                continue
+            addr = _rebase(self._proc.module_base, _MENU_WORDS[word])
+            value = int(value) & 0xFFFF
+            key = "" if bit is None else _menu_effect(word, bit)
+            if bit is not None:
+                if self._effect_is_gone(key):
+                    self._end_effect(key)
+                    continue
+                current = self._read_u16(addr)
+                if current is None:
+                    return False, f"restore menu {label} failed"
+                mask = 1 << int(bit)
+                value = (current & ~mask) | (value & mask)
+            if not self._write(addr, struct.pack("<H", value)):
+                return False, f"restore menu {label} failed"
+            self._end_effect(key)
+        return True, None
+
+    def _set_menu_words(self, menu_name: str, words: Dict[str, bool], duration_sec: int) -> Tuple[bool, Optional[str]]:
+        """Set one row's bit in the given menu words; with a duration each goes back by itself."""
+        timed = int(duration_sec) > 0
+        before = {w: self._read_u16(_rebase(self._proc.module_base, a)) for w, a in _MENU_WORDS.items()} if timed else {}
+        if None in before.values():
+            return False, "read menu words failed"
+        for word, on in words.items():
+            ok, err = self._op_set_menu_u16(_MENU_WORDS[word], menu_name, on, False)
+            if not ok:
+                return False, err or ("menu visibility" if word == "visibility_u16" else "menu lock")
+            bit, _err = self._menu_bit_index(menu_name)
+            if bit is None:
+                continue
+            was = (before[word] >> bit) & 1 if timed else 0
+            was = self._track_effect(_menu_effect(word, bit), was, int(on), duration_sec)
+            if timed:
+                self._post_success_timed.append(
+                    ("restore_menu_words", {word: was << bit, "bit": bit}, int(duration_sec))
+                )
         return True, None
 
     def _op_set_battle_speed_byte(
@@ -3551,6 +3746,7 @@ class FF7Hook:
         addr = _rebase(self._proc.module_base, ADDR_SAVEMAP_BASE) + SAVE_OFF_BATTLE_SPEED
         if not self._write(addr, bytes([b])):
             return False, "write battle speed failed"
+        prev = self._track_effect(EFFECT_BATTLE_SPEED, prev, b, duration_sec)
         self._battle_speed_restore_byte = prev
         if int(duration_sec) > 0:
             self._post_success_timed.append(
@@ -3568,8 +3764,9 @@ class FF7Hook:
             return False, "Savemap not readable"
         addr = _rebase(self._proc.module_base, ADDR_SAVEMAP_BASE) + SAVE_OFF_BATTLE_SPEED
         b = max(0, min(255, int(prev_byte)))
-        if not self._write(addr, bytes([b])):
+        if not self._effect_is_gone(EFFECT_BATTLE_SPEED) and not self._write(addr, bytes([b])):
             return False, "restore battle speed failed"
+        self._end_effect(EFFECT_BATTLE_SPEED)
         self._battle_speed_restore_byte = None
         return True, None
 
@@ -3585,6 +3782,9 @@ class FF7Hook:
         addr = _rebase(self._proc.module_base, ADDR_SAVEMAP_BASE) + SAVE_OFF_GENERAL_CONFIG
         if not self._write(addr, bytes([merged & 0xFF])):
             return False, "write ATB config failed"
+        before = self._track_effect(
+            EFFECT_ATB_MODE, prev & SAVEMAP_ATB_MASK, merged & SAVEMAP_ATB_MASK, duration_sec
+        )
         # Do not patch ADDR_BATTLE_MODE here: that byte packs more than ATB style;
         # partial writes have been observed to end battles incorrectly. Savemap 0x10DA
         # is the supported source for config; the game applies it when appropriate.
@@ -3592,7 +3792,7 @@ class FF7Hook:
             self._post_success_timed.append(
                 (
                     "restore_battle_atb_mode",
-                    {"prev_config_byte": int(prev)},
+                    {"prev_config_byte": (prev & ~SAVEMAP_ATB_MASK) | before},
                     int(duration_sec),
                 )
             )
@@ -3603,8 +3803,11 @@ class FF7Hook:
         if not data or len(data) <= SAVE_OFF_GENERAL_CONFIG:
             return False, "Savemap not readable"
         addr = _rebase(self._proc.module_base, ADDR_SAVEMAP_BASE) + SAVE_OFF_GENERAL_CONFIG
-        if not self._write(addr, bytes([int(prev_config_byte) & 0xFF])):
+        # Only the ATB bits: the player may have changed other settings in this byte meanwhile.
+        merged = (int(data[SAVE_OFF_GENERAL_CONFIG]) & ~SAVEMAP_ATB_MASK) | (int(prev_config_byte) & SAVEMAP_ATB_MASK)
+        if not self._effect_is_gone(EFFECT_ATB_MODE) and not self._write(addr, bytes([merged & 0xFF])):
             return False, "restore ATB config failed"
+        self._end_effect(EFFECT_ATB_MODE)
         return True, None
 
     def _op_set_infinite_items(self, enable: bool, duration_sec: int) -> Tuple[bool, Optional[str]]:
@@ -3613,12 +3816,17 @@ class FF7Hook:
         base = _rebase(self._proc.module_base, ADDR_BATTLE_PARTY_ITEMS)
         n = BATTLE_PARTY_ITEMS_BLOB_SIZE
         if enable:
-            raw = self._read(base, n)
-            if raw is None or len(raw) < n:
-                return False, "read battle items failed"
-            self._infinite_items_backup = bytes(raw)
-            self._infinite_items_backup_len = n
+            lasting = self._infinite_items_active and EFFECT_INFINITE_ITEMS not in self._effects
+            if lasting and int(duration_sec) > 0:
+                return True, None  # already on without an end: nothing changes, now or afterwards
+            if not self._infinite_items_active:
+                raw = self._read(base, n)
+                if raw is None or len(raw) < n:
+                    return False, "read battle items failed"
+                self._infinite_items_backup = bytes(raw)
+                self._infinite_items_backup_len = n
             self._infinite_items_active = True
+            self._track_effect(EFFECT_INFINITE_ITEMS, None, None, duration_sec)
             if int(duration_sec) > 0:
                 self._post_success_timed.append(
                     ("restore_infinite_items", {}, int(duration_sec))
@@ -3627,11 +3835,31 @@ class FF7Hook:
         self._infinite_items_active = False
         if self._infinite_items_backup and self._infinite_items_backup_len > 0:
             blob = self._infinite_items_backup[: self._infinite_items_backup_len]
-            if not self._write(base, blob):
+            if self._infinite_items_adopted:
+                blob = self._filled_up_items_put_back(self._read(base, len(blob)), blob)
+            if blob is None or not self._write(base, blob):
                 return False, "restore battle items blob failed"
+        self._infinite_items_adopted = False
         self._infinite_items_backup = None
         self._infinite_items_backup_len = 0
+        self._end_effect(EFFECT_INFINITE_ITEMS)
         return True, None
+
+    @staticmethod
+    def _filled_up_items_put_back(now: Optional[bytes], before: bytes) -> Optional[bytes]:
+        """The items of now, with the amounts Mycelian filled up back to ``before``.
+
+        After a restart the player may have won or used items meanwhile, so only slots that still hold
+        the same item at (nearly) the filled-up amount change.
+        """
+        if now is None or len(now) < len(before):
+            return None
+        out = bytearray(now)
+        for at in range(0, len(before), BATTLE_PARTY_ITEMS_SLOT_STRIDE):
+            same_item = now[at:at + 2] == before[at:at + 2] and before[at:at + 2] != b"\xff\xff"
+            if same_item and now[at + 2] >= 90 > before[at + 2]:
+                out[at + 2] = before[at + 2]
+        return bytes(out)
 
     def _op_restore_infinite_items(self) -> Tuple[bool, Optional[str]]:
         return self._op_set_infinite_items(False, 0)
@@ -4884,33 +5112,7 @@ class FF7Hook:
             allow = acc in ("allow", "on", "true", "yes", "1")
             name = str(kwargs.get("menu_name", ""))
             dur = int(kwargs.get("duration_sec", 0) or 0)
-            v0 = l0 = None
-            if dur > 0:
-                va = _rebase(self._proc.module_base, ADDR_MENU_VISIBILITY)
-                la = _rebase(self._proc.module_base, ADDR_MENU_LOCKS)
-                v0 = self._read_u16(va)
-                l0 = self._read_u16(la)
-                if v0 is None or l0 is None:
-                    return False, "read menu words failed"
-            ok_vis, err_vis = self._op_set_menu_u16(
-                ADDR_MENU_VISIBILITY, name, allow, False
-            )
-            if not ok_vis:
-                return False, err_vis or "menu visibility"
-            ok_lk, err_lk = self._op_set_menu_u16(
-                ADDR_MENU_LOCKS, name, not allow, False
-            )
-            if not ok_lk:
-                return False, err_lk or "menu lock"
-            if dur > 0 and v0 is not None and l0 is not None:
-                self._post_success_timed.append(
-                    (
-                        "restore_menu_words",
-                        {"visibility_u16": int(v0), "locks_u16": int(l0)},
-                        dur,
-                    )
-                )
-            return True, None
+            return self._set_menu_words(name, {"visibility_u16": allow, "locks_u16": not allow}, dur)
         if op == "set_menu_visibility":
             en = str(kwargs.get("enabled", "1")).strip().lower() in (
                 "1",
@@ -4919,28 +5121,7 @@ class FF7Hook:
                 "on",
             )
             dur = int(kwargs.get("duration_sec", 0) or 0)
-            v0 = l0 = None
-            if dur > 0:
-                va = _rebase(self._proc.module_base, ADDR_MENU_VISIBILITY)
-                la = _rebase(self._proc.module_base, ADDR_MENU_LOCKS)
-                v0 = self._read_u16(va)
-                l0 = self._read_u16(la)
-                if v0 is None or l0 is None:
-                    return False, "read menu words failed"
-            ok, err = self._op_set_menu_u16(
-                ADDR_MENU_VISIBILITY, str(kwargs.get("menu_name", "")), en, False
-            )
-            if not ok:
-                return False, err or "menu visibility"
-            if dur > 0 and v0 is not None and l0 is not None:
-                self._post_success_timed.append(
-                    (
-                        "restore_menu_words",
-                        {"visibility_u16": int(v0), "locks_u16": int(l0)},
-                        dur,
-                    )
-                )
-            return True, None
+            return self._set_menu_words(str(kwargs.get("menu_name", "")), {"visibility_u16": en}, dur)
         if op == "set_menu_lock":
             lk = str(kwargs.get("locked", "1")).strip().lower() in (
                 "1",
@@ -4949,28 +5130,7 @@ class FF7Hook:
                 "on",
             )
             dur = int(kwargs.get("duration_sec", 0) or 0)
-            v0 = l0 = None
-            if dur > 0:
-                va = _rebase(self._proc.module_base, ADDR_MENU_VISIBILITY)
-                la = _rebase(self._proc.module_base, ADDR_MENU_LOCKS)
-                v0 = self._read_u16(va)
-                l0 = self._read_u16(la)
-                if v0 is None or l0 is None:
-                    return False, "read menu words failed"
-            ok, err = self._op_set_menu_u16(
-                ADDR_MENU_LOCKS, str(kwargs.get("menu_name", "")), lk, False
-            )
-            if not ok:
-                return False, err or "menu lock"
-            if dur > 0 and v0 is not None and l0 is not None:
-                self._post_success_timed.append(
-                    (
-                        "restore_menu_words",
-                        {"visibility_u16": int(v0), "locks_u16": int(l0)},
-                        dur,
-                    )
-                )
-            return True, None
+            return self._set_menu_words(str(kwargs.get("menu_name", "")), {"locks_u16": lk}, dur)
         if op == "set_field_menu_access":
             en = str(kwargs.get("enabled", "1")).strip().lower() in (
                 "1",
@@ -5455,6 +5615,9 @@ def ff7_connector_config_to_hook_kwargs(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return {}
 
 
+TIMED_RESTORE_RETRY_SEC = 5.0  # a value that couldn't be put back is tried again after this
+SAVED_EFFECTS_RETRY_SEC = 30.0  # the same for reading the stored effects
+
 FF7_CONNECTOR_PERSIST_ALLOWLIST = frozenset(
     {
         "set_game_speed",
@@ -5524,6 +5687,12 @@ class FF7Hook2026(FF7Hook):
         super().close()
         self._speed = None
 
+    def _speed_backup_to_json(self) -> Any:
+        return self._effects[EFFECT_GAME_SPEED]["before"]
+
+    def _adopt_speed(self, before: Any, written: Any) -> None:
+        self._speed = float(written)
+
     def snapshot(self) -> Dict[str, Any]:
         snap = super().snapshot()
         if self._speed is not None and self._proc:
@@ -5582,14 +5751,23 @@ class FF7Hook2026(FF7Hook):
         speed = max(0.25, min(8.0, float(speed)))
         if not self._apply_speed(speed):
             return False, "The game's speed can't be changed right now"
+        running = self._effects.get(EFFECT_GAME_SPEED)
+        before = running["before"] if running else self._speed
+        self._end_effect(EFFECT_GAME_SPEED)
+        if int(duration_sec) > 0:
+            self._effects[EFFECT_GAME_SPEED] = {"before": before, "written": speed}
         self._speed = speed
         if int(duration_sec) > 0:
             self._post_success_timed.append(("restore_game_speed", {}, int(duration_sec)))
         return True, None
 
     def _op_restore_game_speed(self) -> Tuple[bool, Optional[str]]:
-        self._speed = None
-        return (True, None) if self._apply_speed(1.0) else (False, "The game's speed can't be changed right now")
+        running = self._effects.get(EFFECT_GAME_SPEED)
+        self._speed = running["before"] if running else None  # a speed without an end comes back after a timed one
+        if not self._apply_speed(self._speed or 1.0):
+            return False, "The game's speed can't be changed right now"
+        self._end_effect(EFFECT_GAME_SPEED)
+        return True, None
 
 
 class Ff7GameHook:
@@ -5625,6 +5803,11 @@ class Ff7GameHook:
         self._enqueue_write: Optional[Any] = None
         # Connector overrides applied while the stored list was unreadable.
         self._pending_override_rows: Dict[str, Dict[str, Any]] = {}
+        self._take_up_due = False  # overrides to apply again once a save is loaded
+        self._save_loaded = False  # since attaching; the title screen's memory has no save values
+        self._saved_effects_done = False  # the stored effects of this game version were handled
+        self._saved_effects_retry_at = 0.0
+        self._effect_rows: Optional[List[Dict[str, Any]]] = None  # as stored; None: not read yet
         self._load_boss_log()
 
     def set_write_enqueue(self, enqueue: Any) -> None:
@@ -5770,6 +5953,9 @@ class Ff7GameHook:
         return base
 
     def close(self) -> None:
+        self._put_back_running_effects()
+        self._take_up_due = self._save_loaded = self._saved_effects_done = False
+        self._saved_effects_retry_at = 0.0
         self._last_attached = None
         self._timed_jobs.clear()
         self._paused_timed_jobs.clear()
@@ -5781,7 +5967,20 @@ class Ff7GameHook:
 
     def on_attached(self) -> None:
         self._resume_timed_jobs()
-        self._replay_persisted_overrides()
+        self._take_up_due = True
+
+    def _note_module(self, module: int) -> None:
+        """Once a save is loaded after attaching, take up what was running before. On the title screen
+        the values belong to no save, and loading one would undo everything written there."""
+        if module not in GAMEPLAY_MODULES:
+            return
+        self._save_loaded = True
+        if not self._saved_effects_done and time.monotonic() >= self._saved_effects_retry_at:
+            self._saved_effects_retry_at = time.monotonic() + SAVED_EFFECTS_RETRY_SEC
+            self._take_up_saved_effects()
+        if self._take_up_due:
+            self._take_up_due = False
+            self._replay_persisted_overrides()
 
     def on_detached(self) -> None:
         now = time.monotonic()
@@ -5800,7 +5999,7 @@ class Ff7GameHook:
         base = time.monotonic()
         n = 0
         for rem, op, kw in self._paused_timed_jobs:
-            if rem > 0:
+            if rem > 0 or self._running_effect(op, kw):
                 self._timed_jobs.append((base + rem, op, dict(kw)))
                 n += 1
         self._paused_timed_jobs.clear()
@@ -5813,6 +6012,9 @@ class Ff7GameHook:
         delay = float(delay_sec)
         if delay <= 0:
             return
+        key = effect_of_restore(restore_op, restore_kwargs)
+        if key:
+            self._drop_timed_jobs(key)  # one end per effect: the last one asked for
         self._timed_jobs.append(
             (time.monotonic() + delay, restore_op, dict(restore_kwargs))
         )
@@ -5823,12 +6025,119 @@ class Ff7GameHook:
         now = time.monotonic()
         remain: List[Tuple[float, str, Dict[str, Any]]] = []
         for deadline, op, kw in self._timed_jobs:
-            if now >= deadline:
-                enqueue_write(op, dict(kw))
-                logger.debug("timed hook restore fired: %s", op)
-            else:
+            key = self._running_effect(op, kw)
+            if now < deadline or (key and not self._can_put_back(key)):
                 remain.append((deadline, op, kw))
+                continue
+            enqueue_write(op, dict(kw))
+            logger.debug("timed hook restore fired: %s", op)
+            if key:
+                # Stays until it worked (execute_operation drops it then).
+                remain.append((now + TIMED_RESTORE_RETRY_SEC, op, kw))
         self._timed_jobs = remain
+
+    # ----- timed effects: what goes back, also after a restart -----
+
+    def _running_effect(self, op: str, kwargs: Dict[str, Any]) -> Optional[str]:
+        key = effect_of_restore(op, kwargs)
+        return key if key in self._core.running_effects() else None
+
+    def _can_put_back(self, key: str) -> bool:
+        # The menu counts once a save is loaded, so a row comes back while the player looks at it.
+        return self._core.can_put_back(key) or (self._save_loaded and self._core._current_module_byte() == MENU_MODULE)
+
+    def _drop_timed_jobs(self, key: str) -> None:
+        self._timed_jobs = [j for j in self._timed_jobs if effect_of_restore(j[1], j[2]) != key]
+        self._paused_timed_jobs = [j for j in self._paused_timed_jobs if effect_of_restore(j[1], j[2]) != key]
+
+    def _put_back_running_effects(self) -> None:
+        """Before letting go of a game that still runs. What can't be put back now stays stored for next time."""
+        core = self._core
+        if core._proc is None:
+            return
+        for _when, op, kw in list(self._timed_jobs) + list(self._paused_timed_jobs):
+            key = self._running_effect(op, kw)
+            if not key or not self._can_put_back(key):
+                continue
+            ok, err = core.execute_operation(op, kw)
+            if not ok:
+                logger.debug("FF7: %s not put back now: %s", key, err)
+        self._save_effects(core.consume_ended_effects())
+
+    def _read_effect_rows(self) -> Optional[List[Dict[str, Any]]]:
+        if self._effect_rows is None:
+            from ..database_manager import database_manager
+
+            raw, ok = database_manager.get_data_checked(_FF7_TIMED_EFFECTS_PATH)
+            if not ok:
+                return None
+            rows = raw.get("effects") if isinstance(raw, dict) else None
+            self._effect_rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+        return self._effect_rows
+
+    def _save_effects(self, ended: Sequence[str] = ()) -> None:
+        """Store what running effects changed. Rows of an earlier run stay until they were handled."""
+        try:
+            stored = self._read_effect_rows()
+            if stored is None:
+                logger.warning("FF7 timed effects could not be read; not saved this time")
+                return
+            core = self._core
+            ends = {effect_of_restore(op, kw): (op, kw, when - time.monotonic()) for when, op, kw in self._timed_jobs}
+            ends.update({effect_of_restore(op, kw): (op, kw, left) for left, op, kw in self._paused_timed_jobs})
+            rows = []
+            for key in core.running_effects():
+                effect = core.saved_effect(key)
+                if effect is None or key not in ends:
+                    continue
+                op, kw, left = ends[key]
+                rows.append({
+                    "edition": core.edition, "key": key, "op": op, "kwargs": dict(kw), **effect,
+                    "expires_at_ms": int((time.time() + max(0.0, left)) * 1000),
+                    "process": "" if is_save_effect(key) else core.process_key(),
+                })
+            handled = {r["key"] for r in rows} | set(ended)
+            kept = [r for r in stored if r.get("edition") != core.edition
+                    or (not self._saved_effects_done and r.get("key") not in handled)]
+            if kept + rows == stored:
+                return
+            from ..database_manager import database_manager
+
+            database_manager.set_data(_FF7_TIMED_EFFECTS_PATH, {"version": 1, "effects": kept + rows})
+            self._effect_rows = kept + rows
+        except Exception as e:
+            logger.warning("FF7 timed effects could not be saved: %s", e, exc_info=True)
+
+    def _take_up_saved_effects(self) -> None:
+        """Effects still running when Mycelian or the game closed: let them end, or put the value back now."""
+        core = self._core
+        try:
+            stored = self._read_effect_rows()
+            if stored is None:
+                logger.warning("FF7 timed effects could not be read; trying again later")
+                return
+            process = core.process_key()
+            deadlines = {effect_of_restore(j[1], j[2]): j[0] for j in self._timed_jobs}
+            for row in stored:
+                key, op, kw = str(row.get("key") or ""), str(row.get("op") or ""), row.get("kwargs")
+                if row.get("edition") != core.edition or not isinstance(kw, dict) or effect_of_restore(op, kw) != key:
+                    continue
+                if not is_save_effect(key) and row.get("process") != process:
+                    continue  # it was in the memory of a game that has closed
+                try:
+                    left = float(row.get("expires_at_ms") or 0) / 1000 - time.time()
+                    if key in deadlines:
+                        left = deadlines[key] - time.monotonic()  # a newer one runs already
+                    taken = core.adopt_effect(key, row.get("before"), row.get("written"))
+                except (TypeError, ValueError, KeyError, AttributeError):
+                    logger.debug("FF7: skipped a stored effect that makes no sense: %s", key)
+                    continue
+                if taken:
+                    self._schedule_timed_job(max(0.01, left), op, kw)
+            self._saved_effects_done = True
+            self._save_effects()
+        except Exception as e:
+            logger.warning("FF7 timed effects could not be taken up: %s", e, exc_info=True)
 
     def _persist_connector_override(self, op: str, kwargs: Dict[str, Any]) -> None:
         if op not in FF7_CONNECTOR_PERSIST_ALLOWLIST:
@@ -5857,6 +6166,15 @@ class Ff7GameHook:
                 "kwargs": _json_safe_kwargs(dict(kwargs)),
                 "expires_at_ms": expires_at,
             }
+            if expires_at is not None:
+                # A change without an end comes back after the timed one, also after a restart.
+                lasting = self._pending_override_rows.get(key) or next(
+                    (e for e in entries if isinstance(e, dict) and e.get("key") == key), None
+                )
+                if lasting is not None:
+                    lasting = lasting if lasting.get("expires_at_ms") is None else lasting.get("lasting")
+                if isinstance(lasting, dict):
+                    row["lasting"] = lasting
             if not ok:
                 # Writing now would drop every stored override; keep this one and
                 # merge it into the next write that starts from a good read.
@@ -5907,6 +6225,9 @@ class Ff7GameHook:
             for ent in entries:
                 if not isinstance(ent, dict):
                     continue
+                lasting = ent.get("lasting")
+                if isinstance(lasting, dict):
+                    self._enqueue_write(str(lasting.get("op") or ""), dict(lasting.get("kwargs") or {}))
                 op = str(ent.get("op") or "")
                 kw = dict(ent.get("kwargs") or {})
                 exp = ent.get("expires_at_ms")
@@ -5916,6 +6237,8 @@ class Ff7GameHook:
                     except (TypeError, ValueError):
                         continue
                     if exp_i <= now_ms:
+                        if isinstance(lasting, dict):
+                            kept.append(lasting)
                         continue
                     remaining_sec = max(1, (exp_i - now_ms) // 1000)
                     kw["duration_sec"] = int(remaining_sec)
@@ -5943,13 +6266,31 @@ class Ff7GameHook:
             if iq is not None:
                 self._last_inventory_query_ui = dict(iq)
             out = _query_inventory_outputs(iq)
-        if ok:
-            for t_op, t_kw, t_dur in core.consume_timed_schedules():
+        ended = core.consume_ended_effects()
+        for key in ended:
+            self._drop_timed_jobs(key)
+        effects_changed = bool(ended)
+        schedules = core.consume_timed_schedules()
+        for t_op, t_kw, t_dur in schedules:
+            key = effect_of_restore(t_op, t_kw)
+            if key and is_save_effect(key) and not self._save_in_memory():
+                # Title screen: loading a save undoes this, and the override is applied again then.
+                core.running_effects().pop(key, None)
+                continue
+            # A menu row whose second half failed: the first half still has to go back.
+            if ok or key:
                 self._schedule_timed_job(float(t_dur), t_op, t_kw)
+                effects_changed = effects_changed or bool(key)
+        if effects_changed:
+            self._save_effects(ended)
+        if ok:
+            if op == "set_infinite_items" and not schedules:
+                kwargs = {**kwargs, "duration_sec": 0}  # off, or already on for good: it has no end
             self._persist_connector_override(op, kwargs)
-        else:
-            core.consume_timed_schedules()
         return ok, err, out
+
+    def _save_in_memory(self) -> bool:
+        return self._save_loaded or self._core._current_module_byte() in (*GAMEPLAY_MODULES, MENU_MODULE)
 
     def tick(self) -> Dict[str, Any]:
         if not self.is_platform_supported():
@@ -5971,6 +6312,8 @@ class Ff7GameHook:
             elif not attached_now and self._last_attached is True:
                 self.on_detached()
             self._last_attached = attached_now
+            if attached_now:
+                self._note_module(int(snap.get("current_module") or 0))
 
             try:
                 pending = self._core.consume_pending_battle()

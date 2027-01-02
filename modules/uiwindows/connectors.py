@@ -42,6 +42,7 @@ from ..ui_buttons import destructive_button, outline_button, primary_button
 from .. import (
     connector_layout_store,
     connector_manager,
+    connector_share,
 )
 from .connectors_styles import CONNECTORS_CSS
 from .service_brand_icons import SERVICE_BRAND_SVG
@@ -273,10 +274,7 @@ def _open_folder_floating_window(folder_id: str) -> None:
     _ensure_folder_dialog_host()
     mgr = connector_manager.get_manager()
     connectors = mgr.get_all_connectors()
-    existing_ids = set(connectors.keys())
-    layout = connector_layout_store.reconcile_layout(
-        connector_layout_store.load_layout(), existing_ids
-    )
+    layout = _layout_now()
     spec = (layout.get("folders") or {}).get(folder_id)
     if not spec or not isinstance(spec, dict):
         notify("That folder no longer exists. The list was refreshed.", type="info", source="connectors")
@@ -523,9 +521,22 @@ _CARD_DRAGLEAVE_JS = (
 _CARD_DROP_JS = "(e) => { e.preventDefault(); " + _CARD_DROP_ZONE_JS + " emit({zone: zone, after: x >= 0.5}); }"
 
 
+def _reconciled(raw_layout: Dict[str, Any]) -> Dict[str, Any]:
+    """*raw_layout* without deleted connectors and with new ones added.
+
+    Saving it is always safe: connectors that can't be shown now (not loaded yet, or unreadable
+    in this version) keep their folder and place.
+    """
+    manager = connector_manager.get_manager()
+    loaded = manager.connectors_loaded  # before the ids: a load that finishes in between is complete
+    ids = manager.stored_connector_ids()
+    if not loaded:
+        ids |= connector_layout_store.layout_connector_ids(raw_layout)
+    return connector_layout_store.reconcile_layout(raw_layout, ids)
+
+
 def _layout_now() -> Dict[str, Any]:
-    existing_ids = set(connector_manager.get_manager().get_all_connectors().keys())
-    return connector_layout_store.reconcile_layout(connector_layout_store.load_layout(), existing_ids)
+    return _reconciled(connector_layout_store.load_layout())
 
 
 def _folder_of(layout: Dict[str, Any], connector_id: str) -> Optional[str]:
@@ -582,11 +593,7 @@ def _handle_drop_on_folder(folder_id: str) -> None:
         _pop_drag_source()
         return
     _pop_drag_source()
-    mgr = connector_manager.get_manager()
-    existing_ids = set(mgr.get_all_connectors().keys())
-    layout = connector_layout_store.reconcile_layout(
-        connector_layout_store.load_layout(), existing_ids
-    )
+    layout = _layout_now()
     new_layout = connector_layout_store.move_connector_to_folder(
         layout, src, folder_id
     )
@@ -604,11 +611,7 @@ def _handle_drop_on_root() -> None:
         return
     _pop_drag_source()
     src = st["connector_id"]
-    mgr = connector_manager.get_manager()
-    existing_ids = set(mgr.get_all_connectors().keys())
-    layout = connector_layout_store.reconcile_layout(
-        connector_layout_store.load_layout(), existing_ids
-    )
+    layout = _layout_now()
     new_layout = connector_layout_store.move_connector_to_root(layout, src)
     connector_layout_store.save_layout(new_layout)
     load_connectors()
@@ -621,11 +624,7 @@ def _prompt_new_folder_name(folder_id: str) -> None:
     cur = str(spec.get("name") or "New folder")
 
     def save_name(name: str, dialog: ui.dialog) -> None:
-        mgr = connector_manager.get_manager()
-        existing_ids = set(mgr.get_all_connectors().keys())
-        lay = connector_layout_store.reconcile_layout(
-            connector_layout_store.load_layout(), existing_ids
-        )
+        lay = _layout_now()
         new_lay = connector_layout_store.rename_folder(lay, folder_id, name)
         connector_layout_store.save_layout(new_lay)
         dialog.close()
@@ -641,11 +640,7 @@ def show_rename_folder_dialog(folder_id: str) -> None:
     cur = str(spec.get("name") or "Folder")
 
     def save_name(name: str, dialog: ui.dialog) -> None:
-        mgr = connector_manager.get_manager()
-        existing_ids = set(mgr.get_all_connectors().keys())
-        lay = connector_layout_store.reconcile_layout(
-            connector_layout_store.load_layout(), existing_ids
-        )
+        lay = _layout_now()
         new_lay = connector_layout_store.rename_folder(lay, folder_id, name)
         connector_layout_store.save_layout(new_lay)
         dialog.close()
@@ -678,11 +673,7 @@ def _folder_name_dialog(title: str, current: str, save_name) -> None:
 def show_delete_folder_dialog(folder_id: str) -> None:
     def keep_connectors(dialog: ui.dialog) -> None:
         _close_folder_floater(folder_id)
-        mgr = connector_manager.get_manager()
-        existing_ids = set(mgr.get_all_connectors().keys())
-        lay = connector_layout_store.reconcile_layout(
-            connector_layout_store.load_layout(), existing_ids
-        )
+        lay = _layout_now()
         new_lay = connector_layout_store.delete_folder_keep_connectors(lay, folder_id)
         connector_layout_store.save_layout(new_lay)
         dialog.close()
@@ -692,10 +683,7 @@ def show_delete_folder_dialog(folder_id: str) -> None:
     def delete_all(dialog: ui.dialog) -> None:
         _close_folder_floater(folder_id)
         mgr = connector_manager.get_manager()
-        existing_ids = set(mgr.get_all_connectors().keys())
-        lay = connector_layout_store.reconcile_layout(
-            connector_layout_store.load_layout(), existing_ids
-        )
+        lay = _layout_now()
         new_lay, members = connector_layout_store.delete_folder_record_only(
             lay, folder_id
         )
@@ -766,11 +754,10 @@ def set_folder_connectors_enabled(folder_id: str, enabled: bool) -> None:
     try:
         mgr = connector_manager.get_manager()
         connectors = mgr.get_all_connectors()
-        existing_ids = set(connectors.keys())
-        layout = connector_layout_store.reconcile_layout(
-            connector_layout_store.load_layout(), existing_ids
-        )
-        member_ids = connector_layout_store.list_folder_connector_ids(layout, folder_id)
+        layout = _layout_now()
+        member_ids = [
+            cid for cid in connector_layout_store.list_folder_connector_ids(layout, folder_id) if cid in connectors
+        ]
         spec = (layout.get("folders") or {}).get(folder_id) or {}
         title = str(spec.get("name") or "Folder")
         if not member_ids:
@@ -795,6 +782,7 @@ def set_folder_connectors_enabled(folder_id: str, enabled: bool) -> None:
 def load_connectors():
     """Load and display connectors"""
     global connectors_container, connector_cards, folder_cards, connector_parent_folder, folder_tile_title_labels
+    global _shown_unloaded
 
     if connectors_container is None:
         logger.error("Connectors container not initialized")
@@ -812,11 +800,11 @@ def load_connectors():
 
     try:
         manager = connector_manager.get_manager()
+        _shown_unloaded = not manager.connectors_loaded
         connectors = manager.get_all_connectors()
-        existing_ids = set(connectors.keys())
 
         raw_layout = connector_layout_store.load_layout()
-        layout = connector_layout_store.reconcile_layout(raw_layout, existing_ids)
+        layout = _reconciled(raw_layout)
 
         if json.dumps(layout, sort_keys=True, default=str) != json.dumps(
             raw_layout, sort_keys=True, default=str
@@ -890,7 +878,16 @@ def load_connectors():
         folder_specs_all = layout.get("folders") or {}
         _update_toolbar_counts(connectors, len(folder_specs_all))
         with connectors_container:
-            if not connectors:
+            if not connectors and _shown_unloaded:
+                with ui.column().classes("cx-empty empty-state w-full"):
+                    ui.html('<span class="cx-icon">hourglass_empty</span>', sanitize=False).classes("contents")
+                    ui.label("Your connectors aren't loaded yet").classes("cx-empty-title")
+                    ui.label(
+                        "They show here as soon as Mycelian has read them. If this stays, check your "
+                        "database in Settings → Database, then restart Mycelian."
+                    ).classes("text-sm max-w-md")
+                _no_match_label = None
+            elif not connectors:
                 with ui.column().classes("cx-empty empty-state w-full"):
                     ui.html('<span class="cx-icon">hub</span>', sanitize=False).classes("contents")
                     ui.label("No connectors yet").classes("cx-empty-title")
@@ -1414,6 +1411,8 @@ def duplicate_connector(connector_id: str) -> None:
         for action in data.get("actions") or []:
             if isinstance(action, dict):
                 action["action_id"] = str(uuid.uuid4())
+        # A copy of a connector that turns itself off turns off itself, not the original.
+        connector_share.relink(data, [{"connector_id": connector_id, "name": existing.name}], [new_id])
         cloned = manager._deserialize_connector(data)
         if cloned is None or not manager.add_connector(cloned):
             notify("", type="error", source="connectors", title="Couldn't duplicate the connector",
@@ -1515,6 +1514,7 @@ def _after_test(connector_id: str) -> None:
 _LIVE_INTERVAL_S = 1.5
 _live_timer: Any = None
 _live_version = 0
+_shown_unloaded = False  # the tab was drawn before the connectors were loaded
 
 
 def _start_live_card_updates() -> None:
@@ -1534,6 +1534,10 @@ def _start_live_card_updates() -> None:
 def _poll_card_updates() -> int:
     """Patch the footer of every card whose connector ran since the last tick. Returns how many."""
     global _live_version
+    if _shown_unloaded and connectors_container is not None and not connectors_container.is_deleted \
+            and connector_manager.get_manager().connectors_loaded:
+        with connectors_container:
+            refresh_connectors()
     if not _card_stats:
         return 0
     try:
@@ -1756,8 +1760,8 @@ def update_search_visibility():
     filtering = bool(search_term) or current_status != "all"
 
     visible_count = 0
-    total_connectors = len(connector_cards)
     manager = connector_manager.get_manager()
+    total_connectors = len(manager.get_all_connectors())  # also the ones in closed folders
     layout = connector_layout_store.load_layout()
 
     def matches(conn) -> bool:

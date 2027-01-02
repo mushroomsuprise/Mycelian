@@ -111,7 +111,7 @@ test("alert type and sub tier helpers", () => {
     const { I } = setup();
     assert.equal(I.sporeAlertType({ alert_type: "SUB" }), "sub");
     assert.equal(I.sporeAlertType({ alerttype: "Raid" }), "raid");
-    assert.equal(I.sporeAlertType({ type: "bits" }), "bits");
+    assert.equal(I.sporeAlertType({ type: "bits" }), "bit", "the editor's name for the kind");
     assert.equal(I.sporeAlertType({}), "");
     assert.equal(I.sporeAlertType("x"), "");
     assert.deepEqual([1000, "2000", 3000, 2, "prime", "PRIME", null, "", 5, "abc", 0].map(I.sporeNormalizeSubTier), [1, 2, 3, 2, 1, 1, null, null, 5, null, 0]);
@@ -535,6 +535,45 @@ test("sporeApplyCounterImageSrc: direct swaps, empty URL and a fade transition",
     assert.equal(img.src, "c.png");
     s.I.sporeApplyCounterImageSrc(img, "d.png", { elementId: "i", range_transition: { enabled: true, type: "slide", duration_ms: 0, easing: "linear" } });
     assert.ok(img.classList.contains("spore-ci-slide-out"));
+});
+
+test("a counter picture that changes again during a transition ends on the current value's picture", () => {
+    for (const type of ["fade", "crossfade"]) {
+        for (const wait of [0, 100, 700]) {
+            const s = setup({ html: '<div><img id="i"></div>' });
+            const img = s.doc.getElementById("i");
+            const spec = { elementId: "i", transition: { enabled: true, type, duration_ms: 1000 } };
+            const show = (url) => {
+                s.I.sporeApplyCounterImageSrc(img, url, spec);
+                const pre = s.win.__image.instances.at(-1);
+                if (pre && !pre._used && pre.onload) { pre._used = true; pre.onload(); }
+            };
+            show("a.png");
+            show("b.png");
+            s.clock.tick(wait);
+            show("a.png");
+            s.clock.tick(5000);
+            assert.equal(img.src, "a.png", type + " back after " + wait);
+            assert.ok(!/spore-ci-/.test(img.className));
+            show("b.png");
+            s.clock.tick(wait);
+            show("b.png");
+            show("c.png");
+            s.clock.tick(5000);
+            assert.equal(img.src, "c.png", type + " on after " + wait);
+            assert.notEqual(img.style.opacity, "0");
+        }
+    }
+});
+
+test("the alert type filter of a live value takes each platform's name for the kind", () => {
+    const { I } = setup();
+    for (const [want, type] of [["bit", "cheer"], ["bit", "bits"], ["point", "points"], ["hype_train", "hype_train_start"],
+        ["hype_train", "hype_train_level"], ["follow", "follow"], ["cheer", "cheer"]]) {
+        const spec = { source: "alert.username", alert_type_filter: want, fallback: "none" };
+        assert.equal(I.sporeResolveSource(spec, { type, username: "ann" }, {}), "ann", want + " / " + type);
+        assert.equal(I.sporeResolveSource(spec, { type: "raid", username: "ann" }, {}), "none");
+    }
 });
 
 test("sporeApplyCounterImageSrc crossfade preloads then swaps layers", () => {

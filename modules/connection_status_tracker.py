@@ -246,6 +246,16 @@ def _should_probe(key: str, *, force: bool = False) -> bool:
     return True
 
 
+def _probe_reachability(key: str) -> None:
+    """Check the connection now, past the result that is kept for up to 30 seconds."""
+    from .connection_monitor import is_internet_available, is_service_reachable
+
+    if key == "internet":
+        is_internet_available(force=True)
+    elif key in REMOTE_SERVICE_KEYS:
+        is_service_reachable(key, force=True)
+
+
 def probe_configured_services(*, force: bool = False) -> None:
     """Touch configured integrations on a schedule (rate-limited).
 
@@ -261,6 +271,8 @@ def probe_configured_services(*, force: bool = False) -> None:
         elif not _should_probe(key, force=force):
             continue
         try:
+            if force:
+                _probe_reachability(key)
             get_connection_status(key)
         except Exception:
             logger.debug("connection status read failed for %s", key, exc_info=True)

@@ -142,7 +142,7 @@ def code_notes(name: str, model: Dict[str, Any], config: Dict[str, Any]) -> List
         out.append(f"“{name}” has HTML code in its texts.")
     if any(d.get("type") == "embed" for d in model.get("elements") or [] if isinstance(d, dict)):
         out.append(f"“{name}” shows another web page in a block.")
-    if any(str(d.get("method") or "").strip().upper() in ("POST", "PUT", "PATCH", "DELETE") for d in _dicts(model.get("elements"))):
+    if any(str(d.get("method") or "").strip().upper() in ("POST", "PUT", "PATCH", "DELETE") for d in _dicts(model)):
         out.append(f"“{name}” sends commands to Twitch from your account.")
     hosts = sorted(set().union(*map(hosts_in, texts)))
     if hosts:
@@ -241,29 +241,15 @@ def read_pack(path: str) -> Pack:
 # ---------------------------------------------------------------------------
 
 
-def _renamer(names: Dict[str, str]) -> Callable[[Any], Any]:
-    """Points asset addresses, saved counters and rules at the names the templates got here."""
-    from .spore_studio.save_pipeline import _rewrite_copied_strings
+def _renamer(names: Dict[str, str], templates: Iterable[PackTemplate] = ()) -> Callable[[Any], Any]:
+    """Points asset addresses, saved counters, rules and Stream Deck keys at the names the templates got here."""
+    from .overlay_names import own_events, rewrite
 
-    changed = [(old, new) for old, new in names.items() if old != new]
-
-    def rules(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {k: names.get(v, v) if k == "template" and isinstance(v, str) else rules(v) for k, v in value.items()}
-        return [rules(v) for v in value] if isinstance(value, list) else value
-
-    def rename(value: Any) -> Any:
-        if not changed:
-            return value
-        value = rules(value)
-        # In two steps, so a new name that is another template's old name isn't renamed again.
-        for i, (old, _new) in enumerate(changed):
-            value = _rewrite_copied_strings(value, old, f"\x00{i}\x00")
-        for i, (_old, new) in enumerate(changed):
-            value = _rewrite_copied_strings(value, f"\x00{i}\x00", new)
-        return value
-
-    return rename
+    events: Dict[str, str] = {}
+    for t in templates:
+        if names[t.name] != t.name:
+            events.update(own_events(t.model, t.name, names[t.name]))
+    return lambda value: rewrite(value, names, events)
 
 
 def planned_names(pack: Pack) -> Dict[str, str]:
@@ -292,7 +278,7 @@ def install_pack(path: str, *, looks: bool = True) -> Installed:
 
     pack = read_pack(path)
     names = planned_names(pack)
-    rename = _renamer(names)
+    rename = _renamer(names, pack.templates)
     done = Installed(title=pack.title)
     try:
         with tb._open(path) as zf:

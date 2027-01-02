@@ -35,7 +35,7 @@ def run(coro):
 
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
-    for name in ("_pending_single_gifts", "_recent_gift_recipients", "_gift_duration_notices",
+    for name in ("_pending_single_gifts", "_recent_gift_recipients", "_attached_gift_recipients", "_gift_duration_notices",
                  "_gift_duration_watchers"):
         monkeypatch.setattr(tw, name, [])
     monkeypatch.setattr(tw, "_gift_alert_gifters", {})

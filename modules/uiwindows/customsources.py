@@ -72,6 +72,7 @@ from ..ui_color_control import is_color_transparent, render_color_field
 from ..ui_form_controls import form_input, form_number, form_select, form_textarea
 from ..ui_timer import app_schedule, layout_schedule, run_on_ui_loop
 from .source_settings_styles import SOURCE_SETTINGS_CSS
+from .tab_visibility import on_main_tab_shown
 
 logger = logging.getLogger(__name__)
 
@@ -2960,6 +2961,7 @@ def create_custom_sources_tab():
 
         # Load the config files initially (the shared parser cache is already fresh)
         load_config_files(config_parser, config_select, config_container, reload_from_disk=False)
+        on_main_tab_shown("Source Settings", _catch_up_with_files)
 
 
 def _listed_config_names(config_parser) -> List[str]:
@@ -2971,13 +2973,23 @@ def _listed_config_names(config_parser) -> List[str]:
     )
 
 
+def _set_listed_templates(config_select, names: List[str], value: Optional[str]) -> None:
+    """Fill the template picker and select ``value`` without running its change handler."""
+    global _suppress_config_change
+    _suppress_config_change = True
+    try:
+        config_select.set_options(names, value=value)  # assigning .options doesn't reach the browser
+    finally:
+        _suppress_config_change = False
+
+
 def load_config_files(config_parser, config_select, config_container, *, reload_from_disk: bool = True):
     """Load the template list; keep the open template selected when it still exists.
 
     ``reload_from_disk`` drops the shared parser cache first (the Reload button). The
     first build of the tab skips that: the cache is already kept fresh on save.
     """
-    global _active_config_name, _suppress_config_change
+    global _active_config_name
     _invalidate_preview_route_cache()
     if reload_from_disk:
         try:
@@ -2987,27 +2999,11 @@ def load_config_files(config_parser, config_select, config_container, *, reload_
     configs = _listed_config_names(config_parser)
 
     if configs:
-        config_select.options = configs
-        previous = _active_config_name
-        target = previous if previous in configs else configs[0]
-        if target == previous and not _config_is_dirty(target):
-            # Nothing unsaved: read the file again so outside edits show up.
-            _discard_config_edits(target)
-            _disk_baselines.pop(target, None)
-
-        _suppress_config_change = True
-        try:
-            config_select.value = target
-        finally:
-            _suppress_config_change = False
+        target = _active_config_name if _active_config_name in configs else configs[0]
+        _set_listed_templates(config_select, configs, target)
         _apply_config_selection(target, config_parser, config_container)
     else:
-        config_select.options = []
-        _suppress_config_change = True
-        try:
-            config_select.value = None
-        finally:
-            _suppress_config_change = False
+        _set_listed_templates(config_select, [], None)
         _active_config_name = None
         _show_no_configs(config_container)
         _flush_template_preview()
@@ -3109,6 +3105,21 @@ def reload_template_list() -> None:
     load_config_files(_custom_sources_ctx["config_parser"], sel, container)
 
 
+def _catch_up_with_files() -> None:
+    """Back on this tab: show templates and values that changed meanwhile (edits stay)."""
+    ctx = _custom_sources_ctx
+    sel, container, parser = ctx.get("config_select"), ctx.get("config_container"), ctx.get("config_parser")
+    if sel is None or getattr(sel, "is_deleted", False) or getattr(container, "is_deleted", False):
+        return
+    name = _active_config_name
+    if _listed_config_names(parser) != list(sel.options or []):
+        load_config_files(parser, sel, container, reload_from_disk=False)
+    elif name and name in _disk_baselines and changed_setting_ids(
+        _disk_baselines[name], _setting_values(parser.load_config(name))
+    ):
+        _apply_config_selection(name, parser, container)
+
+
 def on_config_selected(e, config_parser, config_container, config_select=None):
     """Handle config selection"""
     global _suppress_config_change
@@ -3138,16 +3149,35 @@ def on_config_selected(e, config_parser, config_container, config_select=None):
     _apply_config_selection(config_name, config_parser, config_container)
 
 
+def _setting_values(config: dict) -> Dict[str, Any]:
+    """``{setting id: value}`` of a settings file."""
+    return {
+        element["id"]: element.get("value", "")
+        for element in config.get("elements", [])
+        if isinstance(element, dict) and element.get("type") != "separator" and element.get("id")
+    }
+
+
+def _edited_setting_ids(config_name: str) -> Set[str]:
+    """Settings the user changed in the form since it was filled from the file."""
+    form_data = form_data_store.get(config_name, {})
+    baseline = _disk_baselines.get(config_name)
+    if baseline is None:
+        return set(form_data)
+    return {key for key in form_data if key not in baseline or _preview_values_differ(baseline[key], form_data[key])}
+
+
 def _build_form_data(config_name: str, config: dict) -> dict:
-    """Build complete form data, preserving in-session edits across re-renders."""
-    form_data = dict(form_data_store.get(config_name, {}))
-    for element in config.get("elements", []):
-        if not isinstance(element, dict) or element.get("type") == "separator":
-            continue
-        element_id = element.get("id", "")
-        if element_id and element_id not in form_data:
-            form_data[element_id] = element.get("value", "")
-    return form_data
+    """The form's values: what the file has now, plus the edits that aren't saved yet.
+
+    The file can change while the form is open (Spore Studio, Source Controls, connectors), so a
+    setting the user didn't touch always follows the file.
+    """
+    form_data = form_data_store.get(config_name, {})
+    edited = _edited_setting_ids(config_name)
+    values = _setting_values(config)
+    _remember_disk_baseline(config_name, values)
+    return {**values, **{key: form_data[key] for key in edited}}
 
 
 def render_config_ui(config_parser, config_name, container, search_term=None):
@@ -3156,10 +3186,7 @@ def render_config_ui(config_parser, config_name, container, search_term=None):
     container.clear()
     config = config_parser.load_config(config_name)
 
-    fresh_from_disk = config_name not in form_data_store
     form_data = _build_form_data(config_name, config)
-    if fresh_from_disk and config_name not in _disk_baselines:
-        _remember_disk_baseline(config_name, form_data)
     form_data_store[config_name] = form_data
 
     elements = [el for el in config.get("elements", []) if isinstance(el, dict)]
@@ -3570,10 +3597,15 @@ def save_config(config_parser, config_select, config_container):
         # Get the form data from the global store
         form_data = form_data_store.get(config_name, {})
 
-        # Load the original config to get the structure (including dynamic_controls)
+        edited = _edited_setting_ids(config_name)
+
+        # Every part of the file: it is written back whole.
         original_config = config_parser.load_config(
-            config_name, include_dynamic_controls=True
+            config_name, include_dynamic_controls=True, include_streamdeck_options=True
         )
+        if not original_config:
+            # {}: the file is damaged or couldn't be read. Writing now would empty it.
+            raise ValueError(f"The settings file of {config_name} can't be read.")
 
         # Log the current form data for debugging
         logger.debug(
@@ -3595,6 +3627,8 @@ def save_config(config_parser, config_select, config_container):
 
             all_element_ids.append(element_id)
 
+            if element_id in form_data and element_id not in edited:
+                continue  # not changed here; the file may have a newer value from elsewhere
             if element_id in form_data:
                 new_value = form_data[element_id]
                 element_type = element.get("type", "")
@@ -3698,9 +3732,13 @@ def save_config(config_parser, config_select, config_container):
                         details=f"{type(e).__name__}: {e}",
                         actions=nav_actions_settings("Game Hooks"),
                     )
-            _remember_disk_baseline(
-                config_name, form_data_store.get(config_name, {})
-            )
+            shown = form_data_store.get(config_name, {})
+            saved = {**shown, **_setting_values(original_config)}
+            _remember_disk_baseline(config_name, saved)
+            if any(_preview_values_differ(saved[key], shown.get(key)) for key in saved):
+                # Changed elsewhere while the form was open: show what the file has.
+                form_data_store[config_name] = saved
+                render_config_ui(config_parser, config_name, config_container)
             _refresh_preview_dirty_label(config_name)
             _invalidate_preview_route_cache(config_name)
             _flush_template_preview()
@@ -3838,19 +3876,16 @@ def _cleanup_partial_copy(
         shutil.rmtree(dst_assets, ignore_errors=True)
 
 
-def _copy_template_files(
-    source_name: str,
-    new_name: str,
-    config_parser,
-    on_progress: Optional[Callable[[str, int, int], None]] = None,
-) -> None:
-    """Copy HTML, JSON, the Spore sidecar, and the asset folder."""
-    from ..spore_studio import template_parser_back
-    from ..spore_studio.save_pipeline import SporeStudioError
+def _files_under_new_name(
+    source_name: str, new_name: str, config_parser, *, copy_of: bool
+) -> Tuple[dict, Optional[str], Optional[dict]]:
+    """Build the files of ``source_name`` for ``new_name``: ``(settings, page, Spore Studio model)``.
 
-    def report(phase: str, copied: int, total: int) -> None:
-        if on_progress is not None:
-            on_progress(phase, copied, total)
+    Used to rename and to copy (``copy_of``). Writes nothing.
+    """
+    from ..overlay_names import own_events, rewrite, rewrite_code
+    from ..spore_studio import template_parser_back
+    from ..spore_studio.save_pipeline import SporeStudioError, compile_as
 
     src_json = config_parser.get_config_path(source_name)
     if not os.path.isfile(src_json):
@@ -3872,14 +3907,36 @@ def _copy_template_files(
         except OSError as e:
             raise SporeStudioError(f"Could not read '{source_name}.html': {e}") from e
 
-    sidecar = template_parser_back.load_sidecar(source_name)
-    config = _rewrite_template_tree(config, source_name, new_name)
+    if template_parser_back.load_sidecar(source_name) is not None:
+        model, html_text, config = compile_as(source_name, new_name, config, html_text, copy_of=copy_of)
+        return config, html_text, model
+    if os.path.isfile(_spore_sidecar_file(source_name)):
+        raise SporeStudioError(f"Could not read the Spore Studio file of '{source_name}'") from OSError(
+            _spore_sidecar_file(source_name)
+        )
+    names = {source_name: new_name}
+    events = own_events(config, source_name, new_name)
+    config = rewrite(config, names, events, fresh=copy_of)
     config["template_name"] = new_name
-    if isinstance(sidecar, dict):
-        sidecar = _rewrite_template_tree(sidecar, source_name, new_name)
-        sidecar["template_name"] = new_name
     if html_text is not None:
-        html_text = _rewrite_template_html(html_text, source_name, new_name)
+        html_text = rewrite_code(html_text, names, events, fresh=copy_of)
+    return config, html_text, None
+
+
+def _copy_template_files(
+    source_name: str,
+    new_name: str,
+    config_parser,
+    on_progress: Optional[Callable[[str, int, int], None]] = None,
+) -> None:
+    """Copy HTML, JSON, the Spore sidecar, and the asset folder."""
+    from ..spore_studio.save_pipeline import SporeStudioError
+
+    def report(phase: str, copied: int, total: int) -> None:
+        if on_progress is not None:
+            on_progress(phase, copied, total)
+
+    config, html_text, sidecar = _files_under_new_name(source_name, new_name, config_parser, copy_of=True)
 
     src_assets = _template_assets_dir(source_name)
     dst_assets = _template_assets_dir(new_name)
@@ -3954,31 +4011,6 @@ def _path_blocks_rename(src: str, dst: str) -> bool:
     return not _same_existing_file(src, dst)
 
 
-def _rewrite_template_tree(value: Any, old_name: str, new_name: str) -> Any:
-    old_asset = f"/assets/{old_name}/"
-    new_asset = f"/assets/{new_name}/"
-    old_counters = f"{old_name}/counters"
-    new_counters = f"{new_name}/counters"
-    if isinstance(value, dict):
-        return {
-            key: _rewrite_template_tree(item, old_name, new_name)
-            for key, item in value.items()
-        }
-    if isinstance(value, list):
-        return [_rewrite_template_tree(item, old_name, new_name) for item in value]
-    if isinstance(value, str):
-        return value.replace(old_asset, new_asset).replace(old_counters, new_counters)
-    return value
-
-
-def _rewrite_template_html(text: str, old_name: str, new_name: str) -> str:
-    text = text.replace(f"/assets/{old_name}/", f"/assets/{new_name}/")
-    text = text.replace(f"{old_name}/counters", f"{new_name}/counters")
-    old_assign = f'window.__sporeTemplateName = "{old_name}"'
-    new_assign = f'window.__sporeTemplateName = "{new_name}"'
-    return text.replace(old_assign, new_assign)
-
-
 def _write_rename_text(path: str, text: str) -> None:
     parent = os.path.dirname(path)
     if parent:
@@ -4004,14 +4036,22 @@ def _publish_renamed_file(src: str, dst: str, text: str, created: List[str]) -> 
 
 
 def _rename_template_files(source_name: str, raw_name: str, config_parser) -> str:
-    """Rename HTML, JSON config, and the Spore sidecar when one exists."""
-    from ..spore_studio import template_parser_back
+    """Rename HTML, JSON config, and the Spore sidecar when one exists.
+
+    What the overlay saved (counters, goals) comes along, and scenes and other templates that use
+    it follow. Reads the database and builds templates, so not for the UI loop.
+    """
+    from ..overlay_names import own_events
+    from ..overlay_users import has_fixed_name
     from ..spore_studio.save_pipeline import (
         SporeStudioError,
         _refresh_web_engine_routes,
         _validate_name,
+        move_saved_data,
     )
 
+    if has_fixed_name(source_name):
+        raise SporeStudioError(_fixed_name_text(source_name))
     new_name = _validate_name(raw_name or "")
     if new_name == source_name:
         raise SporeStudioError("Choose a different name.")
@@ -4038,32 +4078,8 @@ def _rename_template_files(source_name: str, raw_name: str, config_parser) -> st
     ):
         raise SporeStudioError(f"A template named '{new_name}' already exists.")
 
-    try:
-        with open(src_json, "r", encoding="utf-8") as fh:
-            config = json.load(fh)
-    except (OSError, json.JSONDecodeError) as e:
-        raise SporeStudioError(f"Could not read '{source_name}': {e}") from e
-    if not isinstance(config, dict):
-        raise SporeStudioError(f"Configuration for '{source_name}' is not an object.")
-
-    html_text = None
-    if os.path.isfile(src_html):
-        try:
-            with open(src_html, "r", encoding="utf-8") as fh:
-                html_text = fh.read()
-        except OSError as e:
-            raise SporeStudioError(f"Could not read '{source_name}.html': {e}") from e
-
-    sidecar = template_parser_back.load_sidecar(source_name)
-    src_sidecar = _spore_sidecar_file(source_name)
-
-    config = _rewrite_template_tree(config, source_name, new_name)
-    config["template_name"] = new_name
-    if isinstance(sidecar, dict):
-        sidecar = _rewrite_template_tree(sidecar, source_name, new_name)
-        sidecar["template_name"] = new_name
-    if html_text is not None:
-        html_text = _rewrite_template_html(html_text, source_name, new_name)
+    config, html_text, sidecar = _files_under_new_name(source_name, new_name, config_parser, copy_of=False)
+    move_saved_data(sidecar, source_name, new_name)
 
     created: List[str] = []
     moved_assets = False
@@ -4138,16 +4154,55 @@ def _rename_template_files(source_name: str, raw_name: str, config_parser) -> st
     config_parser.invalidate_cache()
     _invalidate_preview_route_cache(source_name)
     _invalidate_preview_route_cache(new_name)
+    _repoint_users_of(source_name, new_name, own_events(sidecar or config, new_name, new_name))
     _refresh_web_engine_routes()
     _invalidate_webengine_template_cache()
     return new_name
+
+
+def _fixed_name_text(name: str) -> str:
+    return f"{name} only works under its own name. Duplicate it if you want a copy with another name."
+
+
+def _repoint_users_of(old_name: str, new_name: str, own: Dict[str, str]) -> None:
+    """Everything that uses a renamed overlay follows it: scenes, templates, connectors, alerts, polls."""
+    from .. import overlay_users
+    from ..overlay_names import APP_EVENTS
+    from ..spore_studio import containers, template_outputs
+    from ..spore_studio.save_pipeline import repoint_other_templates
+
+    events = {f"{old_name}{event[len(new_name):]}": event for event in own}
+    events = {old: new for old, new in events.items() if old not in APP_EVENTS}
+    failed: List[str] = []
+    try:
+        failed += containers.rename_template(old_name, new_name)[1]
+    except Exception:
+        logger.warning("Scenes could not follow the rename of %s", old_name, exc_info=True)
+        failed.append("Scenes")
+    try:
+        template_outputs.invalidate_cache()
+        failed += repoint_other_templates(old_name, new_name, events)
+    except Exception:
+        logger.warning("Templates could not follow the rename of %s", old_name, exc_info=True)
+        failed.append("Spore Studio templates")
+    failed += overlay_users.rename(old_name, new_name, events)
+    if failed:
+        notify(
+            f"These still use the old name {old_name}: {', '.join(failed[:5])}{'…' if len(failed) > 5 else ''}.",
+            type="warning",
+            source="source_settings",
+            title=f"Renamed to {new_name}, but not everywhere",
+            hint=f"Open them and choose {new_name} there.",
+            details="\n".join(failed),
+        )
 
 
 def _show_duplicated_config(
     name, config_parser, config_select, config_container, verb: str = "Created"
 ) -> None:
     configs = _listed_config_names(config_parser)
-    config_select.options = configs
+    current = config_select.value
+    _set_listed_templates(config_select, configs, current if current in configs else None)
     form_data_store.pop(name, None)
     _disk_baselines.pop(name, None)
     if name not in configs:
@@ -4419,11 +4474,22 @@ def rename_config(config_parser, config_select, config_container):
     if _config_is_dirty(config_name):
         _notify_save_first("renaming")
         return
+    from ..overlay_users import has_fixed_name
+
+    if has_fixed_name(config_name):
+        notify(
+            _fixed_name_text(config_name),
+            type="info",
+            source="source_settings",
+            title=f"{config_name} can't be renamed",
+        )
+        return
 
     with ui.dialog() as dialog, ui.card():
         ui.label("Rename Template").classes("text-lg font-medium mb-4")
         ui.label(
-            "Renames the HTML file, configuration, and Spore Studio file."
+            "Renames the HTML file, configuration, and Spore Studio file. Saved counters, scenes, rules, "
+            "connectors, tied alerts, polls and predictions follow. In OBS, change the address of its browser source to the new name."
         ).classes("text-sm opacity-75 mb-2")
         name_input = form_input(
             tooltip="New name for this template",
@@ -4451,31 +4517,89 @@ def rename_config(config_parser, config_select, config_container):
 def rename_config_action(
     source_name, raw_name, config_parser, config_select, config_container, dialog
 ):
-    """Rename the selected template and select the new name."""
-    global _active_config_name
-    from ..spore_studio.save_pipeline import SporeStudioError
-
+    """Rename the selected template on a background thread, then select the new name."""
     if _config_is_dirty(source_name):
         _notify_save_first("renaming")
         return
-
-    try:
-        new_name = _rename_template_files(source_name, raw_name, config_parser)
-    except SporeStudioError as e:
-        if not _is_technical_error(e):
-            notify(
-                str(e),
-                type="warning",
-                source="source_settings",
-                title="Choose another name",
-                hint="Type a different name, then click Rename.",
-            )
-            return
-        _notify_rename_failed(source_name, e)
+    if template_copy_is_active():
+        _notify_copy_busy()
         return
-    except Exception as e:
-        logger.error("Failed to rename template %s", source_name, exc_info=True)
-        _notify_rename_failed(source_name, e)
+
+    _set_template_copy_state(
+        active=True,
+        phase="preparing",
+        copied=0,
+        total=0,
+        label=f"Renaming {source_name}",
+        title="Renaming",
+    )
+    _refresh_template_copy_footer()
+
+    def work() -> None:
+        new_name: Optional[str] = None
+        error: Optional[BaseException] = None
+        try:
+            new_name = _one_template_write_at_a_time(_rename_template_files, source_name, raw_name, config_parser)
+        except Exception as exc:
+            error = exc
+        try:
+            run_on_ui_loop(
+                lambda: _finish_template_rename(
+                    error, source_name, new_name, config_parser, config_select, config_container, dialog
+                )
+            )
+        except Exception:
+            _mark_template_copy_idle()
+            logger.exception("Could not return template rename result to the UI")
+            _notify_result_lost("rename")
+
+    threading.Thread(target=work, name="TemplateRename", daemon=True).start()
+
+
+def _one_template_write_at_a_time(fn: Callable[..., Any], *args: Any) -> Any:
+    """Run ``fn`` when Spore Studio isn't saving: they share files."""
+    run = getattr(getattr(web_engine_module, "web_engine_instance", None), "_spore_write", None)
+    return run(fn, *args) if callable(run) else fn(*args)
+
+
+def _finish_template_rename(
+    error: Optional[BaseException],
+    source_name: str,
+    new_name: Optional[str],
+    config_parser,
+    config_select,
+    config_container,
+    dialog,
+) -> None:
+    """UI-thread completion for a background template rename."""
+    global _active_config_name
+    from ..spore_studio.save_pipeline import SavedDataError, SporeStudioError
+
+    _mark_template_copy_idle()
+    _refresh_template_copy_footer()
+    if isinstance(error, SavedDataError):
+        notify(
+            str(error),
+            type="error",
+            source="source_settings",
+            title=f"Couldn't rename {source_name}",
+            hint="Check the connection to your database, then try again.",
+            actions=nav_source_template(source_name),
+        )
+        return
+    if isinstance(error, SporeStudioError) and not _is_technical_error(error):
+        notify(
+            str(error),
+            type="warning",
+            source="source_settings",
+            title="Choose another name",
+            hint="Type a different name, then click Rename.",
+        )
+        return
+    if error is not None:
+        if not isinstance(error, SporeStudioError):
+            logger.error("Failed to rename template %s", source_name, exc_info=error)
+        _notify_rename_failed(source_name, error)
         return
 
     form_data_store.pop(source_name, None)
@@ -4604,8 +4728,8 @@ def _refresh_config_dropdown(
     configs = _listed_config_names(config_parser)
     if skip:
         configs = [name for name in configs if name != skip]
-    config_select.options = configs
     current = config_select.value
+    _set_listed_templates(config_select, configs, current if current in configs else None)
     if current in configs:
         return
     if configs:

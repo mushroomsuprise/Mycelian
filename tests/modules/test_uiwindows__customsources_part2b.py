@@ -289,3 +289,80 @@ def test_preview_settings_save_without_engine_or_rows(env, monkeypatch):
         assert env.titles()[-1] == "Preview settings saved"
 
     run_ui(build_tab, check)
+
+
+# ---------------------------------------------------------------- files that change while the tab is open
+
+def shown_names(select):
+    """What the browser lists, not what Python has in ``.options``."""
+    return [o["label"] for o in select.props["options"]]
+
+
+def set_on_disk(env, name, element_id, value):
+    config = env.parser.load_config(name)
+    next(e for e in config["elements"] if e.get("id") == element_id)["value"] = value
+    env.parser.configs[name] = config
+
+
+def on_disk(env, name):
+    return {e["id"]: e["value"] for e in env.parser.configs[name]["elements"] if "id" in e}
+
+
+def test_reload_shows_a_new_template_in_the_browser(env):
+    async def check(user):
+        select = cs._custom_sources_ctx["config_select"]
+        assert shown_names(select) == ["alerts", "chat"]
+        env.parser.configs["zeta"] = {"elements": []}
+        fire(user, by_label(user, "Reload the template list"))
+        assert shown_names(select) == ["alerts", "chat", "zeta"] and select.value == "alerts"
+        del env.parser.configs["alerts"]
+        fire(user, by_label(user, "Reload the template list"))
+        assert shown_names(select) == ["chat", "zeta"] and select.value == "chat"
+
+    run_ui(build_tab, check)
+
+
+def test_a_change_from_elsewhere_shows_when_the_template_is_opened_again(env):
+    async def check(user):
+        select = cs._custom_sources_ctx["config_select"]
+        select.value = "chat"
+        select.value = "alerts"
+        set_on_disk(env, "chat", "Title", "from Spore Studio")
+        select.value = "chat"
+        assert cs.form_data_store["chat"]["Title"] == "from Spore Studio" and not cs._config_is_dirty("chat")
+        assert any(getattr(e, "value", None) == "from Spore Studio" for e in everything(user))
+
+    run_ui(build_tab, check)
+
+
+def test_save_writes_only_what_was_changed_in_the_form(env):
+    async def check(user):
+        ctx = cs._custom_sources_ctx
+        select = ctx["config_select"]
+        select.value = "chat"
+        set_on_disk(env, "chat", "Title", "from Spore Studio")  # while the form is open
+        next(e for e in everything(user) if isinstance(e, ui.number) and e.value == 12).value = 14
+        cs.save_config(env.parser, select, ctx["config_container"])
+        assert on_disk(env, "chat") == {"Title": "from Spore Studio", "Size": 14}
+        assert cs.form_data_store["chat"] == {"Title": "from Spore Studio", "Size": 14}
+        assert any(getattr(e, "value", None) == "from Spore Studio" for e in everything(user))
+        assert not cs._config_is_dirty("chat")
+
+    run_ui(build_tab, check)
+
+
+def test_back_on_the_tab_new_values_and_templates_show_and_edits_stay(env):
+    async def check(user):
+        select = cs._custom_sources_ctx["config_select"]
+        select.value = "chat"
+        next(e for e in everything(user) if isinstance(e, ui.number) and e.value == 12).value = 14
+        set_on_disk(env, "chat", "Title", "from Spore Studio")
+        cs._catch_up_with_files()
+        assert cs.form_data_store["chat"] == {"Title": "from Spore Studio", "Size": 14}
+        assert cs._config_is_dirty("chat") and on_disk(env, "chat")["Size"] == 12
+        env.parser.configs["zeta"] = {"elements": []}
+        cs._catch_up_with_files()
+        assert shown_names(select) == ["alerts", "chat", "zeta"] and select.value == "chat"
+        assert cs.form_data_store["chat"]["Size"] == 14
+
+    run_ui(build_tab, check)

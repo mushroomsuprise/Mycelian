@@ -686,7 +686,6 @@
         var isRandomizedAlert = false;
         var isSilentEmptyPoint = false;
         var silentPointHoldId = 0; // When incremented, in-flight silent pollers stop; next_alert can sync multi-source
-        var silentPointHoldStale = false; // If true, skip one pending alert_complete delay (preempted by next_alert)
         var isHoldQueueOnly = false; // Server: dedicated template — main overlay only holds queue duration
         var pendingQueueCompletionSeq = null; // Echo in alert_complete for current queue item
         var pendingCompleteTimeout = null; // Final delay before alert_complete (must clear on new alert)
@@ -913,7 +912,7 @@
         // Add socket connection debugging
         socket.on('template_config_updated', function (data) {
             if (!data || !data.template || data.template === 'alerts') {
-                loadTemplateConfig();
+                loadTemplateConfig(data && data.config_rev);
             } else if (window.templateQueueMetadata !== undefined) {
                 window.templateQueueMetadata = undefined;
                 loadQueueMetadata();
@@ -975,6 +974,8 @@
         socket.on('connect_error', function (error) {
             console.warn('Socket connection error:', error);
         });
+
+        var delayBetweenAlertsSec = {{ DelayBetweenAlerts | default(0.5) }};
 
         // Alert type toggles from config
         var alertToggles = {
@@ -1351,17 +1352,16 @@
             const maxEntryDuration = Math.max(backgroundInDuration, gifInDuration, headerInDuration, messageInDuration, containerInDuration);
             const totalEntryTime = maxEntryDelay + maxEntryDuration;
 
-            // Exit animation duration is the longest exit animation plus delays
-            const maxExitDelay = Math.max(
-                secToMs({{ BackgroundAnimationOutDelay | default(0.0) }}),
-                secToMs({{ GifAnimationOutDelay | default(0.0) }}),
-                showHeaderRow() ? secToMs({{ HeaderAnimationOutDelay | default(0.0) }}) : 0,
-                showMessageText ? secToMs({{ MessageAnimationOutDelay | default(0.0) }}) : 0,
-                secToMs({{ ContainerAnimationOutDelay | default(0.0) }})
+            // The exit lasts until the part that ends last is done, its delay included
+            const exitMs = (animation, delay, duration) =>
+                duration + (animation && animation !== 'none' ? secToMs(delay) : 0);
+            const totalExitTime = Math.max(
+                backgroundOutDuration,
+                exitMs('{{GifAnimationOut}}', {{ GifAnimationOutDelay | default(0.0) }}, gifOutDuration),
+                showHeaderRow() ? exitMs('{{HeaderAnimationOut}}', {{ HeaderAnimationOutDelay | default(0.0) }}, headerOutDuration) : 0,
+                showMessageText ? exitMs('{{MessageAnimationOut}}', {{ MessageAnimationOutDelay | default(0.0) }}, messageOutDuration) : 0,
+                exitMs('{{ContainerAnimationOut}}', {{ ContainerAnimationOutDelay | default(0.0) }}, containerOutDuration)
             );
-
-            const maxExitDuration = Math.max(backgroundOutDuration, gifOutDuration, headerOutDuration, messageOutDuration, containerOutDuration);
-            const totalExitTime = maxExitDelay + maxExitDuration;
 
             // Ensure we have enough time for both entry and exit animations within the alert duration
             const minRequiredDuration = totalEntryTime + totalExitTime + 1000; // 1 second buffer
@@ -1371,8 +1371,7 @@
 
             return {
                 totalEntryTime: totalEntryTime,
-                totalExitTime: totalExitTime,
-                maxExitDuration: maxExitDuration
+                totalExitTime: totalExitTime
             };
         }
 
@@ -1401,7 +1400,7 @@
             }
 
             // All conditions met, apply delay between alerts before sending completion signal
-            const delayBetweenAlerts = {{ DelayBetweenAlerts | default(0.5) }} * 1000; // Convert to milliseconds
+            const delayBetweenAlerts = secToMs(delayBetweenAlertsSec);
             console.log(`Alert completion conditions met, waiting ${delayBetweenAlerts}ms before sending alert_complete signal`);
 
             clearPendingCompletionTimer();
@@ -1409,13 +1408,6 @@
             pendingCompleteTimeout = setTimeout(() => {
                 pendingCompleteTimeout = null;
                 if (!stillCurrent()) { return; }
-                if (silentPointHoldStale) {
-                    console.log('Skipping alert_complete emit (silent hold already finished via next_alert override)');
-                    silentPointHoldStale = false;
-                    isSilentEmptyPoint = false;
-                    isHoldQueueOnly = false;
-                    return;
-                }
                 console.log('Delay completed, sending alert_complete signal');
                 emitQueueAlertComplete(seqToEmit);
                 if (pendingQueueCompletionSeq === seqToEmit) {
@@ -1649,10 +1641,8 @@
             clearPendingCompletionTimer();
             alertShowGeneration += 1;
             stopAlertMediaPlayback();
-            const wasSilentEmpty = isSilentEmptyPoint;
-            if (wasSilentEmpty || isHoldQueueOnly) {
+            if (isSilentEmptyPoint || isHoldQueueOnly) {
                 silentPointHoldId++;
-                silentPointHoldStale = true;
             }
             hideAlertImmediately();
             console.log('Alert skipped, sending immediate completion');
@@ -1796,7 +1786,7 @@
 
             // Calculate animation timings
             const timings = calculateAnimationTimings();
-            exitAnimationDuration = timings.maxExitDuration;
+            exitAnimationDuration = timings.totalExitTime;
 
             console.log(`Starting alert - Duration: ${alertDuration}ms, Randomized: ${isRandomizedAlert}, Exit animation duration: ${exitAnimationDuration}ms`);
 
@@ -1875,7 +1865,7 @@
                 console.log('Gigantified emote GIF set:', alertGif.src);
             } else if (alertData.gif_dir && alertData.gif_name) {
                 // gif_dir and gif_name now contain full paths from the database
-                alertGif.src = `${alertData.gif_dir}/${alertData.gif_name}`;
+                alertGif.src = alertMediaUrl(alertData.gif_dir, alertData.gif_name);
                 alertGif.style.display = 'block';
                 console.log('GIF set:', alertGif.src);
             } else {
@@ -2022,15 +2012,9 @@
         }, {{ MessageAnimationOutDelay }} * 1000);
 
         // Find the longest animation duration to determine when to hide completely
-        const maxDuration = Math.max(
-            {{ BackgroundAnimationOutDuration }},
-        {{ GifAnimationOutDuration }},
-        showHeaderRow() ? {{ HeaderAnimationOutDuration }} : 0,
-        showMessageText ? {{ MessageAnimationOutDuration }} : 0,
-        {{ ContainerAnimationOutDuration }}
-                );
+        const hideAfterMs = calculateAnimationTimings().totalExitTime;
 
-        console.log("Setting timeout to hide alert at", maxDuration * 1000);
+        console.log("Setting timeout to hide alert at", hideAfterMs);
         setTimeout(() => {
             if (hideGen !== alertShowGeneration) {
                 return;
@@ -2051,7 +2035,7 @@
                 }
                 checkAndSendAlertComplete();
             }, 100); // Brief delay to ensure animations have started
-        }, maxDuration * 1000);
+        }, hideAfterMs);
         }
 
         if (alertTimeout) {
@@ -2068,6 +2052,12 @@
         var folderFilesCache = {};
         var cacheTimeout = 30000; // 30 seconds
 
+        /* Address of a saved file. "#" and "?" in a file name would end the address there. */
+        function alertMediaUrl(dir, name) {
+            var url = dir + '/' + name;
+            return /^[a-z]+:\/\//i.test(url) ? url : url.replace(/#/g, '%23').replace(/\?/g, '%3F');
+        }
+
         async function resolveAlertAudioSource(alertData) {
             let audioSource = null;
 
@@ -2079,12 +2069,14 @@
                     .replace(/\/+/g, '/'); // Replace multiple consecutive slashes with single slash
             }
 
+            // The alert's own sound (single_audio_dir and single_audio_name are full paths)
+            const ownSound = alertData.single_audio_dir && alertData.single_audio_name
+                ? alertMediaUrl(normalizePath(alertData.single_audio_dir), normalizePath(alertData.single_audio_name))
+                : null;
+
             // Scenario 1: No randomization - play static file
-            if (!alertData.randomized && alertData.single_audio_dir && alertData.single_audio_name) {
-                const normalizedDir = normalizePath(alertData.single_audio_dir);
-                const normalizedName = normalizePath(alertData.single_audio_name);
-                // single_audio_dir and single_audio_name now contain full paths from the database
-                audioSource = `${normalizedDir}/${normalizedName}`;
+            if (!alertData.randomized) {
+                audioSource = ownSound;
                 console.log('Static audio source:', audioSource);
             }
             // Scenarios 2, 3, 4: Randomization enabled
@@ -2105,17 +2097,15 @@
                         console.log(`Random audio triggered! Roll: ${randomRoll}/${alertData.randomized_chance}`);
                         audioSource = await getRandomAudioFromFolder(normalizePath(alertData.randomized_dir));
                     }
-                    // Scenario 2 & 3: Fall back to static file if random doesn't trigger and static file exists
-                    else if (alertData.single_audio_dir && alertData.single_audio_name) {
-                        const normalizedDir = normalizePath(alertData.single_audio_dir);
-                        const normalizedName = normalizePath(alertData.single_audio_name);
-                        // single_audio_dir and single_audio_name now contain full paths from the database
-                        audioSource = `${normalizedDir}/${normalizedName}`;
-                    }
+                }
+
+                // Nothing picked (the roll missed, no folder, or an empty one): the alert's own sound
+                if (!audioSource) {
+                    audioSource = ownSound;
                 }
 
                 // Scenario 4: Always pick from randomized_dir if no extra rare and no static fallback
-                if (!audioSource && alertData.randomized_dir && (!alertData.single_audio_dir || !alertData.single_audio_name)) {
+                if (!audioSource && alertData.randomized_dir) {
                     console.log('No static fallback, using random audio from primary folder');
                     audioSource = await getRandomAudioFromFolder(normalizePath(alertData.randomized_dir));
                 }
@@ -2318,7 +2308,7 @@
                     if (cachedFiles && cachedFiles.length > 0) {
                         const randomFile = cachedFiles[Math.floor(Math.random() * cachedFiles.length)];
                         // folderName contains the full path from the database
-                        resolve(`${folderName}/${randomFile}`);
+                        resolve(alertMediaUrl(folderName, randomFile));
                         console.log(`Selected random audio: ${randomFile} from ${cachedFiles.length} files in ${folderName}`);
                         return;
                     }
@@ -2360,7 +2350,7 @@
                             const randomFile = data.files[Math.floor(Math.random() * data.files.length)];
                             console.log(`Selected random audio: ${randomFile} from ${data.files.length} files in ${folderName}`);
                             // Return with original full path for audio source
-                            resolve(`${folderName}/${randomFile}`);
+                            resolve(alertMediaUrl(folderName, randomFile));
                         } else {
                             console.warn(`No audio files found in folder: ${folderName} (server path: ${serverFolderPath}), skipping audio playback`);
                             resolve(null); // Resolve with null instead of rejecting to avoid uncaught promise errors
@@ -2390,7 +2380,8 @@
         function escapeAlertHtml(text) {
             var div = document.createElement('div');
             div.textContent = text;
-            return div.innerHTML;
+            // Quotes too: the result is also used inside attributes.
+            return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
 
         function findInAlertEmoteArray(array, name, property) {
@@ -2581,8 +2572,8 @@
             var baseSrc = srcMatch[1];
             var baseAlt = altMatch ? altMatch[1] : 'emote';
             return '<span class="emote-container">' +
-                '<img src="' + baseSrc + '" class="emote-base" alt="' + escapeAlertHtml(baseAlt) + '">' +
-                '<img src="' + overlayUrl + '" class="emote-overlay" alt="' + escapeAlertHtml(overlayName) + '">' +
+                '<img src="' + baseSrc + '" class="emote-base" alt="' + baseAlt + '">' +
+                '<img src="' + escapeAlertHtml(overlayUrl) + '" class="emote-overlay" alt="' + escapeAlertHtml(overlayName) + '">' +
                 '</span>';
         }
 
@@ -2643,7 +2634,7 @@
         }
 
         function renderAlertTwitchEmoteImg(emoteId) {
-            var url = 'https://static-cdn.jtvnw.net/emoticons/v2/' + emoteId + '/default/light/1.0';
+            var url = 'https://static-cdn.jtvnw.net/emoticons/v2/' + encodeURIComponent(emoteId) + '/default/light/1.0';
             return '<img src="' + url + '" class="emote-img" alt="emote" onerror="this.style.display=\'none\';">';
         }
 
@@ -2696,14 +2687,14 @@
                         var prevEmote = findAlertEmoteWithMetadata(previousWord);
                         var prevIsCheer = parseAlertCheerMoteWord(previousWord) !== null;
                         if (prevEmote && !prevIsCheer && emoteResult.url) {
-                            var baseHtml = '<img src="' + prevEmote.url + '" class="emote-img" alt="' + escapeAlertHtml(prevEmote.name) + '">';
+                            var baseHtml = '<img src="' + escapeAlertHtml(prevEmote.url) + '" class="emote-img" alt="' + escapeAlertHtml(prevEmote.name) + '">';
                             parsedWords[parsedWords.length - 1] = createAlertEmoteOverlay(baseHtml, emoteResult.url, emoteResult.name);
                             continue;
                         }
                     }
                     if (emoteResult.url) {
                         var cls = emoteResult.isZeroWidth ? 'emote-img emote-zw' : 'emote-img';
-                        parsedWords.push('<img src="' + emoteResult.url + '" class="' + cls + '" alt="' + escapeAlertHtml(emoteResult.name) + '" onerror="this.style.display=\'none\';">');
+                        parsedWords.push('<img src="' + escapeAlertHtml(emoteResult.url) + '" class="' + cls + '" alt="' + escapeAlertHtml(emoteResult.name) + '" onerror="this.style.display=\'none\';">');
                     } else {
                         parsedWords.push(escapeAlertHtml(word));
                     }
@@ -2727,23 +2718,20 @@
                     emoteId: String(emote.id)
                 });
             });
-            replacements.sort(function (a, b) { return b.start - a.start; });
-            var processed = text;
-            replacements.forEach(function (replacement) {
-                var before = processed.substring(0, replacement.start);
-                var after = processed.substring(replacement.end + 1);
-                processed = before + renderAlertTwitchEmoteImg(replacement.emoteId) + after;
+            replacements.sort(function (a, b) { return a.start - b.start; });
+            // Viewers write this text: every piece between the emotes is escaped, and we never
+            // look for our own tags in it, or a tag they typed would become part of the page.
+            var html = '';
+            var at = 0;
+            replacements.forEach(function (range) {
+                if (!(range.start >= at && range.end >= range.start && range.start < text.length)) {
+                    return;
+                }
+                html += processAlertTextForEmotes(text.substring(at, range.start)) +
+                    renderAlertTwitchEmoteImg(range.emoteId);
+                at = range.end + 1;
             });
-            if (processed.indexOf('<img') !== -1 && processed.indexOf('emote-img') !== -1) {
-                var parts = processed.split(/(<img[^>]*>)/);
-                return parts.map(function (part) {
-                    if (part.startsWith('<img') && part.indexOf('emote-img') !== -1) {
-                        return part;
-                    }
-                    return part ? processAlertTextForEmotes(part) : part;
-                }).join('');
-            }
-            return processAlertTextForEmotes(processed);
+            return html + processAlertTextForEmotes(text.substring(at));
         }
 
         function parseAlertBitsMessage(text, fragments) {
@@ -2994,7 +2982,39 @@
         }
 
         // Load template config directly from API
-        async function loadTemplateConfig() {
+        // Settings a save changes on the open page. All others are part of the page itself.
+        var ALERT_TOGGLE_SETTINGS = {
+            EnableFollowAlerts: ['follow'],
+            EnableSubAlerts: ['sub'],
+            EnableResubAlerts: ['resub'],
+            EnableGiftsubAlerts: ['giftsub'],
+            EnableBitAlerts: ['bit'],
+            EnableRaidAlerts: ['raid'],
+            EnablePointAlerts: ['point'],
+            EnableDonationAlerts: ['donation'],
+            EnableStreakAlerts: ['streak'],
+            EnableHypeTrainAlerts: ['hype_train_start', 'hype_train_progress', 'hype_train_end', 'hype_train_level']
+        };
+        var LIVE_SETTINGS = /^(Text[A-Z]|Tts(Rate|Pitch|Volume)$|DelayBetweenAlerts$|PointAlertSilentNoMedia$|Enable(UsernameText|HeaderText|MessageText|Emotes|GiftSubRecipientName)$|UseGigantifiedEmoteAsGif$|EnlargeGigantifiedEmoteInMessage$|ShowDonationOriginalAmount$)/;
+        var shownConfig = null;
+
+        /* Animations, sizes and colors are built into the page: load it again, after a playing alert. */
+        function reloadForBakedSettings(config, rev) {
+            var before = shownConfig;
+            shownConfig = config;
+            if (!before || !rev || typeof MycelianOverlay.reloadWhenIdle !== 'function') {
+                return;
+            }
+            var baked = Object.keys(config).some(function (key) {
+                return !ALERT_TOGGLE_SETTINGS[key] && !LIVE_SETTINGS.test(key) &&
+                    JSON.stringify(config[key]) !== JSON.stringify(before[key]);
+            });
+            if (baked) {
+                MycelianOverlay.reloadWhenIdle('config:' + rev);
+            }
+        }
+
+        async function loadTemplateConfig(rev) {
             try {
                 const [alertsResponse, metaResponse] = await Promise.all([
                     fetch('/api/template-config/alerts', { credentials: 'same-origin' }),
@@ -3015,6 +3035,7 @@
                             }
                         });
                         applyTemplateConfig(config);
+                        reloadForBakedSettings(config, rev);
                     } else {
                         console.warn('No alerts config found in response');
                     }
@@ -3160,6 +3181,17 @@
             if (config.TtsVolume !== undefined) {
                 window.alertConfig = window.alertConfig || {};
                 window.alertConfig.ttsVolume = Number(config.TtsVolume);
+            }
+
+            Object.keys(ALERT_TOGGLE_SETTINGS).forEach(function (key) {
+                if (config[key] !== undefined) {
+                    ALERT_TOGGLE_SETTINGS[key].forEach(function (type) {
+                        alertToggles[type] = Boolean(config[key]);
+                    });
+                }
+            });
+            if (config.DelayBetweenAlerts !== undefined) {
+                delayBetweenAlertsSec = config.DelayBetweenAlerts;
             }
 
             // Apply queue settings

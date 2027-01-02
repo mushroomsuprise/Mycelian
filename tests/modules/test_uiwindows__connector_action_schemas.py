@@ -90,12 +90,15 @@ def test_cached_options(monkeypatch):
 def test_audio_options(monkeypatch):
     fake_module(monkeypatch, "modules.audio_targets",
                 get_available_audio_devices=lambda: {"dev1": "Speakers"},
+                with_saved_device=lambda devices, saved: {**devices, saved: "Old"} if saved else devices,
                 get_available_applications=lambda: {"game.exe": "Game"})
     assert S._audio_device_options({}) == {"dev1": "Speakers"}
+    assert S._audio_device_options({"target_device": "sink:3"}) == {"dev1": "Speakers", "sink:3": "Old"}
     assert S._audio_app_options({}) == {"game.exe": "Game"}
     S._OPTION_CACHE.clear()
     fake_module(monkeypatch, "modules.audio_targets",
-                get_available_audio_devices=lambda: {}, get_available_applications=lambda: {})
+                get_available_audio_devices=lambda: {}, get_available_applications=lambda: {},
+                with_saved_device=lambda devices, saved: devices)
     assert S._audio_device_options({}) == {"": "Default device"}
     assert S._audio_app_options({}) == {}
 
@@ -156,7 +159,8 @@ def test_apply_defaults_select_rules(monkeypatch):
     spec = S.ActionSpec("x", "X", "G", "i", fields=[S.Field("s", "S", "select", default="zz", options={"a": "A"})])
     assert S.apply_defaults(spec, {})["s"] == "a"
     fake_module(monkeypatch, "modules.audio_targets",
-                get_available_audio_devices=lambda: {"d1": "Dev"}, get_available_applications=lambda: {})
+                get_available_audio_devices=lambda: {"d1": "Dev"}, get_available_applications=lambda: {},
+                with_saved_device=lambda devices, saved: devices)
     cfg = S.apply_defaults(S.spec_for("audio_control"), {"control_type": "device", "target_device": "unplugged"})
     assert cfg["target_device"] == "unplugged"  # non-strict keeps a stored device
     S._OPTION_CACHE.clear()

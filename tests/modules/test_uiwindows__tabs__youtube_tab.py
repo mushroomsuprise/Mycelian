@@ -862,3 +862,15 @@ def test_build_with_saved_credentials(env):
         assert env.disconnects == 1
 
     run_ui(build, check)
+
+
+def test_disconnecting_keeps_unsaved_edits(env):
+    tab = _wired(env)
+    tab._handle_oauth_disconnect()
+    assert tab.has_unsaved_changes() is False
+    tab._set("channel_urls", "https://www.youtube.com/@new")
+    tab._set_cred("client_id", "typed")
+    tab.buffer.playlist_filter.append("Shorts")
+    tab._handle_oauth_disconnect()
+    assert tab.has_unsaved_changes() and tab.buffer.channel_urls == "https://www.youtube.com/@new"
+    assert tab.buffer.playlist_filter == ["Shorts"] and tab._creds["client_id"] == "typed"

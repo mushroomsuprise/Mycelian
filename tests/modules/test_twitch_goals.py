@@ -76,6 +76,14 @@ def test_events_update_state_and_overlays(env):
     assert len(env.sent) == 3
 
 
+def test_live_follower_goal_has_the_type_the_overlay_waits_for(env):
+    """EventSub says "follow" where Helix says "follower"."""
+    rule = tg.goal_template_model("x", "follower")["elements"][2]["data_feed"][0]["filters"]["rules"][0]
+    tg.handle_event("progress", {"id": "g1", "type": "follow", "current_amount": 126, "target_amount": 500})
+    (goal,) = tg.active_goals()
+    assert (goal[rule["field"]], goal["type_label"]) == (rule["value"], "Followers")
+
+
 def test_refresh_and_send_state(env):
     env.api.response = {"data": [ROW, {**ROW, "id": "g2", "type": "subscription"}, "junk"]}
     assert tg.refresh_from_twitch() == (True, "")

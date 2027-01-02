@@ -100,7 +100,7 @@ class PsnAdapter(PlatformAdapter):
         if trophies is None:
             return []
         game.extra[CHECKED_EARNED] = game.earned_total
-        store.upsert_games([game])
+        store.save_readings([game], had=(game.game_id,))
         earned = {str(t["id"]) for t in trophies}
         found = [g for g in pending if g.unlock_id in earned]
         for g in found:
@@ -124,7 +124,7 @@ class SteamAdapter(PlatformAdapter):
     key = STEAM
 
     def sync(self, client, store, settings, *, stop_event, progress, full):
-        return steam_sync.sync_library(client, store, settings, stop_event=stop_event, progress=progress)
+        return steam_sync.sync_library(client, store, settings, stop_event=stop_event, progress=progress, full=full)
 
     def observe(self, store, settings, payload):
         appid, name, achievements = payload

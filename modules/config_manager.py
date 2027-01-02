@@ -81,6 +81,9 @@ class ConfigManager:
             self.config_path = Path(config_path)
         self._config: Optional[AppConfig] = None
         self._initialized = False
+        # True while config.json is there but couldn't be read: nothing but a save by the
+        # user may write it, or the details they were asked to fix would be gone.
+        self.load_failed = False
         self._lock = HubSafeRLock()
     
     def initialize(self) -> bool:
@@ -132,7 +135,8 @@ class ConfigManager:
             
         except Exception as e:
             logger.error(f"Error loading config from {self.config_path}: {str(e)}")
-            logger.info("Creating default config due to load failure")
+            logger.info("Using the default config due to load failure")
+            self.load_failed = True
             notify_critical(
                 "Mycelian started with default settings, including the local database. "
                 "Your saved data is untouched.",
@@ -187,6 +191,7 @@ class ConfigManager:
                         pass
                     raise
             
+            self.load_failed = False
             logger.debug(f"Saved config to {self.config_path}")
             return True
             
@@ -285,7 +290,8 @@ class ConfigManager:
             'mongodb_connection_string': self._config.mongodb_connection_string,
             'mongodb_database_name': self._config.mongodb_database_name,
             'connection_timeout': self._config.connection_timeout,
-            'retry_attempts': self._config.retry_attempts
+            'retry_attempts': self._config.retry_attempts,
+            'database_settings_migrated': self._config.database_settings_migrated,
         }
     
     def export_config(self, export_path: str) -> bool:

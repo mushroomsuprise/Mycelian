@@ -47,9 +47,10 @@ def test_write_routes_refuse_other_sites():
                  "/api/template-preview-settings/resolution"):
         res = client.post(path, json={}, headers=evil)
         assert res.status_code == 403, path
-    # Reads still work from anywhere (OBS, the Stream Deck plugin).
+    # A website can't read the editor's data either. Programs that aren't browsers send no origin.
     with mock.patch("modules.spore_studio.event_registry.get_event_registry", return_value={"events": []}):
-        assert client.get("/api/spore-studio/events", headers=evil).status_code == 200
+        assert client.get("/api/spore-studio/events", headers=evil).status_code == 403
+        assert client.get("/api/spore-studio/events").status_code == 200
     # Same-origin requests get past the guard (and fail validation here instead of writing).
     same = {"Origin": "http://localhost", "Sec-Fetch-Site": "same-origin"}
     res = client.post("/api/spore-studio/save", data="not json", content_type="application/json", headers=same)

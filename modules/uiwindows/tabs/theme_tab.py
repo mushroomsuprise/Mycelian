@@ -1051,6 +1051,10 @@ class ThemeTab:
         except Exception:
             return name
 
+    def has_unsaved_changes(self) -> bool:
+        """The dirty flag. Apply calls save() directly, so the Settings field snapshot goes stale."""
+        return bool(self.dirty)
+
     def discard(self) -> None:
         """Revert to saved theme"""
         try:

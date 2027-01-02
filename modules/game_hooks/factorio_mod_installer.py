@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..path_utils import get_data_path, get_resource_path
-from .factorio_hook import process_exe_path, resolve_data_dir
+from .factorio_hook import find_data_dir, process_exe_path
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ def bundled_version() -> str:
 
 def mods_dir_for(data_dir: Optional[str] = None) -> Optional[Path]:
     if not data_dir:
-        data_dir = resolve_data_dir(exe_path=process_exe_path())
+        data_dir = find_data_dir(process_exe_path())
     if not data_dir:
         return None
     return Path(data_dir) / "mods"
@@ -271,7 +271,7 @@ def install_mod(data_dir: Optional[str] = None) -> Tuple[bool, str]:
         return False, "Bundled mycelian-stats mod is missing from this Mycelian install"
     version = read_info_version(bundled / "info.json") or "1.0.0"
     if data_dir is None:
-        data_dir = resolve_data_dir(exe_path=process_exe_path())
+        data_dir = find_data_dir(process_exe_path())
     if not data_dir:
         return False, "Factorio user-data folder not found"
     mods_dir = Path(data_dir) / "mods"

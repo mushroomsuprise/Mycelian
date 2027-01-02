@@ -2,9 +2,15 @@
 # SPDX-License-Identifier: MIT
 """What changed between two reads of a game, as :class:`GameEvent` objects.
 
-Nothing is a change until the platform's first import is done (``baseline_done``) and
-the game itself has been read once (``old.baselined``). A game that first shows up
-after the import is new play: it gets a ``started`` event and every unlock it has.
+Nothing is a change until there is a real earlier reading to compare with:
+
+- the platform's first import is done (``baseline_done``), and
+- the game itself has been read once (``read_before``). A private reply or a failed read
+  isn't a reading; it keeps the last one, so what it missed is still a change later.
+
+A game that first shows up after the import is new play: it gets a ``started`` event and
+every unlock it has. Not when the tracker had it before (``seen_before``: it was removed, or
+its ID was corrected); then it comes back silently.
 """
 
 from __future__ import annotations
@@ -12,6 +18,20 @@ from __future__ import annotations
 from typing import List, Optional, Sequence
 
 from .models import COMPLETED, GRADES, MILESTONE, PSN, STARTED, UNLOCK, GameEvent, TrackedGame, grade_counts
+
+
+NEW_PLAY = "new_play"  # TrackedGame.extra: first seen after the import, but not read yet
+
+
+def read_before(game: TrackedGame) -> bool:
+    """True when the stored progress is a real reading. Nothing to earn means the list wasn't there
+    yet (or, in rows from older versions, that Steam kept it private)."""
+    return game.baselined and game.defined_total > 0
+
+
+def mark_read(game: TrackedGame) -> None:
+    game.baselined = True
+    game.extra.pop(NEW_PLAY, None)
 
 
 def _event(kind: str, game: TrackedGame, **extra) -> GameEvent:
@@ -33,12 +53,18 @@ def diff(
     new: TrackedGame,
     *,
     baseline_done: bool,
+    seen_before: bool = False,
     milestones: Sequence[int] = (),
 ) -> List[GameEvent]:
-    """Events for the change from ``old`` to ``new`` (``old`` None: a game seen for the first time)."""
+    """Events for the change from ``old`` to ``new`` (``old`` None: a game that isn't in the tracker)."""
     if not baseline_done:
         return []
-    if old is not None and not old.baselined:
+    if old is None:
+        if seen_before:
+            return []
+    elif old.extra.get(NEW_PLAY):
+        old = None
+    elif not read_before(old):
         return []
 
     events: List[GameEvent] = []

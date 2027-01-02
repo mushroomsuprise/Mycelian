@@ -589,7 +589,7 @@ class DiscordService:
                 # Seed YouTube live flag from current status for session accuracy
                 try:
                     yd = state_manager.get_youtube_data()
-                    if (getattr(yd, "live_chat_status", "") or "") == "Live":
+                    if (getattr(yd, "live_chat_status", "") or "") == "Live" or getattr(yd, "live_broadcast_id", ""):
                         self.go_live.youtube_live = True
                 except Exception:
                     pass
@@ -685,9 +685,12 @@ class DiscordService:
             intents.members = True
         client = discord.Client(intents=intents)
 
+        # The switches count as they are now, not as they were when the bot connected. Turning one
+        # on still needs a reconnect, because Discord only sends what the login asked for.
         @client.event
         async def on_message(message):
-            if not getattr(data, "listen_messages", False):
+            data = state_manager.get_discord_data()
+            if not (intents.message_content and getattr(data, "listen_messages", False)):
                 return
             fields = discord_message_fields(message, getattr(client.user, "id", None))
             if fields is not None:
@@ -695,7 +698,8 @@ class DiscordService:
 
         @client.event
         async def on_member_join(member):
-            if not getattr(data, "listen_members", False):
+            data = state_manager.get_discord_data()
+            if not (intents.members and getattr(data, "listen_members", False)):
                 return
             guild = getattr(member, "guild", None)
             _emit_discord_event("discord_member_join", {

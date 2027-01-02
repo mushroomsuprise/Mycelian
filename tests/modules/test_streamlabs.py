@@ -280,12 +280,11 @@ def test_deduper_live_ids_and_fingerprint_window():
     assert d.accept_live(_don(ids=["4"], fp=("z", 9.0, "USD", ""))) is True
 
 
-def test_deduper_remember_skips_empty_and_tracks_high_water():
+def test_deduper_remember_skips_empty():
     d = sl.DonationDeduper()
     d._remember({"ids": ["", "x"], "fingerprint": None, "numeric_id": 5}, 0, "poll")
-    assert d._ids == {"x"} and d._fingerprints == {} and d._high_water == 5
     d._remember({"ids": None, "numeric_id": 3}, 0, "poll")
-    assert d._high_water == 5
+    assert d._ids == {"x"} and d._fingerprints == {}
 
 
 def test_deduper_poll_batch_primes_then_filters(monkeypatch):
@@ -302,7 +301,7 @@ def test_deduper_poll_batch_primes_then_filters(monkeypatch):
         _don(ids=["m"], fp=("new2", 1.0, "USD", "")),
     ]
     fresh = d.accept_poll_batch(batch, now=100)
-    assert [x["ids"][0] for x in fresh] == ["n", "m"]
+    assert sorted(x["ids"][0] for x in fresh) == ["m", "n"]
     assert {"9", "s"} <= d._ids
     assert d.accept_poll_batch([_don(ids=["q"], fp=("q", 1.0, "USD", ""))]) != []
 
@@ -345,14 +344,19 @@ def test_oauth_handler_code_without_state():
     assert h.server.auth_state == ""
 
 
-def test_oauth_handler_error_and_default_error():
+def test_oauth_handler_error():
     h = _HandlerHarness("/?error=access_denied")
     h.do_GET()
     assert h.server.auth_error == "access_denied" and h.sent == [400]
     assert b"not completed" in h.wfile.getvalue()
-    h2 = _HandlerHarness("/favicon.ico")
-    h2.do_GET()
-    assert h2.server.auth_error == "authorization_failed"
+
+
+@pytest.mark.parametrize("path", ["/favicon.ico", "/"])
+def test_oauth_handler_ignores_other_requests(path):
+    h = _HandlerHarness(path)
+    h.send_error = h.sent.append
+    h.do_GET()
+    assert h.server.auth_error is None and h.server.auth_code is None and h.sent == [404]
 
 
 def test_oauth_handler_log_message_is_silent():
@@ -1090,3 +1094,96 @@ def test_a_tip_the_poll_numbers_differently_still_shows_once(env, fake_ws):
     client._api_get = lambda *a: {"data": [row]}
     client._poll_once()
     assert len(env.alerts) == 1
+
+
+def _row(number, **changes):
+    """One row of Streamlabs' /donations answer."""
+    row = {"donation_id": number, "created_at": str(2_000_000_000 + number), "currency": "USD", "amount": f"{number}.00",
+           "name": f"Donor {number}", "message": f"tip {number}"}
+    return {**row, **changes}
+
+
+def _polls(client, *answers):
+    for rows in answers:
+        client._api_get = lambda *a, rows=rows: {"data": rows}
+        client._poll_once()
+
+
+def test_every_tip_of_one_poll_shows_oldest_first(env):
+    client = sl.StreamlabsClient()
+    now = [_row(n) for n in (103, 102, 101, 100)]
+    _polls(client, [_row(100)], now, now)
+    assert [a["event_id"] for a in env.alerts] == ["101", "102", "103"]
+
+
+def test_the_poll_finds_a_tip_the_socket_missed_before_a_newer_one(env, fake_ws):
+    client = sl.StreamlabsClient()
+    _polls(client, [_row(100)])
+    _socket(fake_ws, client, _tip(102, name="Donor 102", amount="102.00", message="tip 102"))
+    _polls(client, [_row(102), _row(101), _row(100)])
+    assert [a["event_id"] for a in env.alerts] == ["102", "101"]
+
+
+def test_an_old_tip_that_moves_into_the_list_stays_history(env):
+    client = sl.StreamlabsClient()
+    _polls(client, [_row(100), _row(99)], [_row(99), _row(98)])  # 100 was deleted on Streamlabs
+    assert env.alerts == []
+
+
+def test_a_tip_numbered_differently_doesnt_come_back_after_two_minutes():
+    d = sl.DonationDeduper()
+    d.accept_poll_batch([], now=0)
+    same = ("test", 13.37, "USD", "hi")
+    assert d.accept_live(_don(ids=["1"], fp=same, numeric=1), now=10)
+    row = _don(ids=["900"], fp=same, numeric=900)
+    assert d.accept_poll_batch([row], now=20) == []
+    assert d.accept_poll_batch([row], now=20 + sl.FINGERPRINT_SEC) == []
+
+
+def test_sign_in_survives_the_browser_asking_for_an_icon(env, monkeypatch):
+    """The real callback server: code first, then /favicon.ico before the app looks."""
+    import http.client
+    from urllib.parse import parse_qs, urlparse
+
+    class Server(sl._CallbackServer):
+        def __init__(self):
+            sl.TCPServer.__init__(self, ("127.0.0.1", 0), sl._OAuthHandler)
+            self.auth_code, self.auth_state, self.auth_error = None, "", None
+            servers.append(self)
+
+    def browser(url):
+        state = parse_qs(urlparse(url).query)["state"][0]
+        for path in (f"/?code=CODE&state={state}", "/favicon.ico"):
+            conn = http.client.HTTPConnection("127.0.0.1", servers[0].server_address[1], timeout=5)
+            conn.request("GET", path)
+            answers.append(conn.getresponse().status)
+            conn.close()
+
+    servers, answers, codes = [], [], []
+    monkeypatch.setattr(sl, "_CallbackServer", Server)
+    monkeypatch.setattr(webbrowser, "open", browser)
+    client = sl.StreamlabsClient()
+    client._exchange_code = lambda cid, sec, code: codes.append(code) or "access"
+    assert client._oauth("cid", "sec") == ""
+    assert answers == [200, 404] and codes == ["CODE"]
+
+
+def test_status_recovers_when_a_later_token_refresh_works(env, fake_ws, monkeypatch):
+    env.creds = {"client_id": "c", "client_secret": "s"}
+    env.settings.streamlabs_access_token, env.settings.streamlabs_refresh_token = "old", "r"
+    answers = [SimpleNamespace(status_code=503),
+               SimpleNamespace(status_code=200, json=lambda: {"access_token": "new", "refresh_token": "r2"})]
+    monkeypatch.setattr(sl.requests, "post", lambda *a, **k: answers.pop(0))
+    client, seen = sl.StreamlabsClient(), []
+
+    def refresh(app):
+        client._refresh_access_token()
+        seen.append(env.settings.streamlabs_connection_status)
+
+    fake_ws.script = [lambda app: app.msg('0{"pingInterval":25000}'), refresh, refresh]
+    client._connect_socket("token")
+    assert seen == ["Error", "Connected"]
+    answers.append(SimpleNamespace(status_code=200, json=lambda: {"access_token": "newer"}))
+    env.settings.streamlabs_connection_status = "Connecting"
+    client._refresh_access_token()  # no open socket: the socket says when it is connected
+    assert env.settings.streamlabs_connection_status == "Connecting"

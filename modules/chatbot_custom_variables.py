@@ -676,12 +676,10 @@ def _evaluate_definition(definition: Dict[str, Any], context: Dict[str, Any], de
             return str(int(seconds // 86400))
         if style == "hours":
             return str(int(seconds // 3600))
-        if style == "months":
+        if style in ("months", "years"):
             now = datetime.now()
             months = (now.year - moment.year) * 12 + now.month - moment.month - (1 if now.day < moment.day else 0)
-            return str(max(months, 0))
-        if style == "years":
-            return str(int(seconds // 86400) // 365)
+            return str(max(months, 0) // (12 if style == "years" else 1))
         return friendly_duration(moment)
     if kind == "twitch":
         return _evaluate_twitch(params, context, depth, strict=strict)
@@ -695,6 +693,25 @@ _TWITCH_CACHE_SECONDS = 30.0
 _TWITCH_TIMEOUT_SECONDS = 8.0
 _twitch_cache: Dict[str, Any] = {}
 _twitch_cache_lock = HubSafeLock()
+_CUSTOM_NAME = re.compile(r"custom_[\w-]+")
+
+
+def uses_twitch_data(*texts: Any) -> bool:
+    """True when filling in *texts* may ask Twitch, also through variables that use other variables."""
+    waiting = [name for text in texts for name in _CUSTOM_NAME.findall(str(text or ""))]
+    if not waiting:
+        return False
+    definitions, seen = load_custom_definitions(), set()
+    while waiting:
+        name = waiting.pop()
+        definition = definitions.get(name)
+        if name in seen or definition is None:
+            continue
+        seen.add(name)
+        if definition["kind"] == "twitch":
+            return True
+        waiting += _CUSTOM_NAME.findall(json.dumps(definition, default=str))
+    return False
 
 
 def twitch_lookup_config(params: Dict[str, Any], context: Dict[str, Any], depth: int = 0) -> Dict[str, Any]:

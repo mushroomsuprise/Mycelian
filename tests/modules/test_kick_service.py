@@ -397,3 +397,67 @@ def test_channel_state_reads_the_signed_in_channel_and_hides_the_stream_key(svc,
     for answer in (Resp(500), Resp(200, {"data": []})):
         svc.http.routes = [("GET", "/public/v1/channels", answer)]
         assert svc.channel_state() is None
+
+
+def test_reading_starts_after_a_sign_in_that_filled_in_the_channel(svc, monkeypatch):
+    svc.settings.client_id, svc.settings.client_secret, svc.settings.enabled = "cid", "sec", True
+    started = []
+    monkeypatch.setattr(svc, "_run", lambda: started.append(svc.settings.channel_slug))
+
+    class FakeServer:
+        def __init__(self, port, title):
+            pass
+
+        def start(self):
+            return True
+
+        def wait(self, timeout):
+            return {"code": "c1", "state": FakeServer.state}
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(lp, "OAuthCallbackServer", FakeServer)
+    svc.http.routes += [
+        ("POST", "oauth/token", Resp(200, {"access_token": "at", "refresh_token": "rt", "expires_in": 3600})),
+        ("GET", "/public/v1/users", Resp(200, {"data": [{"user_id": 77, "name": "Mika"}]})),
+        ("GET", "/public/v1/channels", Resp(200, {"data": [{"broadcaster_user_id": 77, "slug": "mika"}]})),
+    ]
+    assert svc.connect(open_browser=lambda url: setattr(
+        FakeServer, "state", parse_qs(urlparse(url).query)["state"][0]))[0]
+    svc._thread.join(5)
+    assert started == ["mika"]
+
+
+def test_an_echo_that_beats_the_answer_is_still_our_own(svc):
+    s = svc.settings
+    s.broadcaster_user_id, s.access_token, s.token_expires_at = "77", "main", 9e12
+
+    def answer(kw):
+        svc.handle("chat", {"id": "e1", "username": "Me", "user_id": "77", "message": "Hello!"})
+        return Resp(200, {})
+
+    svc.http.routes += [("POST", "/public/v1/chat", answer)]
+    assert svc.send_chat("Hello!")
+    assert connectors(svc) == []
+    svc.handle("chat", {"id": "e2", "username": "Viewer", "user_id": "5", "message": "Hello!"})
+    assert len(connectors(svc)) == 1
+
+
+def test_a_refused_message_isnt_waited_for(svc):
+    s = svc.settings
+    s.broadcaster_user_id, s.access_token, s.token_expires_at = "77", "main", 9e12
+    svc.http.routes += [("POST", "/public/v1/chat", Resp(403, {}))]
+    assert not svc.send_chat("Hello!")
+    assert not svc.is_own_echo("Hello!")
+
+
+def test_another_channel_name_drops_the_old_channels_ids(svc, monkeypatch):
+    monkeypatch.setattr(svc, "restart", lambda: None)
+    found = ks.KickSettings(enabled=True, channel_slug="mika", chatroom_id="555", channel_id="9")
+    assert svc.save_settings(found)
+    svc.save_settings(ks.KickSettings(enabled=True, channel_slug="robin", chatroom_id="555", channel_id="9"))
+    assert (svc.settings.chatroom_id, svc.settings.channel_id) == ("", "")
+    assert svc.resolve_channel() is False  # Kick blocks the lookup (404): nothing old is read instead
+    svc.save_settings(ks.KickSettings(enabled=True, channel_slug="mika", chatroom_id="777"))
+    assert svc.settings.chatroom_id == "777"  # typed in together with the name

@@ -254,9 +254,8 @@ def test_initial_app_settings_tab_loads_lazily(shell):
 def test_tab_change_event_lazy_loads(shell):
     async def check(user):
         s = shell.ui
-        tabs = s._settings_tabs
         before = len(shell.timers)
-        UserInteraction(user, {tabs}, None).trigger("change", {"value": "OBS"})
+        set_tab(user, shell, "OBS")  # QTabs only reports its value; it has no "change" event
         # The build waits a few frames so the switch and spinner paint first.
         assert "OBS" not in s._settings_loaded_tabs
         deferred = [t for t in shell.timers[before:] if t.interval == 0.05]
@@ -264,14 +263,26 @@ def test_tab_change_event_lazy_loads(shell):
         deferred[0].cb()
         assert "OBS" in s._settings_loaded_tabs
         await user.should_see("OBS content")
-        # Already loaded / unknown / event without a value: nothing more happens
-        n = len(shell.log)
-        UserInteraction(user, {tabs}, None).trigger("change", {"value": "OBS"})
-        UserInteraction(user, {tabs}, None).trigger("change", {"value": "Nope"})
-        UserInteraction(user, {tabs}, None).trigger("change", None)
-        assert len(shell.log) == n
+        # Already loaded: no second build
+        set_tab(user, shell, "App Settings")
+        before = len(shell.timers)
+        set_tab(user, shell, "OBS")
+        assert [t for t in shell.timers[before:] if t.interval == 0.05] == []
+        assert shell.log.count(("build", "OBS")) == 1
         s._load_settings_tab_content("")
         s._load_settings_tab_content("Unknown tab")
+
+    run_ui(build_shell(shell), check)
+
+
+def test_page_the_guard_sent_back_is_not_built(shell):
+    async def check(user):
+        _make_dirty(user, shell)
+        before = len(shell.timers)
+        set_tab(user, shell, "OBS")
+        for t in [t for t in shell.timers[before:] if t.interval == 0.05]:
+            t.cb()
+        assert "OBS" not in shell.ui._settings_loaded_tabs
 
     run_ui(build_shell(shell), check)
 

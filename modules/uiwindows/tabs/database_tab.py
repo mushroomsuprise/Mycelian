@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Dict, Any, Optional, List, Set, Tuple
 from urllib.parse import urlparse
 
-from nicegui import run, ui
+from nicegui import background_tasks, run, ui
 from ...ui_tooltip import clickable
 from ...notification_engine import nav_actions_settings, notify, notify_progress
 from ...ui_buttons import outline_button, primary_button
@@ -36,6 +36,7 @@ from .integration_ui import (
 )
 
 from ... import dataobjects
+from ...backup import restore_waiting
 from ...config_manager import config_manager
 from ...database_manager import (
     DatabaseConfig,
@@ -43,7 +44,9 @@ from ...database_manager import (
     database_label,
     database_manager,
     last_write_problem,
+    next_start_config,
     quiet_notifications,
+    same_database,
 )
 
 logger = logging.getLogger(__name__)
@@ -160,6 +163,25 @@ def _ago(value: Any) -> str:
 def _live_type() -> str:
     cfg = database_manager.get_config()
     return (getattr(cfg, "database_type", "") or "sql") if cfg else "sql"
+
+
+def _restart_text(saved: DatabaseConfig, live: DatabaseConfig) -> str:
+    if saved.database_type == live.database_type:
+        return "Restart Mycelian to use the new connection details. Until then it keeps using the database it has open."
+    return (
+        f"Restart Mycelian to use the {database_label(saved.database_type)} database. "
+        f"Until then, changes are saved to the {database_label(live.database_type)} database."
+    )
+
+
+def _notify_restore_waiting() -> None:
+    notify(
+        "It belongs in the database Mycelian uses now.",
+        type="warning",
+        source="database",
+        title="A backup is waiting to be restored",
+        hint="Restart Mycelian to finish the restore, or cancel it under Backup and restore. Then change the database.",
+    )
 
 
 def _resolved_sql_path(path: str) -> str:
@@ -957,6 +979,9 @@ class DatabaseTab(ServicePageTab):
         self._type_boxes: Dict[str, Any] = {}
         self._firebase_issues: Optional[ui.html] = None
         self._switch_hint: Optional[Any] = None
+        self._restart_note: Optional[ui.html] = None
+        self._restart_note_text = ""
+        self._checking = False  # a save is checking the new connection
 
     def on_enter(self) -> None:
         self._set_live(True)
@@ -1008,7 +1033,7 @@ class DatabaseTab(ServicePageTab):
                     type="warning",
                     source="database",
                     title="Firebase isn't set up correctly",
-                    hint="Fix these fields below, press Save, then press Test.",
+                    hint="Fix these fields below, press Save, then restart Mycelian.",
                     dedupe_key="db:firebase_config:" + signature,
                     dedupe_cooldown_sec=600,
                 )
@@ -1048,9 +1073,10 @@ class DatabaseTab(ServicePageTab):
             if issues:
                 self._firebase_issues.set_content(
                     f'{icon_html("warning_amber")}<span>{esc("; ".join(str(i) for i in issues))}. '
-                    "Fix the Firebase fields, press <b>Save</b>, then <b>Test</b>.</span>"
+                    "Fix the Firebase fields, press <b>Save</b>, then restart Mycelian.</span>"
                 )
             self._firebase_issues.set_visibility(bool(issues))
+        self._render_restart_note()
         self._sync_choices()
 
     @staticmethod
@@ -1091,7 +1117,7 @@ class DatabaseTab(ServicePageTab):
             else:
                 work.fail(
                     f"Couldn't connect to the {label} database",
-                    hint="Check the connection details below, press Save, then test again.",
+                    hint="Check the connection details below, press Save, then restart Mycelian.",
                     details=database_manager.last_init_error or None,
                     actions=_DB_NAV,
                 )
@@ -1102,7 +1128,7 @@ class DatabaseTab(ServicePageTab):
             logger.error(f"Error testing database connection: {str(e)}", exc_info=True)
             work.fail(
                 f"Couldn't test the {label} database connection",
-                hint="Check the connection details below, press Save, then test again.",
+                hint="Check the connection details below, press Save, then restart Mycelian.",
                 details=str(e),
             )
 
@@ -1218,6 +1244,20 @@ class DatabaseTab(ServicePageTab):
                     hint="Copying needs a different source and target.",
                 )
                 return
+            live_type = _live_type()
+            if target_type == live_type:
+                src, dst = _DB_SHORT.get(source_type, source_type), _DB_SHORT.get(target_type, target_type)
+                notify(
+                    "Mycelian has its data open and would save it over the copy.",
+                    type="warning",
+                    source="database",
+                    title=f"{dst} is the database in use",
+                    hint=f"Choose {src} under Storage, press Save and restart Mycelian. Then move your data to {dst}.",
+                )
+                return
+            if restore_waiting():
+                _notify_restore_waiting()
+                return
 
             dialog.close()
             src_label, dst_label = database_label(source_type), database_label(target_type)
@@ -1285,7 +1325,21 @@ class DatabaseTab(ServicePageTab):
                         )
 
                     ok = database_manager.migrate_data(source_config, target_config)
-                    if ok:
+                    result = database_manager.last_migration_result or {}
+                    if ok and (source_type != live_type or result.get("target_had_data")):
+                        # The target holds data this session hasn't loaded, so its next saves
+                        # would replace it: use it from the next start.
+                        buf.database_type = target_type
+                        if config_manager.update_database_config(**buf.__dict__):
+                            migration_status["success"] = True
+                            migration_status["restart"] = True
+                        else:
+                            migration_status["failure"] = {
+                                "title": f"Copied your data, but couldn't switch to the {dst_label} database",
+                                "message": f"Mycelian is still using the {database_label(live_type)} database.",
+                                "hint": "Press Save to try again.",
+                            }
+                    elif ok:
                         prior_type = buf.database_type
                         snapshot_before_switch = replace(database_manager.get_config())
                         switch_cfg = replace(
@@ -1312,11 +1366,10 @@ class DatabaseTab(ServicePageTab):
                             migration_status["failure"] = {
                                 "title": f"Copied your data, but couldn't switch to the {dst_label} database",
                                 "message": f"Mycelian is still using the {src_label} database.",
-                                "hint": f"Check the {dst_label} connection details and press Test.",
+                                "hint": f"Check the {dst_label} connection details and press Save.",
                                 "details": reason or None,
                             }
                     else:
-                        result = database_manager.last_migration_result or {}
                         stage = result.get("stage")
                         if stage in ("source", "target"):
                             which = src_label if stage == "source" else dst_label
@@ -1371,10 +1424,16 @@ class DatabaseTab(ServicePageTab):
                 if migration_status["completed"] and not migration_status["notified"]:
                     migration_status["notified"] = True
                     if migration_status["success"]:
-                        work.done(
-                            f"Moved your data to the {dst_label} database",
-                            "Mycelian now uses it.",
-                        )
+                        if migration_status.get("restart"):
+                            work.done(
+                                f"Copied your data to the {dst_label} database",
+                                "Restart Mycelian now to use it. Changes you make before that aren't copied.",
+                            )
+                        else:
+                            work.done(
+                                f"Moved your data to the {dst_label} database",
+                                "Mycelian now uses it.",
+                            )
                         self._load_from_config()
                         for key, element in self.ui_elements.items():
                             if hasattr(element, "value") and hasattr(self.buffer, key):
@@ -1550,6 +1609,8 @@ class DatabaseTab(ServicePageTab):
 
             with section("storage", "Storage"):
                 self._build_choices()
+                self._restart_note = ui.html("", sanitize=False).classes("itg-hint is-warn")
+                self._restart_note.set_visibility(False)
                 with ui.element("div").style("margin-top: 12px"):
                     with ui.element("div") as box:
                         with fields(one=True):
@@ -1609,7 +1670,7 @@ class DatabaseTab(ServicePageTab):
                                            "The service account .json key from the Firebase console", (".json",),
                                            "key", "")
                     self._switch_hint = hint(
-                        "Switching only changes which database Mycelian reads. To bring your data along, "
+                        "Switching only changes which database Mycelian reads, from the next start on. To bring your data along, "
                         "use <b>Move my data</b> on the right."
                     )
 
@@ -1704,56 +1765,72 @@ class DatabaseTab(ServicePageTab):
             self.dirty = True
 
     def save(self) -> None:
-        if not self.buffer:
+        """Save the form to config.json. Another database, or other details for this one, is
+        checked first and used from the next start: what Mycelian has in memory belongs to the
+        database that is open, and saving it into the other one would replace its data."""
+        if not self.buffer or self._checking:
             return
-        previous_file_cfg = dict(config_manager.get_database_config() or {})
-        live_before = replace(database_manager.get_config())
-        # apply to config manager (config_manager reports a failed write itself)
-        ok = config_manager.update_database_config(**self.buffer.__dict__)
-        if not ok:
+        values = dict(self.buffer.__dict__)
+        cfg = DatabaseConfig(**values, streamer_name="mycelian")
+        if same_database(cfg, database_manager.get_config()):
+            if self._write_config(values):
+                notify("", type="success", source="database", title="Database settings saved")
             return
+        if restore_waiting():
+            _notify_restore_waiting()
+            return
+        self._checking = True
+        background_tasks.create(self._check_and_save(cfg, values), name="check-database")
 
-        # update runtime database manager
-        cfg = DatabaseConfig(**self.buffer.__dict__, streamer_name="mycelian")
+    async def _check_and_save(self, cfg: DatabaseConfig, values: Dict[str, Any]) -> None:
+        live = database_manager.get_config()
+        label, live_label = database_label(cfg.database_type), database_label(live.database_type)
+        work = notify_progress(f"Checking the connection to the {label} database", source="database")
+        try:
+            ok, reason = await run.io_bound(database_manager.check_config, cfg) or (False, "")
+            if not ok:
+                work.fail(
+                    f"Couldn't connect to the {label} database",
+                    f"Nothing was saved. Mycelian keeps using the {live_label} database, and your edits are still in "
+                    "the form.",
+                    hint="Check the connection details, then press Save again.",
+                    details=reason or None,
+                    actions=_DB_NAV,
+                )
+            elif not self._write_config(values):
+                work.fail("Couldn't save the database settings")
+            else:
+                work.done("Database settings saved", _restart_text(cfg, live))
+        except Exception as e:
+            logger.error(f"Error saving database settings: {e}", exc_info=True)
+            work.fail("Couldn't save the database settings", hint="Try again.", details=str(e))
+        finally:
+            self._checking = False
+        self._render_restart_note()
+
+    def _write_config(self, values: Dict[str, Any]) -> bool:
+        # A failed write is reported by config_manager.
+        if not config_manager.update_database_config(**values):
+            return False
+        # The details of the open database stay as they are: Back up and reconnecting use them.
         with quiet_notifications():
-            applied = database_manager.update_config(**cfg.__dict__)
-        if applied:
-            connection_fields = (
-                "sql_database_path",
-                "firebase_service_account_path",
-                "firebase_database_url",
-                "mongodb_connection_string",
-                "mongodb_database_name",
+            database_manager.update_config(
+                connection_timeout=values["connection_timeout"], retry_attempts=values["retry_attempts"]
             )
-            reconnect_needed = cfg.database_type == live_before.database_type and any(
-                getattr(cfg, f) != getattr(live_before, f) for f in connection_fields
-            )
-            notify(
-                "Restart Mycelian to use the new connection details." if reconnect_needed else "",
-                type="success",
-                source="database",
-                title="Database settings saved",
-            )
+        if self.buffer is not None and self.buffer.__dict__ == values:  # not edited meanwhile
             self.dirty = False
-            return
+        return True
 
-        # Couldn't connect to the new database: go back to the one that worked,
-        # in memory and in config.json, and keep the edits in the form.
-        reason = database_manager.last_init_error
-        with quiet_notifications():
-            database_manager.initialize(live_before)
-        if previous_file_cfg:
-            config_manager.update_database_config(**previous_file_cfg)
-        new_label = database_label(cfg.database_type)
-        notify(
-            f"Mycelian kept using the {database_label(live_before.database_type)} database. "
-            "Your edits are still in the form.",
-            type="error",
-            source="database",
-            title=f"Couldn't connect to the {new_label} database",
-            hint="Check the connection details, press Test, then Save again.",
-            details=reason or None,
-        )
+    def _render_restart_note(self) -> None:
+        """Say that the saved database is only used after a restart, while that is so."""
+        if self._restart_note is None:
+            return
+        live, saved = database_manager.get_config(), next_start_config()
+        text = "" if same_database(saved, live) else _restart_text(saved, live)
+        if text != self._restart_note_text:
+            self._restart_note_text = text
+            self._restart_note.set_content(f'{icon_html("restart_alt")}<span>{esc(text)}</span>')
+            self._restart_note.set_visibility(bool(text))
 
     def discard(self) -> None:
         self._load_from_config()

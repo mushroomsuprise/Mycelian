@@ -218,6 +218,11 @@
             transform: translateY(20px) scale(0.9);
         }
 
+        .result-display.placeholder {
+            opacity: {{ResultOpacity}};
+            transform: none;
+        }
+
         /* Special result animations */
         @keyframes resultReveal {
             0% {
@@ -880,10 +885,12 @@
             var enabledTextFontWeights = [];
             var enabledTextRotations = [];
             var enabledSizes = [];
+            var enabledNumbers = [];  // the option's number in the settings
 
             for (var i = 0; i < optionNames.length; i++) {
                 if (optionEnabled[i]) {
                     enabledOptions.push(optionNames[i]);
+                    enabledNumbers.push(i + 1);
                     enabledColors.push(optionColors[i]);
                     enabledTextColors.push(optionTextColors[i]);
                     enabledTextFontSizes.push(optionTextFontSizes[i]);
@@ -895,6 +902,7 @@
 
             return {
                 options: enabledOptions,
+                numbers: enabledNumbers,
                 colors: enabledColors,
                 textColors: enabledTextColors,
                 textFontSizes: enabledTextFontSizes,
@@ -913,6 +921,7 @@
         // Initialize with enabled options
         var enabledData = getEnabledOptions();
         rouletteData.options = enabledData.options;
+        rouletteData.numbers = enabledData.numbers;
         rouletteData.colors = enabledData.colors;
         rouletteData.textColors = enabledData.textColors;
         rouletteData.textFontSizes = enabledData.textFontSizes;
@@ -926,6 +935,7 @@
         resultSoundVolume: {{ ResultSoundVolume | tojson }},
         enableGlow: {{ EnableGlow | tojson }},
         enableResultOverlay: {{ EnableResultOverlay | tojson }},
+        defaultResultText: {{ DefaultResultText | default('') | tojson }},
         showResultAsChatBanner: {{ ShowResultAsChatBanner | default(false) | tojson }},
         chatBannerMessageTemplate: {{ ChatBannerMessageTemplate | default('{result}') | tojson }},
         chatBannerBG: {{ ChatBannerBG | default('#7c3aed') | tojson }},
@@ -1688,13 +1698,17 @@
         onRouletteTemplateEvent('update', function (data) {
             if (data) {
                 // Update data if provided, otherwise rebuild from current config
-                if (data.options) rouletteData.options = data.options;
+                if (data.options) {
+                    rouletteData.options = data.options;
+                    rouletteData.numbers = null;  // own options: numbered by their place
+                }
                 if (data.colors) rouletteData.colors = data.colors;
 
                 // If no data provided, rebuild from individual settings (filtering enabled options)
                 if (!data.options && !data.colors) {
                     var enabledData = getEnabledOptions();
                     rouletteData.options = enabledData.options;
+                    rouletteData.numbers = enabledData.numbers;
                     rouletteData.colors = enabledData.colors;
                     rouletteData.textColors = enabledData.textColors;
                     rouletteData.textFontSizes = enabledData.textFontSizes;
@@ -1710,6 +1724,7 @@
                 // If no options provided, rebuild from individual settings (filtering enabled options)
                 var enabledData = getEnabledOptions();
                 rouletteData.options = enabledData.options;
+                rouletteData.numbers = enabledData.numbers;
                 rouletteData.colors = enabledData.colors;
                 rouletteData.textColors = enabledData.textColors;
                 rouletteData.textFontSizes = enabledData.textFontSizes;
@@ -1735,6 +1750,7 @@
         function rouletteRebuildAfterConfigLoad() {
             var enabledData = getEnabledOptions();
             rouletteData.options = enabledData.options;
+            rouletteData.numbers = enabledData.numbers;
             rouletteData.colors = enabledData.colors;
             rouletteData.textColors = enabledData.textColors;
             rouletteData.textFontSizes = enabledData.textFontSizes;
@@ -1761,7 +1777,16 @@
             if (!display) return;
             display.classList.remove('show');
             display.classList.add('hidden');
-            display.textContent = '';
+            showResultPlaceholder();
+        }
+
+        // The Default Result Text, while there is no result to show
+        function showResultPlaceholder() {
+            var display = document.getElementById('resultDisplay');
+            if (!display || display.classList.contains('show')) return;
+            var text = settings.enableResultOverlay ? String(settings.defaultResultText || '') : '';
+            display.textContent = text;
+            display.classList.toggle('placeholder', text !== '');
         }
 
         function getClickAudioContext() {
@@ -2042,6 +2067,7 @@
             initializeAudio();
             updateArcSize();
             drawRouletteWheel();
+            showResultPlaceholder();
 
             if (!settings.autoHideWheel) {
                 document.getElementById('main').classList.add('loading');
@@ -2066,6 +2092,7 @@
                 // If no options provided, rebuild from individual settings (filtering enabled options)
                 var enabledData = getEnabledOptions();
                 rouletteData.options = enabledData.options;
+                rouletteData.numbers = enabledData.numbers;
                 rouletteData.colors = enabledData.colors;
                 rouletteData.textColors = enabledData.textColors;
                 rouletteData.textFontSizes = enabledData.textFontSizes;
@@ -2449,6 +2476,12 @@
         function spin(customData) {
             if (rouletteData.isSpinning) return;
 
+            var landIndex = resolveLandOnIndex(customData);
+            if (landIndex === OPTION_OFF) {
+                console.warn('The wheel was asked to land on an option that is turned off, so it did not spin.');
+                return;
+            }
+
             updateArcSize();
             rouletteData.isSpinning = true;
             cancelWinningHighlightTimeout();
@@ -2489,7 +2522,7 @@
             var maxSpinTime = customData && customData.maxDuration ? customData.maxDuration : {{ MaxSpinDuration | tojson }};
             spinTimeTotal = (Math.floor(Math.random() * (maxSpinTime - minSpinTime)) + minSpinTime) * 1000;
 
-            rouletteData.pendingLandIndex = resolveLandOnIndex(customData);
+            rouletteData.pendingLandIndex = landIndex;
 
             stopSpinAnimation();
             cancelFutureClicks();
@@ -2531,6 +2564,9 @@
             spinFrame = requestAnimationFrame(rotateWheel);
         }
 
+        var OPTION_OFF = -2;
+
+        // Place of the asked option on the wheel; -1: none asked, OPTION_OFF: it is turned off
         function resolveLandOnIndex(customData) {
             if (!customData) { return -1; }
             var target = customData.target_option != null ? customData.target_option
@@ -2544,9 +2580,15 @@
                 if (String(opts[i]) === s) { return i; }
             }
             var n = parseInt(s, 10);
-            if (!isNaN(n) && n >= 1 && n <= opts.length) { return n - 1; }
-            if (!isNaN(n) && n >= 0 && n < opts.length) { return n; }
-            return -1;
+            if (isNaN(n)) { return -1; }
+            if (n === 0 && opts.length) { return 0; }
+            var numbers = rouletteData.numbers;
+            if (numbers && numbers.length === opts.length) {
+                i = numbers.indexOf(n);
+                if (i !== -1) { return i; }
+                return n >= 1 && n <= optionNames.length ? OPTION_OFF : -1;
+            }
+            return n >= 1 && n <= opts.length ? n - 1 : -1;
         }
 
         // Stop wheel rotation and show result with enhanced effects
@@ -2656,7 +2698,7 @@
 
             var display = document.getElementById('resultDisplay');
             display.textContent = result;
-            display.classList.remove('hidden');
+            display.classList.remove('hidden', 'placeholder');
             display.classList.add('show');
 
             // Create spectacular particle burst
@@ -2819,7 +2861,7 @@
                 'border: ' + resultBorder + 'px solid ' + resultBorderColor + '; box-shadow: ' + resultShadow + '; font-size: ' + resultFontSize + 'px; ' +
                 'font-weight: ' + resultFontWeight + '; text-shadow: ' + resultTextShadow + '; letter-spacing: ' + resultLetterSpacing + 'px; ' +
                 'transition: all ' + resultAnimDur + 's ' + resultAnimEase + '; }' +
-                '.result-display.show { opacity: ' + resultOpacity + '; }' +
+                '.result-display.show, .result-display.placeholder { opacity: ' + resultOpacity + '; }' +
                 '#main.autohide-hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: none !important; }' +
                 '#main.autohide-animating { transition: none !important; pointer-events: none; }'
             );
@@ -2850,9 +2892,14 @@
 
             if (config.EnableSound !== undefined) { settings.enableSound = !!config.EnableSound; }
             if (config.ClickSoundVolume !== undefined) { setClickSoundVolume(Number(config.ClickSoundVolume)); }
-            if (config.ResultSoundVolume !== undefined) { settings.resultSoundVolume = Number(config.ResultSoundVolume); }
+            if (config.ResultSoundVolume !== undefined) {
+                settings.resultSoundVolume = Number(config.ResultSoundVolume);
+                if (resultAudio) { resultAudio.volume = settings.resultSoundVolume; }
+            }
             if (config.EnableGlow !== undefined) { settings.enableGlow = !!config.EnableGlow; }
             if (config.EnableResultOverlay !== undefined) { settings.enableResultOverlay = !!config.EnableResultOverlay; }
+            if (config.DefaultResultText !== undefined) { settings.defaultResultText = config.DefaultResultText; }
+            showResultPlaceholder();
             if (config.ShowResultAsChatBanner !== undefined) { settings.showResultAsChatBanner = !!config.ShowResultAsChatBanner; }
             if (config.ChatBannerMessageTemplate !== undefined) { settings.chatBannerMessageTemplate = config.ChatBannerMessageTemplate; }
             if (config.ChatBannerBG !== undefined) { settings.chatBannerBG = config.ChatBannerBG; }
@@ -2946,6 +2993,7 @@
 
             var enabledData = getEnabledOptions();
             rouletteData.options = enabledData.options;
+            rouletteData.numbers = enabledData.numbers;
             rouletteData.colors = enabledData.colors;
             rouletteData.textColors = enabledData.textColors;
             rouletteData.textFontSizes = enabledData.textFontSizes;

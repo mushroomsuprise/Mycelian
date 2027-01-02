@@ -335,15 +335,6 @@
         },
         {
             "type": "number",
-            "id": "MessageGap",
-            "label": "Message Element Gap",
-            "value": 6.0,
-            "min": 0,
-            "max": 20,
-            "description": "Gap between message elements (badges, username, content) in pixels"
-        },
-        {
-            "type": "number",
             "id": "MinMessageHeight",
             "label": "Minimum Message Height",
             "value": 18.0,
@@ -2271,7 +2262,7 @@
             "id": "DefaultUsernameColor",
             "label": "Fallback Username Color",
             "value": "#ffffff",
-            "description": "Fallback color when user has no color set",
+            "description": "Color for viewers who have no name color of their own. White gives each of them a different color.",
             "options": [
                 "#e11d48",
                 "#dc2626",

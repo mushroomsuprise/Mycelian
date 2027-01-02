@@ -117,7 +117,7 @@ BUILD_DATE = "December 22nd 2026"
 BUILD_NUMBER = "dev"
 
 # Stream Deck plugin version (manifest.json "Version"; Elgato semver, e.g. 0.2.2.0)
-STREAMDECK_PLUGIN_VERSION = "1.2.0.0"
+STREAMDECK_PLUGIN_VERSION = "1.2.1.0"
 
 # Template settings this release resets for EVERYONE, replacing what users have set.
 # Normally an update keeps each user's values. Use the "id" from

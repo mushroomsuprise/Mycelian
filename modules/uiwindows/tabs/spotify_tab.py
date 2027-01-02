@@ -359,8 +359,14 @@ class SpotifyTab(ServicePageTab):
         if not self.buffer:
             return
         self._persist_credentials_to_state()
+        from ... import spotify
+
+        client = spotify.get_spotify_client()
         for field in sorted(self._changed_fields):
-            state_manager.update_spotify_field(field, getattr(self.buffer, field))
+            value = getattr(self.buffer, field)
+            state_manager.update_spotify_field(field, value)
+            if client is not None:
+                setattr(client.spotify_data, field, value)  # it works with its own copy
         ducker = audio_ducking.get_audio_ducker()
         if self._ducking != self._shown_ducking:
             if self._save_blocked(ducker.stored_unread, self._reload_ducking):

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 import sys
 from pathlib import Path
@@ -182,6 +183,20 @@ def test_bits_race_teams_and_viewers(game):
     assert [b["name"] for b in game.overlay_state()["bar"]["bars"]] == ["Bo", "Cy"]
     advance(game, 181)
     assert game.winners == ["Bo"] and game.said[-1] == "Bo wins bits race!"
+
+
+@pytest.mark.parametrize("gift", ["superchat", "supersticker"])
+def test_a_super_chat_counts_once_in_the_bits_race(game, gift):
+    """One Super Chat sends two chatbot events; the contract fixture holds both."""
+    fixture = ROOT / "tests" / "fixtures" / "event_contracts" / "youtube.json"
+    events = json.loads(fixture.read_text(encoding="utf-8"))[gift]["chatbot_event"]
+    assert len(events) == 2 and {"donation"} < {e["type"] for e in events}
+    game.settings.bar_race.mode, game.settings.bar_race.donation_weight = "viewers", 100
+    game.start("bar_race")
+    for event in events:
+        game.on_event(event["type"], event["data"])
+    amount = next(e["data"]["amount"] for e in events if e["type"] == "donation")
+    assert [b["value"] for b in game.overlay_state()["bar"]["bars"]] == [amount * 100]
 
 
 def test_controls_and_settings_persist(game):

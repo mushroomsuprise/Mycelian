@@ -1329,13 +1329,16 @@ class SettingsUI:
                                 # spinner paint before the (possibly slow) build.
                                 layout_schedule(
                                     0.05,
-                                    lambda t=new_tab: _load_if_needed(t),
+                                    lambda t=new_tab: _load_if_needed(t)
+                                    if _tab_label(tabs.value) == t  # not sent back to an unsaved page
+                                    else None,
                                     once=True,
                                 )
 
-                        tabs.on("change", on_settings_tab_change)
+                        # QTabs has no "change" event, so listen to the value.
+                        tabs.on_value_change(on_settings_tab_change)
 
-                        # Timer fallback when tabs.on("change") does not fire (native mode)
+                        # Timer fallback for a missed value event
                         previous_settings_tab = _tab_label(tabs.value)
 
                         def check_settings_tab_changes():
@@ -1350,7 +1353,6 @@ class SettingsUI:
                                     load_tab_content(current_tab)
                                 previous_settings_tab = current_tab
 
-                        # Check for tab changes every 200ms
                         self._settings_tab_poll = layout_schedule(
                             2.0, check_settings_tab_changes, active=True
                         )
@@ -1541,6 +1543,27 @@ class SettingsUI:
         if not getattr(tab, "dirty", False):
             self._snapshot_tab_fields(tab)
 
+    def discard_tab(self, tab_name: str) -> None:
+        """Put one settings tab back to what is saved and take its fields as the new baseline."""
+        tab = self._tabs_by_name.get(tab_name)
+        if tab is None:
+            return
+        tab._suppress_dirty = True
+        try:
+            tab.discard()
+            if hasattr(tab, "mark_clean"):
+                tab.mark_clean()
+        finally:
+            tab._suppress_dirty = False
+        self._snapshot_tab_fields(tab)
+        tab.dirty = False
+
+    def discard_unsaved_tabs(self) -> None:
+        """Discard every tab that counts as unsaved, so leaving Settings doesn't ask again."""
+        for name in list(self._tabs_by_name):
+            if self._tab_is_dirty(name):
+                self.discard_tab(name)
+
     def _tab_is_dirty(self, tab_name: str) -> bool:
         tab = self._tabs_by_name.get(tab_name)
         if tab is None:
@@ -1677,17 +1700,7 @@ class SettingsUI:
         def discard_and_switch() -> None:
             self._settings_switch_guard = True
             try:
-                current_tab = self._tabs_by_name.get(prev_name)
-                if current_tab is not None:
-                    current_tab._suppress_dirty = True
-                    try:
-                        current_tab.discard()
-                        if hasattr(current_tab, "mark_clean"):
-                            current_tab.mark_clean()
-                    finally:
-                        current_tab._suppress_dirty = False
-                    self._snapshot_tab_fields(current_tab)
-                    current_tab.dirty = False
+                self.discard_tab(prev_name)
                 self._complete_settings_tab_switch(tabs_component, prev_name, next_name)
             finally:
                 _release()

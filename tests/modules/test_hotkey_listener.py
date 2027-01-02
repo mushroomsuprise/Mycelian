@@ -448,6 +448,34 @@ def test_hotkeys_fire_with_the_real_keyboard_library(monkeypatch, combo, pressed
     assert fired == [combo]
 
 
+@pytest.mark.parametrize("combo, held, char", [
+    ("alt+f", ("alt",), "ƒ"), ("alt+z", ("alt",), "Ω"), ("alt+shift+a", ("alt", "shift"), "Å"), ("alt+shift+d", ("alt", "shift"), "Î"),
+    ("alt+shift+s", ("alt", "shift"), "Í"), ("alt+shift+y", ("alt", "shift"), "Á"),
+])
+def test_option_hotkeys_fire_with_the_character_macos_sends(monkeypatch, combo, held, char):
+    """Through the real pynput, which makes the character lowercase (Ω becomes ω)."""
+    try:
+        from pynput import keyboard
+    except Exception as e:  # Linux without a screen
+        pytest.skip(f"pynput needs a desktop: {e}")
+    monkeypatch.setattr(hl.sys, "platform", "darwin")
+    monkeypatch.setattr(hl, "_check_platform_hotkey_limits", lambda: None)
+    lis, fired = hl.HotkeyListener(), []
+    lis.is_running = True
+    lis._wake = ScriptedWake([lambda: setattr(lis, "is_running", False)])
+    lis._on_hotkey_pressed = fired.append
+
+    def play(listener):
+        for key in (*(getattr(keyboard.Key, name) for name in held), keyboard.KeyCode.from_char(char)):
+            listener.on_press(key, False)
+
+    monkeypatch.setattr(keyboard.Listener, "start", play)
+    monkeypatch.setattr(keyboard.Listener, "stop", lambda self: None)
+    lis.hotkey_mappings = {combo: ["c1"], "ctrl+f7": ["other"]}
+    lis._run_pynput_listener()
+    assert fired == [combo]
+
+
 def test_pynput_canonical_keeps_char_when_keycode_fails(monkeypatch):
     lis = hl.HotkeyListener()
     lis.hotkey_mappings = {"shift+1": ["c"]}

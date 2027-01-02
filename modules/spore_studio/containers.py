@@ -441,6 +441,25 @@ def save_container(
     return model
 
 
+def rename_template(old_name: str, new_name: str) -> Tuple[List[str], List[str]]:
+    """Scenes that show the overlay ``old_name`` show ``new_name``: ``(changed, failed)`` names of scenes."""
+    changed: List[str] = []
+    failed: List[str] = []
+    for model in list_container_models():
+        slots = [slot for slot in model["slots"] if slot["template"] == old_name]
+        if not slots:
+            continue
+        for slot in slots:
+            slot["template"] = new_name
+        try:
+            _atomic_write_json(container_path(model["route"]), model)
+            changed.append(model["name"])
+        except OSError:
+            logger.warning("Could not point scene %s at %s", model["route"], new_name, exc_info=True)
+            failed.append(model["name"])
+    return changed, failed
+
+
 def create_container(
     name: str,
     route: Optional[str] = None,

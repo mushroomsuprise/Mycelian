@@ -563,12 +563,7 @@ def _collect_progress_bars(
     for el in elements or []:
         if not isinstance(el, dict) or (el.get("type") or "").lower() != "progress_bar":
             continue
-        ps = el.get("progress_source")
-        if not isinstance(ps, dict):
-            continue
-        # An empty source (the editor's default) binds to no counter; feeds drive such bars.
-        if not str(ps.get("counter_id") or "").strip() and str(ps.get("max_kind") or "fixed") != "counter":
-            continue
+        # A bar with no counter is filled by rules, which need its own max and near-goal effect.
         out.append(el)
     return out
 
@@ -706,8 +701,8 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
             )
             default_var = counter_image_default_src_id(eid_slug)
             range_parts: List[str] = []
-            range_index = 0
-            for row in cs.get("ranges") or []:
+            # The Source Settings fields (template_codegen) are numbered by row, empty rows included.
+            for range_index, row in enumerate(cs.get("ranges") or []):
                 if not isinstance(row, dict):
                     continue
                 try:
@@ -719,16 +714,11 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
                 except (TypeError, ValueError, OverflowError):
                     hi = lo
                 src = str(row.get("src") or "").strip()
-                if not src:
-                    continue
-                src_var = counter_image_range_src_id(eid_slug, range_index)
-                range_parts.append(
-                    "{"
-                    f'"min": {lo}, "max": {hi}, '
-                    f'"src": {_jinja_tojson_default(src_var, src)}'
-                    "}"
-                )
-                range_index += 1
+                min_js = _jinja_tojson_default(counter_image_range_min_id(eid_slug, range_index), lo)
+                max_js = _jinja_tojson_default(counter_image_range_max_id(eid_slug, range_index), hi)
+                src_js = _jinja_tojson_default(counter_image_range_src_id(eid_slug, range_index), src)
+                # A range without an image is skipped by the overlay until Source Settings gives it one.
+                range_parts.append(f'{{"min": {min_js}, "max": {max_js}, "src": {src_js}}}')
             ranges_js = ", ".join(range_parts)
             tr_meta = _counter_image_transition_meta(el)
             tr_js = (
@@ -754,7 +744,7 @@ def compile_spore_data_features(model: Dict[str, Any]) -> str:
             eid = str(el.get("id") or "")
             ps = el.get("progress_source") if isinstance(el.get("progress_source"), dict) else {}
             props = el.get("props") if isinstance(el.get("props"), dict) else {}
-            cid = _slugify_id(str(ps.get("counter_id") or ""))
+            cid = _slugify_id(str(ps["counter_id"])) if str(ps.get("counter_id") or "").strip() else ""
             max_kind = str(ps.get("max_kind") or "fixed").strip().lower()
             if max_kind not in ("fixed", "counter"):
                 max_kind = "fixed"

@@ -19,6 +19,10 @@ from .integration_ui import AccountCard, IntegrationPage, field, fields, hint, s
 
 logger = logging.getLogger(__name__)
 
+# What this form edits. Everything else in KickSettings belongs to the sign-in and the channel lookup.
+_FORM_FIELDS = ("enabled", "channel_slug", "chatroom_id", "client_id", "client_secret", "alerts_enabled", "send_as_bot",
+                "chat_commands_enabled", "chatbot_events_enabled")
+
 
 class KickTab(ServicePageTab):
     live_timers = ("_timer",)
@@ -26,6 +30,7 @@ class KickTab(ServicePageTab):
 
     def __init__(self) -> None:
         self.buffer = KickSettings()
+        self._shown = KickSettings()  # the saved settings the form was filled from
         self.dirty = False
         self.ui_elements: Dict[str, Any] = {}
         self._page: Optional[IntegrationPage] = None
@@ -39,8 +44,27 @@ class KickTab(ServicePageTab):
 
     def _load(self) -> None:
         self.buffer = copy.deepcopy(get_kick_service().load())
+        self._shown = copy.deepcopy(self.buffer)
         self._note_shown(get_kick_service().stored_unread)
         self.dirty = False
+
+    def _edits(self) -> Dict[str, Any]:
+        return {key: getattr(self.buffer, key) for key in _FORM_FIELDS
+                if getattr(self.buffer, key) != getattr(self._shown, key)}
+
+    def _reload_keeping_edits(self) -> None:
+        """After signing in or out: show what that changed, and keep what the user hasn't saved yet."""
+        edits = self._edits()
+        self._load()
+        for key, value in edits.items():
+            self._set(key, value)
+        self._fill_form()
+
+    def _fill_form(self) -> None:
+        for key in _FORM_FIELDS:
+            el = self.ui_elements.get(key)
+            if el is not None and hasattr(el, "value"):
+                el.value = getattr(self.buffer, key)
 
     def _set(self, key: str, value: Any) -> None:
         if getattr(self.buffer, key) != value:
@@ -155,35 +179,31 @@ class KickTab(ServicePageTab):
             self._busy = False
         notify(message if not ok else "", type="success" if ok else "error", source="kick",
                title=message if ok else "Couldn't sign in to Kick")
-        self._load()
+        self._reload_keeping_edits()
         self._refresh_status()
 
     def _remove_bot(self) -> None:
         get_kick_service().disconnect_account(bot=True)
-        self._load()
+        self._reload_keeping_edits()
         self._refresh_status()
 
     def save(self) -> None:
         svc = get_kick_service()
         if self._save_blocked(svc.stored_unread, self.discard):
             return
-        current = svc.load()
-        merged = copy.deepcopy(self.buffer)
-        for key in ("access_token", "refresh_token", "token_expires_at", "account_name", "broadcaster_user_id",
-                    "channel_id", "bot_access_token", "bot_refresh_token", "bot_token_expires_at", "bot_name"):
-            setattr(merged, key, getattr(current, key))  # owned by sign-in, not this form
+        # Only what the user changed: the chatroom ID may have been found since the form was filled.
+        merged = copy.deepcopy(svc.load())
+        for key, value in self._edits().items():
+            setattr(merged, key, value)
         if svc.save_settings(merged):
             notify("", type="success", source="kick", title="Kick settings saved")
-            self.dirty = False
+            self._load()
+            self._fill_form()
         else:
             notify("Try again; the details are in the log.", type="error", source="kick", title="Couldn't save the Kick settings")
         self._refresh_status()
 
     def discard(self) -> None:
         self._load()
-        for key in ("enabled", "channel_slug", "chatroom_id", "client_id", "client_secret", "alerts_enabled", "send_as_bot",
-                    "chat_commands_enabled", "chatbot_events_enabled"):
-            el = self.ui_elements.get(key)
-            if el is not None and hasattr(el, "value"):
-                el.value = getattr(self.buffer, key)
+        self._fill_form()
         self.dirty = False

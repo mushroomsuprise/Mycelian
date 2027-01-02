@@ -51,10 +51,13 @@ from .activity_feed_model import (
     ALL_MODE_NAMES,
     FEED_SETTINGS,
     alert_duration_months,
+    feed_kind,
     feed_row_model,
     feed_setting_value,
     giftsub_message,
+    kind_filter_key,
     mode_patch,
+    money_text,
     normalize_feed_settings,
     normalize_queue_state,
     normalize_search,
@@ -633,6 +636,11 @@ class ActivityFeedViewManager:
             if filters != view["filters"]:
                 view["filters"] = filters
                 changed.add("filters")
+
+        # Other events match now: start at the newest (the renderer does the same).
+        if changed & {"search", "filters"} and "page" not in patch and int(view["page"]) != 1:
+            view["page"] = 1
+            changed.add("page")
 
         if changed:
             self._view = view
@@ -2063,6 +2071,10 @@ def _person_hours() -> int:
     return parse_condensed_historical_hours(current_feed_settings().get("person_hours", 12))
 
 
+# Kick's own labels for events that By person groups with the ones Twitch has.
+_KICK_GROUP_TYPES = {"gift": "giftsub", "kicks": "bits"}
+
+
 def _condensed_person(
     alert_data: Dict[str, Any],
     filter_state: Dict[str, Any],
@@ -2080,8 +2092,8 @@ def _condensed_person(
     if alert_type == "hype train" or badge_type == "hype_train":
         return "excluded", None
 
-    display_type = alert_data.get("type", "")
-    filter_key = type_to_filter.get(display_type)
+    # Labels outside the map (Kick's "Gift" and "Kicks") use the filter of their Feed row.
+    filter_key = type_to_filter.get(alert_data.get("type", "")) or kind_filter_key(feed_kind(alert_data))
     if not (
         filter_state.get("all", True)
         or (filter_key and filter_state.get(filter_key, True))
@@ -2124,6 +2136,7 @@ def _accumulate_condensed_alert(
         return status
 
     alert_type = alert_data.get("type", "").lower()
+    alert_type = _KICK_GROUP_TYPES.get(alert_type, alert_type)
     badge_type = alert_data.get("badge_type", "").lower()
     if username not in user_alerts:
         user_alerts[username] = {}
@@ -2139,7 +2152,7 @@ def _accumulate_condensed_alert(
     sub_duration = 0
 
     if alert_type in ["sub", "resub", "giftsub"]:
-        tier = alert_data.get("tier", 1)
+        tier = alert_data.get("tier") or 1  # Kick has no tiers
         grouping_key = f"{alert_type}_tier{tier}"
 
         if alert_type in ["resub", "giftsub"]:
@@ -2209,7 +2222,7 @@ def _accumulate_condensed_alert(
         user_alerts[username][grouping_key] = {
             "count": 0,
             "total_amount": 0,
-            "tier": alert_data.get("tier", 1),
+            "tier": alert_data.get("tier") or 1,
             "months": 0,
             "original_type": alert_type,
             "last_ts": 0.0,
@@ -2226,7 +2239,7 @@ def _accumulate_condensed_alert(
     message = alert_data.get("message", "")
 
     if alert_type in ("bit", "bits"):
-        amt_cheered = stored_data.get("amt_cheered") if stored_data else None
+        amt_cheered = (stored_data.get("amt_cheered") if stored_data else None) or alert_data.get("amt_cheered")
         if amt_cheered:
             group["total_amount"] += _num(amt_cheered)
         else:
@@ -2238,11 +2251,16 @@ def _accumulate_condensed_alert(
         if donation_amount is None:
             donation_amount = alert_data.get("donation_amount")
         if donation_amount:
-            group["total_amount"] += float(donation_amount)
+            value = float(donation_amount)
         else:
             donation_match = re.search(r"donated\s+\$?([\d,]+(?:\.\d{2})?)", message, re.IGNORECASE)
-            if donation_match:
-                group["total_amount"] += float(donation_match.group(1).replace(",", ""))
+            value = float(donation_match.group(1).replace(",", "")) if donation_match else 0.0
+        if value:
+            group["total_amount"] += value
+            currency = stored_data.get("currency") or alert_data.get("currency")
+            currency = str(currency or "USD").strip().upper() or "USD"
+            money = group.setdefault("money", {})
+            money[currency] = money.get(currency, 0.0) + value
     elif alert_type in ("giftsub", "gift membership"):
         gift_qty = stored_data.get("gift_qty") if stored_data else None
         if gift_qty is None:
@@ -2387,7 +2405,7 @@ def _person_kind(grouping_key: str, data: Dict[str, Any]) -> str:
 
 def person_line(grouping_key: str, data: Dict[str, Any]) -> Dict[str, Any]:
     """One "By person" line: kind, readable text without the count, and the count."""
-    from .activity_feed_model import KIND_META, format_money, sub_duration_caption, sub_duration_kind
+    from .activity_feed_model import KIND_META, sub_duration_caption, sub_duration_kind
 
     kind = _person_kind(grouping_key, data)
     count = int(data.get("count") or 1)
@@ -2396,6 +2414,7 @@ def person_line(grouping_key: str, data: Dict[str, Any]) -> Dict[str, Any]:
     months = int(data.get("months") or 0)
     amount = 0.0
     biggest = 0
+    money = data.get("money") or ({"USD": float(total)} if total else {})
     if kind == "sub":
         text = f"Subscribed (Tier {tier})"
     elif kind == "resub":
@@ -2412,11 +2431,11 @@ def person_line(grouping_key: str, data: Dict[str, Any]) -> Dict[str, Any]:
         text = f"Cheered {int(total):,} bits"
         amount = float(total)
     elif kind == "donation":
-        text = f"Tipped {format_money(total)}"
+        text = f"Tipped {money_text(money)}" if money else "Tipped"
         amount = float(total)
     elif kind in ("superchat", "supersticker"):
         label = "Super Sticker" if kind == "supersticker" else "Super Chat"
-        text = f"Sent a {label} ({format_money(total)})" if total else f"Sent a {label}"
+        text = f"Sent a {label} ({money_text(money)})" if total else f"Sent a {label}"
         amount = float(total)
     elif kind == "member":
         text = "Became a member"
@@ -2452,6 +2471,7 @@ def person_line(grouping_key: str, data: Dict[str, Any]) -> Dict[str, Any]:
         "amount": amount,
         "max": biggest,
         "tier": tier if kind == "sub" else None,
+        "money": money if kind in ("donation", "superchat", "supersticker") else {},
     }
 
 
@@ -2690,6 +2710,7 @@ def create_aggregated_alert_text(grouping_key, data):
         tier = data["tier"]
         months = data["months"]
         original_type = data.get("original_type", grouping_key.split("_")[0])
+        money = money_text(data.get("money") or {}, short=True)
         duration = int(data.get("duration_months") or 0)
 
         if grouping_key.startswith("sub_tier"):
@@ -2733,7 +2754,9 @@ def create_aggregated_alert_text(grouping_key, data):
                 formatted_amount = str(total_amount)
             return f"Gave {formatted_amount} bits!"
         elif grouping_key == "donation":
-            if total_amount == int(total_amount):
+            if money:
+                formatted_amount = money
+            elif total_amount == int(total_amount):
                 formatted_amount = f"${int(total_amount)}"
             else:
                 formatted_amount = f"${total_amount:.2f}"
@@ -2753,13 +2776,17 @@ def create_aggregated_alert_text(grouping_key, data):
                 formatted_amount = str(total_amount or count)
             return f"Gifted {formatted_amount} memberships!"
         elif grouping_key in ("superchat", "super chat"):
-            if total_amount == int(total_amount):
+            if money:
+                formatted_amount = money
+            elif total_amount == int(total_amount):
                 formatted_amount = f"{int(total_amount)}"
             else:
                 formatted_amount = f"{total_amount:.2f}"
             return f"Sent Super Chat ({formatted_amount})!"
         elif grouping_key in ("supersticker", "super sticker"):
-            if total_amount == int(total_amount):
+            if money:
+                formatted_amount = money
+            elif total_amount == int(total_amount):
                 formatted_amount = f"{int(total_amount)}"
             else:
                 formatted_amount = f"{total_amount:.2f}"

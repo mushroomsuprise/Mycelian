@@ -329,7 +329,8 @@ def test_execute_menu_single_word(hook, mem, op, arg, addr_attr):
     before = mem.get(addr, 2)
     assert run(hook, op, menu_name="Item", **{arg: "1"}, duration_sec=30) == (True, None)
     assert struct.unpack("<H", mem.get(addr, 2))[0] & 1 == 1
-    assert hook._post_success_timed == [("restore_menu_words", {"visibility_u16": 0xF0, "locks_u16": 0x0F}, 30)]
+    was = {"visibility_u16": 0} if op == "set_menu_visibility" else {"locks_u16": 1}  # this row only
+    assert hook._post_success_timed == [("restore_menu_words", {**was, "bit": 0}, 30)]
     hook._post_success_timed.clear()
     assert run(hook, op, menu_name="Item", **{arg: "0"}) == (True, None)
     assert struct.unpack("<H", mem.get(addr, 2))[0] & 1 == 0
@@ -352,7 +353,8 @@ def test_execute_menu_row_access(hook, mem, monkeypatch):
     assert run(hook, "set_menu_row_access", menu_name="Save", duration_sec=10) == (True, None)
     assert mem.get(ff7.ADDR_MENU_VISIBILITY, 2) == struct.pack("<H", 1 << 9)
     assert mem.get(ff7.ADDR_MENU_LOCKS, 2) == struct.pack("<H", 0xFFFF & ~(1 << 9))
-    assert hook._post_success_timed == [("restore_menu_words", {"visibility_u16": 0, "locks_u16": 0xFFFF}, 10)]
+    assert hook._post_success_timed == [("restore_menu_words", {"visibility_u16": 0, "bit": 9}, 10),
+                                        ("restore_menu_words", {"locks_u16": 1 << 9, "bit": 9}, 10)]
     hook._post_success_timed.clear()
     assert run(hook, "set_menu_row_access", menu_name="Save", access="block") == (True, None)
     assert mem.get(ff7.ADDR_MENU_VISIBILITY, 2) == b"\x00\x00"
@@ -851,12 +853,16 @@ def test_timed_jobs_lifecycle(env):
     g.drain_timed_jobs(lambda *a: fired.append(a))  # empty: nothing
 
 
-def test_on_attached_resumes_and_replays(env, monkeypatch):
+def test_on_attached_resumes_and_replays_once_a_save_is_loaded(env, monkeypatch):
     g = make_game(env)
     calls = []
     monkeypatch.setattr(g, "_resume_timed_jobs", lambda: calls.append("resume"))
     monkeypatch.setattr(g, "_replay_persisted_overrides", lambda: calls.append("replay"))
     g.on_attached()
+    g._note_module(0)  # title screen: loading a save would undo it
+    assert calls == ["resume"]
+    g._note_module(1)
+    g._note_module(1)
     assert calls == ["resume", "replay"]
     enq = object()
     g.set_write_enqueue(enq)
@@ -931,6 +937,7 @@ def test_replay_persisted_overrides_error(env, caplog):
 
 def test_game_execute_operation(env, monkeypatch):
     g = make_game(env)
+    g._save_loaded = True
     core = g._core
 
     def fake_exec(op, kw):

@@ -52,6 +52,28 @@ def test_normalize_source(given, expected):
     assert ns.normalize_source(given) == expected
 
 
+def test_every_source_used_with_notify_is_in_the_list():
+    """A source that isn't listed shows as "App" and can't be muted on its own."""
+    import ast
+    from pathlib import Path
+
+    unknown = set()
+    for path in (Path(ns.__file__).parent).rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "notify" not in text:
+            continue
+        for node in ast.walk(ast.parse(text)):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+            if name not in ("notify", "app_notify", "_notify"):
+                continue
+            unknown |= {kw.value.value for kw in node.keywords if kw.arg == "source"
+                        and isinstance(kw.value, ast.Constant) and kw.value.value not in ns.SOURCE_IDS}
+    assert unknown == set()
+    assert ns.source_label("kick") == "Kick"
+
+
 def test_source_label():
     assert ns.source_label("spotify") == "Spotify"
     assert ns.source_label("unknown") == "App"

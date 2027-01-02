@@ -3,6 +3,7 @@
 """Audio devices and running apps for the connector "Change volume" action, per platform."""
 
 import logging
+import re
 import sys
 from typing import Any, Callable, Dict, Optional, Tuple
 
@@ -18,8 +19,8 @@ def get_available_audio_devices() -> Dict[str, str]:
     """Audio devices on this system, always starting with ``""`` = the default output.
 
     Keys: ``playback:``/``recording:{endpoint id}`` (Windows), ``output:``/``input:{name}``
-    (macOS), ``sink:``/``source:{index}`` (Linux). ``""`` (and the older ``"default"``)
-    mean the current default output device.
+    (macOS), ``sink:``/``source:{name}`` (Linux). ``""`` (and the older ``"default"``)
+    mean the current default output device. Keys of older versions: ``with_saved_device``.
     """
     found: Dict[str, str] = {}
     try:
@@ -40,6 +41,25 @@ def get_available_audio_devices() -> Dict[str, str]:
     return devices
 
 
+def with_saved_device(devices: Dict[str, str], saved: str) -> Dict[str, str]:
+    """*devices* with an entry for *saved* when an older version stored that device under another key."""
+    if not saved or saved in devices:
+        return devices
+    kind, ident = parse_device_target(saved)
+    other = {"playback": "recording", "recording": "playback"}.get(kind)
+    if other and f"{other}:{ident}" in devices:
+        # Windows devices used to be sorted by their name, sometimes wrongly. The id finds them either way.
+        return {(saved if key == f"{other}:{ident}" else key): label for key, label in devices.items()}
+    current = _linux_key_by_index.get(saved, "")
+    if current and current in devices:
+        return {**devices, saved: f"{devices[current]} (older entry, please pick it again)"}
+    return devices
+
+
+# ``sink:{index}`` -> ``sink:{name}`` at the last reading. The index is new after each restart.
+_linux_key_by_index: Dict[str, str] = {}
+
+
 def get_available_applications() -> Dict[str, str]:
     """Get available applications on the current system"""
     try:
@@ -58,6 +78,20 @@ def get_available_applications() -> Dict[str, str]:
     except Exception as e:
         logger.error(f"Error getting applications: {e}")
         return {"default": "Default Application"}
+
+
+def _windows_direction(device_id: str, name: str) -> str:
+    """"playback", "recording" or "" when it can't be told."""
+    # Endpoint ids begin with the data flow: {0.0.0.00000000}.{guid} plays, {0.0.1.00000000}.{guid} records.
+    flow = re.match(r"\{0\.0\.([01])\.", str(device_id))
+    if flow:
+        return "recording" if flow.group(1) == "1" else "playback"
+    lowered = name.lower()
+    if any(word in lowered for word in ("speaker", "headphone", "headset", "hdmi", "display")):
+        return "playback"
+    if any(word in lowered for word in ("microphone", "mic", "input", "line-in")):
+        return "recording"
+    return ""
 
 
 def get_windows_audio_devices() -> Dict[str, str]:
@@ -98,28 +132,13 @@ def get_windows_audio_devices() -> Dict[str, str]:
                             # Skip devices where we can't get the friendly name
                             continue
 
+                        direction = _windows_direction(device_id, friendly_name)
                         # Skip duplicates by name
-                        if friendly_name in seen_names:
+                        if not direction or (direction, friendly_name) in seen_names:
                             continue
-                        seen_names.add(friendly_name)
-
-                        # Determine if it's a playback or recording device based on name patterns
-                        if any(
-                            keyword in friendly_name.lower()
-                            for keyword in [
-                                "speaker",
-                                "headphone",
-                                "headset",
-                                "hdmi",
-                                "display",
-                            ]
-                        ):
-                            devices[f"playback:{device_id}"] = f"[OUT] {friendly_name}"
-                        elif any(
-                            keyword in friendly_name.lower()
-                            for keyword in ["microphone", "mic", "input", "line-in"]
-                        ):
-                            devices[f"recording:{device_id}"] = f"[MIC] {friendly_name}"
+                        seen_names.add((direction, friendly_name))
+                        icon = "[OUT]" if direction == "playback" else "[MIC]"
+                        devices[f"{direction}:{device_id}"] = f"{icon} {friendly_name}"
 
                     except Exception as e:
                         # Only log actual errors, not property access issues
@@ -276,6 +295,7 @@ def get_linux_audio_devices() -> Dict[str, str]:
         import pulsectl
 
         devices = {}
+        by_index = {}
 
         with pulsectl.Pulse("device-enumeration") as pulse:
             # Get output devices (speakers)
@@ -293,7 +313,8 @@ def get_linux_audio_devices() -> Dict[str, str]:
                     icon = "[DSP]"
                 else:
                     icon = "[OUT]"
-                devices[f"sink:{sink.index}"] = f"{icon} {device_name}"
+                devices[f"sink:{sink.name}"] = f"{icon} {device_name}"
+                by_index[f"sink:{sink.index}"] = f"sink:{sink.name}"
 
             # Get input devices (microphones)
             for source in pulse.source_list():
@@ -309,8 +330,11 @@ def get_linux_audio_devices() -> Dict[str, str]:
                         icon = "[CAM]"
                     else:
                         icon = "[MIC]"
-                    devices[f"source:{source.index}"] = f"{icon} {device_name}"
+                    devices[f"source:{source.name}"] = f"{icon} {device_name}"
+                    by_index[f"source:{source.index}"] = f"source:{source.name}"
 
+        _linux_key_by_index.clear()
+        _linux_key_by_index.update(by_index)
         return devices if devices else {"default": "Default Device"}
     except ImportError:
         logger.warning("pulsectl not available for Linux device enumeration")
@@ -644,8 +668,11 @@ def _pulse_device(pulse: Any, kind: str, ident: str) -> Any:
             return devices[0]
     else:
         for device in devices:
-            # Device keys hold PulseAudio's index (not the position in the list).
-            if str(device.index) == ident or device.name == ident or (device.description or "") == ident:
+            if device.name == ident or (device.description or "") == ident:
+                return device
+        for device in devices:
+            # Older versions saved PulseAudio's index, which only holds until the sound server restarts.
+            if str(device.index) == ident:
                 return device
     raise AudioTargetError(
         "the chosen audio device wasn't found (it may be unplugged)",

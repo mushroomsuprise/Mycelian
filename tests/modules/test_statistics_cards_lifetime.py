@@ -87,6 +87,26 @@ def test_giveaway_winners_are_viewers_and_can_be_hidden(mgr):
     assert read(mgr, "life_giveaways", hidden=("dan",)).rows == []
 
 
+def test_giveaway_winners_are_still_there_after_a_restart(tmp_path, monkeypatch):
+    env = make_env(tmp_path, monkeypatch)
+    first = env.make()
+    for name in ("Ann", "Ann", "Bo"):
+        first.record_giveaway_winner(name)
+    assert first.force_save()
+    env.close()
+    mgr = env.make()
+    mgr.record_giveaway_winner("bo")
+    assert {r["username"]: r["value"] for r in read(mgr, "life_giveaways").rows} == {"Ann": 2, "Bo": 2}
+    env.close()
+
+
+def test_connectors_that_ran_count_once_each(mgr):
+    for name in ("Lights", "Lights", "Sound"):
+        mgr.increment_connector_triggers(1, "Ann", name)
+    shown = facts(read(mgr, "life_connectors"))
+    assert (shown["Distinct ran"], shown["Total runs"]) == ("2", "3")
+
+
 def test_polls_name_the_favorites(mgr):
     mgr.record_poll_finished([{"keyword": "pizza", "name": "Pizza", "votes": 1200}], [{"keyword": "pizza"}])
     assert facts(read(mgr, "life_polls"))["Most voted option"] == "Pizza (1,200)"

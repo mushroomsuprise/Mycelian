@@ -22,6 +22,7 @@ _MAIN_TAB_LABELS = frozenset(MAIN_TAB_LABELS)
 _CHATBOT_SUB_TABS = frozenset(CHATBOT_TAB_LABELS)
 
 _show_callbacks: Dict[str, Callable[[], Any]] = {}
+_main_show_callbacks: Dict[str, Callable[[], Any]] = {}
 # Strips already hooked (kept by reference so a rebuilt strip is never mistaken for one).
 _hooked_tabs: List[Any] = []
 
@@ -70,6 +71,12 @@ def on_chatbot_subtab_shown(sub_tab: str, callback: Callable[[], Any]) -> None:
     _ensure_hooks(*_tab_strips())
 
 
+def on_main_tab_shown(label: str, callback: Callable[[], Any]) -> None:
+    """The same for a main tab."""
+    _main_show_callbacks[label] = callback
+    _ensure_hooks(*_tab_strips())
+
+
 def _ensure_hooks(*strips: Any) -> None:
     for tabs in strips:
         if tabs is None or any(t is tabs for t in _hooked_tabs):
@@ -82,10 +89,11 @@ def _ensure_hooks(*strips: Any) -> None:
 
 
 def _on_tab_change(_e: Any = None) -> None:
-    for sub_tab, callback in list(_show_callbacks.items()):
-        if chatbot_subtab_hidden(sub_tab):
-            continue
-        try:
-            callback()
-        except Exception:
-            logger.debug("tab shown callback failed for %s", sub_tab, exc_info=True)
+    for callbacks, hidden in ((_main_show_callbacks, main_tab_hidden), (_show_callbacks, chatbot_subtab_hidden)):
+        for tab, callback in list(callbacks.items()):
+            if hidden(tab):
+                continue
+            try:
+                callback()
+            except Exception:
+                logger.debug("tab shown callback failed for %s", tab, exc_info=True)

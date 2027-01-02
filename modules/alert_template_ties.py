@@ -104,6 +104,22 @@ def apply_tie(alert: Any) -> str:
     return route
 
 
+_TIED_TYPES = ("bits", "subs", "giftsubs", "donations", "raids", "streaks", "hypetrain", "follows", "points")
+
+
+def rename_ties(old: str, new: str, manager: Any = None) -> bool:
+    """Alerts tied to a renamed overlay stay tied to it. False when some couldn't be read or saved."""
+    manager = _manager(manager)
+    done = True
+    for alert_type in _TIED_TYPES:
+        for alert_id, entry in list((manager.get_alerts_by_type(alert_type) or {}).items()):
+            if not isinstance(entry, dict) or str(entry.get("tied_template") or "").strip() != old:
+                continue
+            saved = manager.save_alert(alert_type, alert_id, {**entry, "tied_template": new}, quiet_db_notices=True)
+            done = bool(saved) and done
+    return done and not getattr(manager, "_unreadable_state_keys", None)
+
+
 # ----- carry-over from name pairing -------------------------------------------------------
 
 

@@ -149,11 +149,18 @@ def _clear_steam(errors: List[str]) -> None:
     _step(errors, "stop the Steam connection", stop_live)
 
 
-def _clear_spotify(errors: List[str]) -> None:
-    def stop_live() -> None:
-        from . import spotify
+# Spotify and YouTube are only started with the app. Once cleared they run on without keys, like
+# on a first start, so that signing in again is all it takes.
+_WAIT_FOR_REQUEST_S = 20.0
 
-        spotify.stop_spotify_service()
+
+def _clear_spotify(errors: List[str]) -> None:
+    from . import spotify
+
+    was_running = spotify.is_running
+
+    def stop_live() -> None:
+        spotify.stop_spotify_service(join_timeout=_WAIT_FOR_REQUEST_S)
         client = spotify.get_spotify_client()
         if client is not None:
             data = client.spotify_data
@@ -168,19 +175,25 @@ def _clear_spotify(errors: List[str]) -> None:
         "spotify_data", {"client_id": "", "client_secret": "", "access_token": "", "refresh_token": "",
                          "token_expiry": None, "connection_status": "Not Configured"}))
     _step(errors, "Spotify client ID and secret", lambda: _api_creds("spotify"))
+    if was_running:
+        spotify.start_spotify_service()
 
 
 def _clear_youtube(errors: List[str]) -> None:
-    def stop_live() -> None:
-        from . import youtube
+    from . import youtube
 
-        youtube.stop_youtube_service()
+    was_running = youtube.is_running
+
+    def stop_live() -> None:
+        youtube.stop_youtube_service(join_timeout=_WAIT_FOR_REQUEST_S)
         client = youtube.get_youtube_client()
         if client is not None:
+            client.is_connected = False
             data = client.youtube_data
             for name in ("api_key", "oauth_client_id", "oauth_client_secret", "access_token", "refresh_token",
                          "token_expiry", "oauth_channel_id", "oauth_channel_title", "bot_access_token",
-                         "bot_refresh_token", "bot_token_expiry", "bot_channel_id", "bot_channel_title"):
+                         "bot_refresh_token", "bot_token_expiry", "bot_channel_id", "bot_channel_title",
+                         "live_broadcast_id"):
                 if hasattr(data, name):
                     setattr(data, name, "")
 
@@ -188,10 +201,12 @@ def _clear_youtube(errors: List[str]) -> None:
     fields = {"api_key": "", "oauth_client_id": "", "oauth_client_secret": "", "access_token": "",
               "refresh_token": "", "token_expiry": "", "oauth_channel_id": "", "oauth_channel_title": "",
               "bot_access_token": "", "bot_refresh_token": "", "bot_token_expiry": "", "bot_channel_id": "",
-              "bot_channel_title": "",
+              "bot_channel_title": "", "live_broadcast_id": "",
               "connection_status": "Not Configured"}
     _step(errors, "saved YouTube keys and tokens", lambda: _state().clear_fields("youtube_data", fields))
     _step(errors, "YouTube OAuth client ID and secret", lambda: _api_creds("youtube"))
+    if was_running:
+        youtube.start_youtube_service()
 
 
 def _clear_streamlabs(errors: List[str]) -> None:

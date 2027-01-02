@@ -210,9 +210,20 @@
             }
         });
         var counterData = {
-            message: {{ Message| tojson }},
-            lastUpdate: Date.now()
+            message: {{ Message| tojson }}
         };
+
+        // The count is kept in Mycelian's database, which every copy of this overlay reads, and in this
+        // browser for a computer that may not write there. The newest one counts.
+        var STATE_PATH = 'counter/counters';
+        var OLD_STATE_KEY = 'counter_state';
+        var isPreview = /[?&]__preview_token=/.test(window.location.search || '');
+        var configuredMessage = counterData.message;
+        var startMessage = configuredMessage;  // the Message setting the count started from
+        var stateTime = 0;        // when the count last changed; 0: nothing saved yet
+        var stateLoaded = false;  // Mycelian has answered; nothing is saved before that
+        var early = [];           // operations done while waiting for that answer
+        var stateTimer = null;
 
         var settings = {
             enableAnimations: {{ EnableAnimations| tojson }},
@@ -228,6 +239,9 @@
         socket.on('connect', function () {
             console.log('Connected to counter server');
             updateDisplay();
+            stateLoaded = false;
+            early = [];
+            requestState();
         });
 
         socket.on('template_config_updated', function (data) {
@@ -251,9 +265,9 @@
             } else if (action === 'decrement') {
                 handleCounterOperation('decrement', data.decrement_value != null ? data.decrement_value : data.value);
             } else if (action === 'reset') {
-                handleCounterOperation('reset');
+                handleCounterOperation('reset', data.reset_value);
             } else if (data.message !== undefined) {
-                updateCounter(data.message);
+                setMessage(data.message);
             } else if (data.value !== undefined) {
                 handleCounterOperation('update', data.value);
             }
@@ -261,7 +275,7 @@
 
         socket.on('counter_message', function (data) {
             if (data && data.message !== undefined) {
-                updateCounter(data.message);
+                setMessage(data.message);
             }
         });
 
@@ -281,7 +295,7 @@
 
         socket.on('counter_reset', function (data) {
             console.log('Counter reset received');
-            handleCounterOperation('reset');
+            handleCounterOperation('reset', data && data.reset_value);
         });
 
         // Connector action event listeners
@@ -297,61 +311,51 @@
 
         socket.on('counter_reset_counter', function (data) {
             console.log('Connector action: reset counter', data);
-            handleCounterOperation('reset');
+            handleCounterOperation('reset', data && data.reset_value);
         });
 
         // Handle counter operations (increment, decrement, reset, set)
         function handleCounterOperation(operation, value) {
-            var currentText = document.getElementById('counterText').textContent;
-            var currentValue = 0;
-            var messageTemplate = currentText;
+            if (!stateLoaded) { early.push([operation, value]); }
+            updateCounter(counterMessage(counterData.message, operation, value));
+        }
 
-            // Try to extract number from the current message
-            var numberMatch = currentText.match(/\d+/);
-            if (numberMatch) {
-                currentValue = parseInt(numberMatch[0]);
-                messageTemplate = currentText.replace(/\d+/, '{VALUE}');
-            } else {
-                // If no number found, assume it's just the number or use a default template
-                if (!isNaN(parseInt(currentText))) {
-                    currentValue = parseInt(currentText) || 0;
-                    messageTemplate = '{VALUE}';
-                } else {
-                    // Default template if no number found
-                    messageTemplate = currentText + ' {VALUE}';
-                }
-            }
-
+        // The message with its number changed. Not read from the page: that still shows the old
+        // text while a change fades in.
+        function counterMessage(currentText, operation, value) {
+            currentText = String(currentText == null ? '' : currentText);
+            // A minus sign belongs to the number only at the start of a word ("Level-5" is level 5)
+            var match = currentText.match(/(^|\s)(-\d+)|\d+/);
+            var number = match ? (match[2] || match[0]) : '';
+            var currentValue = match ? parseInt(number, 10) : 0;
+            var amount = (value != null && value !== '') ? parseInt(value, 10) : NaN;
             var newValue = currentValue;
 
             switch (operation) {
                 case 'increment':
-                    {
-                        var inc = (value != null && value !== '') ? parseInt(value, 10) : 1;
-                        if (isNaN(inc)) { inc = 1; }
-                        newValue = currentValue + inc;
-                    }
+                    newValue = currentValue + (isNaN(amount) ? 1 : amount);
                     break;
                 case 'decrement':
-                    {
-                        var dec = (value != null && value !== '') ? parseInt(value, 10) : 1;
-                        if (isNaN(dec)) { dec = 1; }
-                        newValue = Math.max(0, currentValue - dec);
-                    }
+                    // Stops at 0, unless a reset put the counter below it
+                    newValue = Math.max(Math.min(0, currentValue), currentValue - (isNaN(amount) ? 1 : amount));
                     break;
                 case 'reset':
-                    newValue = 0;
+                    newValue = isNaN(amount) ? 0 : amount;
                     break;
                 case 'update':
-                    newValue = Math.max(0, parseInt(value) || 0);
+                    newValue = Math.max(0, isNaN(amount) ? 0 : amount);
                     break;
             }
 
-            // Create new message with the updated value
-            var newMessage = messageTemplate.replace('{VALUE}', newValue.toString());
+            if (!match) { return currentText + ' ' + newValue; }
+            var at = match.index + match[0].length - number.length;
+            return currentText.slice(0, at) + newValue + currentText.slice(at + number.length);
+        }
 
-            console.log('Counter operation:', operation, 'Old value:', currentValue, 'New value:', newValue, 'New message:', newMessage);
-
+        // Replace the whole message
+        function setMessage(newMessage) {
+            stateLoaded = true;
+            early = [];
             updateCounter(newMessage);
         }
 
@@ -359,10 +363,9 @@
         function updateCounter(newMessage) {
             if (newMessage !== counterData.message) {
                 counterData.message = newMessage;
-                counterData.lastUpdate = Date.now();
 
                 if (settings.enableAnimations) {
-                    animateUpdate(newMessage);
+                    animateUpdate();
                 } else {
                     document.getElementById('counterText').textContent = newMessage;
                 }
@@ -372,7 +375,7 @@
         }
 
         // Animate counter update
-        function animateUpdate(newMessage) {
+        function animateUpdate() {
             var textElement = document.getElementById('counterText');
 
             // Remove existing animation classes
@@ -382,7 +385,7 @@
             textElement.classList.add('fade-out');
 
             setTimeout(function () {
-                textElement.textContent = newMessage;
+                textElement.textContent = counterData.message;
                 textElement.classList.remove('fade-out');
                 textElement.classList.add(settings.animationType);
 
@@ -440,27 +443,64 @@
             }
         }
 
-        // Save counter state to localStorage
+        // Save counter state
         function saveCounterState() {
-            var state = {
-                message: counterData.message,
-                lastUpdate: counterData.lastUpdate,
-                timestamp: Date.now()
-            };
-            localStorage.setItem('counter_state', JSON.stringify(state));
+            if (isPreview || !stateLoaded) { return; }
+            stateTime = Math.max(Date.now(), stateTime + 1);
+            var state = { message: counterData.message, start: startMessage, timestamp: stateTime };
+            try {
+                localStorage.setItem(STATE_PATH, JSON.stringify(state));
+                localStorage.removeItem(OLD_STATE_KEY);
+            } catch (e) {
+                console.warn('Count not kept in this browser:', e);
+            }
+            socket.emit('set_data', { path: STATE_PATH, data: state });
+        }
+
+        // Ask Mycelian for the saved count, again until it can be read
+        function requestState() {
+            clearTimeout(stateTimer);
+            socket.emit('get_data', { path: STATE_PATH });
+            stateTimer = setTimeout(function () {
+                if (!stateLoaded) { requestState(); }
+            }, 5000);
+        }
+
+        // Show a saved count when it is newer than what is shown
+        function takeState(state) {
+            if (!state || state.message == null || !(Number(state.timestamp) > stateTime)) { return false; }
+            stateTime = Number(state.timestamp);
+            startMessage = state.start != null ? state.start : configuredMessage;
+            counterData.message = early.reduce(function (text, op) {
+                return counterMessage(text, op[0], op[1]);
+            }, state.message);
+            return true;
+        }
+
+        socket.on('get_data', function (reply) {
+            if (!reply || reply.path !== STATE_PATH || reply.error || stateLoaded) { return; }
+            stateLoaded = true;
+            var taken = takeState(reply);
+            var unsaved = early.length > 0 || (!taken && stateTime > (Number(reply.timestamp) || 0));
+            early = [];
+            if (unsaved) { saveCounterState(); }
+            document.getElementById('counterText').textContent = counterData.message;
+            useConfiguredMessage();
+        });
+
+        // A changed Message setting starts the counter over; any other saved setting leaves the count alone
+        function useConfiguredMessage() {
+            if (configuredMessage === startMessage || (!stateLoaded && stateTime)) { return; }
+            startMessage = configuredMessage;
+            if (counterData.message === configuredMessage) { saveCounterState(); }
+            updateCounter(configuredMessage);
         }
 
         // Load counter state from localStorage
         function loadCounterState() {
+            if (isPreview) { return false; }
             try {
-                var saved = localStorage.getItem('counter_state');
-                if (saved) {
-                    var state = JSON.parse(saved);
-                    // Load saved state (no expiration check as requested)
-                    counterData.message = state.message || counterData.message;
-                    counterData.lastUpdate = state.lastUpdate || counterData.lastUpdate;
-                    return true;
-                }
+                return takeState(JSON.parse(localStorage.getItem(STATE_PATH) || localStorage.getItem(OLD_STATE_KEY)));
             } catch (e) {
                 console.error('Error loading counter state:', e);
             }
@@ -555,13 +595,8 @@
             }
 
             // Apply shadow effects
-            if (config.EnableTextShadow && config.ShadowColor) {
-                const offsetX = config.ShadowOffsetX || 2;
-                const offsetY = config.ShadowOffsetY || 2;
-                const blur = config.ShadowBlur || 4;
-                counterText.style.textShadow = `${offsetX}px ${offsetY}px ${blur}px ${config.ShadowColor}`;
-            } else {
-                counterText.style.textShadow = 'none';
+            if (config.TextShadow !== undefined) {
+                counterText.style.textShadow = config.TextShadow;
             }
 
             // Apply outline effects
@@ -595,8 +630,8 @@
                 if (config.BackgroundOpacity !== undefined) {
                     background.style.opacity = config.BackgroundOpacity;
                 }
-                if (config.BorderRadius !== undefined) {
-                    background.style.borderRadius = config.BorderRadius + 'px';
+                if (config.BackgroundRadius !== undefined) {
+                    background.style.borderRadius = config.BackgroundRadius + 'px';
                 }
             }
 
@@ -639,7 +674,8 @@
 
             // Update message if provided
             if (config.Message !== undefined) {
-                updateCounter(config.Message);
+                configuredMessage = config.Message;
+                useConfiguredMessage();
             }
         }
 

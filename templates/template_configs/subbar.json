@@ -1293,7 +1293,7 @@
             "value": 0,
             "min": 0,
             "max": 10000,
-            "description": "Starting number of subs"
+            "description": "Number of subs the bar starts with. Changing it starts the bar over."
         },
         {
             "type": "number",
@@ -1311,5 +1311,25 @@
             "value": "SUB GOAL REACHED!",
             "description": "Text displayed when goal is reached"
         }
-    ]
+    ],
+    "dynamic_controls": {
+        "elements": [
+            {
+                "type": "button",
+                "id": "reset_bar",
+                "label": "Reset the bar",
+                "description": "Start over from the default values in Source Settings",
+                "button_text": "Reset",
+                "action": "reset",
+                "data": {}
+            }
+        ]
+    },
+    "connector_actions": {
+        "reset": {
+            "action_name": "Reset the bar",
+            "trigger": "reset",
+            "elements": []
+        }
+    }
 }

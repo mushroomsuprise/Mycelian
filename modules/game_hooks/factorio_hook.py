@@ -22,6 +22,8 @@ HOOK_ID = "factorio"
 _WRITE_PATH_RE = re.compile(r"Write data path:\s*(.+?)(?:\s*\[\d+/\d+MB\])?\s*$")
 _READ_PATH_RE = re.compile(r"Read data path:\s*(.+?)\s*$")
 _DEFAULT_STALENESS_SEC = 5.0
+# How often the data folder is looked up again while there is no stats file in it.
+_DATA_DIR_RETRY_SEC = 10.0
 _PRECISION_KEYS = (
     "five_seconds",
     "one_minute",
@@ -780,6 +782,31 @@ def reshape_stats(raw: Dict[str, Any], config: Optional[Dict[str, Any]] = None) 
     }
 
 
+def load_settings() -> Dict[str, Any]:
+    """The Factorio overlay's settings, or {} when they can't be read."""
+    try:
+        from ..template_config_parser import get_shared_parser
+
+        cfg = get_shared_parser().load_config("factorio", copy_result=False)
+        return flat_template_config(cfg)
+    except Exception as e:
+        logger.debug("factorio config load: %s", e)
+        return {}
+
+
+def find_data_dir(
+    exe_path: Optional[str] = None, settings: Optional[Dict[str, Any]] = None
+) -> Optional[str]:
+    """Factorio's user-data folder: the overlay's "Factorio data folder", else auto-detected.
+
+    The hook, the mod installer and the icons all use this, so they agree on the folder.
+    """
+    if settings is None:
+        settings = load_settings()
+    override = str(settings.get("FactorioDataDir") or "").strip()
+    return resolve_data_dir(override or None, exe_path=exe_path)
+
+
 class FactorioGameHook:
     """Poll the companion mod's JSON export and reshape it for the overlay."""
 
@@ -795,6 +822,9 @@ class FactorioGameHook:
         self._enqueue_write: Any = None
         self._cfg: Dict[str, Any] = {}
         self._data_dir: Optional[str] = None
+        # Process and time of the last folder lookup (see _check_data_dir).
+        self._data_dir_pid: Optional[int] = None
+        self._data_dir_checked = 0.0
         self._last_mtime: Optional[float] = None
         self._last_raw: Optional[Dict[str, Any]] = None
         self._last_snapshot: Optional[Dict[str, Any]] = None
@@ -810,17 +840,32 @@ class FactorioGameHook:
         return find_factorio_pid() is not None
 
     def _reload_config(self) -> None:
-        try:
-            from ..template_config_parser import get_shared_parser
+        self._cfg = load_settings()
+        self._find_data_dir()
 
-            cfg = get_shared_parser().load_config("factorio", copy_result=False)
-            self._cfg = flat_template_config(cfg)
-        except Exception as e:
-            logger.debug("factorio config load: %s", e)
-            self._cfg = {}
-        override = str(self._cfg.get("FactorioDataDir") or "").strip()
-        exe = process_exe_path()
-        self._data_dir = resolve_data_dir(override or None, exe_path=exe)
+    def _find_data_dir(self) -> None:
+        found = find_data_dir(process_exe_path(), self._cfg)
+        if found != self._data_dir:
+            self._data_dir = found
+            self._last_mtime = None
+            self._last_raw = None
+
+    def _check_data_dir(self) -> None:
+        """Look for the folder again when Factorio was started, or while it has no stats.
+
+        A standalone Factorio keeps its data next to the program, so that folder can only
+        be found while the program runs, and Mycelian is often started first.
+        """
+        pid = find_factorio_pid()
+        now = time.monotonic()
+        if pid == self._data_dir_pid:
+            if self._data_dir and os.path.isfile(stats_json_path(self._data_dir)):
+                return
+            if now - self._data_dir_checked < _DATA_DIR_RETRY_SEC:
+                return
+        self._data_dir_pid = pid
+        self._data_dir_checked = now
+        self._find_data_dir()
 
     def on_config_reloaded(self) -> None:
         self._reload_config()
@@ -936,6 +981,7 @@ class FactorioGameHook:
         if not self.is_process_running():
             return self.idle_snapshot(disabled=False)
 
+        self._check_data_dir()
         if not self._data_dir:
             self._reload_config()
         data_dir = self._data_dir

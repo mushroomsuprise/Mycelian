@@ -141,12 +141,13 @@ def test_a_game_without_trophies_has_no_progress(client):
     assert client.resolve_np_communication_id_from_np_title_id("PPSA01284_00") == "NPWR20004_00"
 
 
-def test_trophy_groups_split_the_base_game_from_the_dlc(psn, client):
+def test_reading_the_trophy_groups_keeps_the_base_and_dlc_totals(psn, client):
     found = client.get_game_trophies(ASTRO, "PS5")
     assert [g["trophy_group_id"] for g in found["trophy_groups"]] == ["default", "001"]
     data = client.psn_data
-    assert data.current_game_trophies["earned"] == {"bronze": 26, "silver": 13, "gold": 3, "platinum": 1, "total": 43}
-    assert data.current_game_trophies_all["earned"]["total"] == 46
+    # The title refresh counts base + DLC too, so the Trophies overlay sees no jump between the two.
+    assert data.current_game_trophies["earned"]["total"] == 46
+    assert data.current_game_trophies == data.current_game_trophies_all
     assert {q["npServiceName"] for q in psn.paths("/trophyGroups")} == {"trophy2"}
 
 

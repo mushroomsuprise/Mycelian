@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 for _p in (ROOT, ROOT / "tests"):
@@ -70,3 +71,36 @@ def test_build(svc):
         await user.should_see(ks.REDIRECT_URI)
 
     run_ui(build, check)
+
+
+def test_an_unrelated_save_keeps_the_chatroom_that_was_found(svc, monkeypatch):
+    restarts = []
+    monkeypatch.setattr(svc, "restart", lambda: restarts.append(1))
+    tab = kt.KickTab()
+    tab._load()
+    tab._set("channel_slug", "mika")
+    tab.save()
+    assert restarts == [1]
+    svc.settings.chatroom_id = "555"  # the lookup
+    tab._set("alerts_enabled", False)
+    tab.save()
+    assert svc.settings.chatroom_id == "555" and svc.settings.alerts_enabled is False and restarts == [1]
+    tab._set("chatroom_id", "")  # cleared by hand
+    tab.save()
+    assert svc.settings.chatroom_id == ""
+
+
+def test_signing_in_or_out_keeps_unsaved_edits_and_shows_what_changed(svc):
+    tab = kt.KickTab()
+    svc.load().bot_name = "Bot"
+    tab._load()
+    tab.ui_elements = {k: SimpleNamespace(value=getattr(tab.buffer, k)) for k in kt._FORM_FIELDS}
+    tab._set("client_id", "typed")
+    tab.ui_elements["client_id"].value = "typed"
+    svc.settings.channel_slug = "mika"  # filled in by the sign-in
+    tab._remove_bot()
+    assert svc.settings.bot_name == "" and tab.dirty
+    assert tab.ui_elements["client_id"].value == "typed" and tab.ui_elements["channel_slug"].value == "mika"
+    tab.save()
+    assert (svc.settings.client_id, svc.settings.channel_slug, svc.settings.bot_name) == ("typed", "mika", "")
+    assert not tab.dirty

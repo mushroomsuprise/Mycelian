@@ -383,3 +383,45 @@ test("CV13: the canvas size pill hides while the bar sits on it", async () => {
     F(s).update();
     assert.ok(!pill.classList.contains("ss-stage-dims--covered"), "shows again when the bar goes");
 });
+
+/* Type in a field without leaving it; a browser fires change when it then loses focus. */
+function typeIn(s, field, value) {
+    let typed = true;
+    field.addEventListener("blur", () => { if (typed) { typed = false; field.dispatchEvent(new s.win.Event("change", { bubbles: true })); } });
+    field.focus();
+    field.value = value;
+    field.dispatchEvent(new s.win.Event("input", { bubbles: true }));
+}
+
+test("a typed size goes to the block it was typed for, also when another block is clicked next", async () => {
+    const { s, el: a } = await withText();
+    const b = await s.add("text", 400, 40);
+    s.select(a.id);
+    place(s);
+    const before = b.props.font_size;
+    typeIn(s, ctl(s, "Size"), "80");
+    fire(s.win, nodeOf(s, b.id), "mousedown", { button: 0, buttons: 1, clientX: 410, clientY: 50 });
+    fire(s.win, s.doc, "mouseup", { button: 0, clientX: 410, clientY: 50 });
+    assert.equal(s.E.state.selectedId, b.id);
+    assert.deepEqual([a.props.font_size, b.props.font_size], [80, before]);
+    // The selection can also change without a press (a file dropped on the canvas).
+    place(s);
+    typeIn(s, ctl(s, "Size"), "44");
+    s.E.state.selectedId = a.id;
+    ctl(s, "Size").dispatchEvent(new s.win.Event("change", { bubbles: true }));
+    assert.deepEqual([a.props.font_size, b.props.font_size], [80, 44]);
+});
+
+test("a toolbar button first saves what is being typed in the inspector or the size box", async () => {
+    const { s, el } = await withText();
+    const click = (label) => { const n = ctl(s, label); fire(s.win, n, "mousedown", { button: 0 }); n.click(); };
+    typeIn(s, s.$("#ss-properties-host textarea"), "Typed");
+    click("Bold");
+    assert.deepEqual([el.props.text, el.props.font_weight], ["Typed", "bold"]);
+    place(s);
+    typeIn(s, ctl(s, "Size"), "72");
+    click("Duplicate");
+    const copy = s.E.selectedElement();
+    assert.notEqual(copy.id, el.id);
+    assert.deepEqual([el.props.font_size, copy.props.font_size], [72, 72]);
+});

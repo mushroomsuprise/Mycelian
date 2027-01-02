@@ -1102,6 +1102,34 @@ class KeyPressAction(BaseAction):
     def __post_init__(self):
         self.action_type = ActionType.KEY_PRESS
 
+    def seconds(self) -> float:
+        """About how long this takes. Endless when a macro waits for a variable."""
+        if self.input_type == "macro":
+            return self._macro_length()
+        if self.action_mode == "hold":
+            return _float_or(self.hold_duration, 0.0)
+        if self.action_mode == "repeat":
+            return (_float_or(self.repeat_count, 1.0) - 1) * _float_or(self.repeat_interval, 0.0)
+        return 0.0
+
+    def _macro_length(self) -> float:
+        try:
+            steps = json.loads(self.macro_sequence or "[]")
+        except ValueError:
+            return 0.0
+        total = 0.0
+        for step in steps if isinstance(steps, list) else []:
+            if not isinstance(step, dict):
+                continue
+            if step.get("type", "key") == "delay":
+                wait = _macro_seconds(step.get("target"))
+                if wait is None:
+                    return float("inf") if "{" in str(step.get("target")) else total  # no number: it stops here
+                total += wait
+            else:
+                total += _macro_seconds(step.get("delay", 0.1)) or 0.0
+        return total
+
     async def execute(
         self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]
     ) -> bool:
@@ -3158,6 +3186,26 @@ class WaitUntilAction(BaseAction):
         return True
 
 
+def _variable_name(typed: Any) -> str:
+    """The name of a global variable; "global.deaths" means deaths, like everywhere else."""
+    from .global_variables import clean_name
+
+    return clean_name(str(typed or "").strip().lower().removeprefix("global."))
+
+
+def _keep_old_count(typed: Any, name: str) -> None:
+    """Versions up to 1.14.8 stored "global.deaths" as global_deaths, where nothing could read it as
+    {global.deaths}. Move that value to *name* once, so a count goes on where it was."""
+    from .global_variables import get_global_variables
+
+    if not str(typed or "").strip().lower().startswith("global."):
+        return
+    values = get_global_variables()
+    old = values.get(f"global_{name}")
+    if old is not None and values.get(name) is None and values.set(name, old) is not None:
+        values.delete(f"global_{name}")
+
+
 @dataclass
 class SetVariableAction(BaseAction):
     """Store a global variable ({global.name})."""
@@ -3169,12 +3217,14 @@ class SetVariableAction(BaseAction):
         self.action_type = ActionType.SET_VARIABLE
 
     async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
-        from .global_variables import clean_name, get_global_variables
+        from .global_variables import get_global_variables
 
-        name = clean_name(_render_text(self.variable, trigger_data, event_data))
+        typed = _render_text(self.variable, trigger_data, event_data)
+        name = _variable_name(typed)
         if not name:
             report_action_problem("the variable has no name", "Type a name such as deaths (letters, digits and _).")
             return False
+        _keep_old_count(typed, name)
         stored = get_global_variables().set(name, _render_text(self.value, trigger_data, event_data))
         if stored is None:
             report_action_problem("the variable couldn't be saved", _VARIABLES_FULL_HINT)
@@ -3199,9 +3249,10 @@ class ChangeCounterAction(BaseAction):
         self.action_type = ActionType.CHANGE_COUNTER
 
     async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
-        from .global_variables import clean_name, get_global_variables
+        from .global_variables import get_global_variables
 
-        name = clean_name(_render_text(self.variable, trigger_data, event_data))
+        typed = _render_text(self.variable, trigger_data, event_data)
+        name = _variable_name(typed)
         if not name:
             report_action_problem("the counter has no name", "Type a name such as deaths (letters, digits and _).")
             return False
@@ -3217,6 +3268,7 @@ class ChangeCounterAction(BaseAction):
                 report_action_problem(f"“{amount}” isn't a number to count by", "Use a number such as 1, or a variable that holds one.")
                 return False
             amount = amount.replace(",", "")
+        _keep_old_count(typed, name)
         value = get_global_variables().change(name, op, amount)
         if value is None:
             report_action_problem("the counter couldn't be saved", _VARIABLES_FULL_HINT)
@@ -3235,9 +3287,9 @@ class DeleteVariableAction(BaseAction):
         self.action_type = ActionType.DELETE_VARIABLE
 
     async def execute(self, trigger_data: Dict[str, Any], event_data: Dict[str, Any]) -> bool:
-        from .global_variables import clean_name, get_global_variables
+        from .global_variables import get_global_variables
 
-        name = clean_name(_render_text(self.variable, trigger_data, event_data).removeprefix("global."))
+        name = _variable_name(_render_text(self.variable, trigger_data, event_data))
         if not name:
             report_action_problem("the variable has no name", "Type the name of the variable to delete, such as deaths.")
             return False

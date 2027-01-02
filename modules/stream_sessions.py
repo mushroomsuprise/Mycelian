@@ -100,12 +100,48 @@ def _from_iso(text: Any) -> float:
         return 0.0
 
 
+def _continued(older: Dict[str, Any], newer: Dict[str, Any]) -> Dict[str, Any]:
+    """*newer* turned out to be the same stream as *older*: both as one, which keeps the older id."""
+    out = {**copy.deepcopy(older), **{key: newer[key] for key in ("ended", "live", "last_seen", "reported")}}
+    out["started"] = min(older["started"], newer["started"])
+    out["platforms"] = list(dict.fromkeys([*older["platforms"], *newer["platforms"]]))
+    for key, same in (("changes", ("title", "category")), ("categories", ("platform", "name"))):
+        noted = list(out.get(key) or [])
+        for item in newer.get(key) or []:
+            # Said again after the restart, not changed.
+            last = next((n for n in reversed(noted) if n.get("platform") == item.get("platform")), {})
+            if any(last.get(k) != item.get(k) for k in same):
+                noted.append(item)
+            elif item.get("id") and not last.get("id"):
+                last["id"] = item["id"]
+        out[key] = noted[:MAX_ITEMS]
+    known = {clip.get("id") for clip in out["clips"]}
+    out["clips"] = [*out["clips"], *(clip for clip in newer["clips"] if clip["id"] not in known)][:MAX_ITEMS]
+    out["markers"] = [*out["markers"], *newer["markers"]][:MAX_ITEMS]
+    out["viewers"] = _viewers_together(out.get("viewers") or {}, newer["viewers"])
+    others, more = out.get("other_viewers") or {}, newer.get("other_viewers") or {}
+    if others or more:
+        out["other_viewers"] = {p: _viewers_together(others.get(p) or {}, more.get(p) or {}) for p in [*others, *(p for p in more if p not in others)]}
+    return out
+
+
+def _viewers_together(older: Dict[str, Any], newer: Dict[str, Any]) -> Dict[str, Any]:
+    if not older or not newer:
+        return dict(older or newer)
+    return {"peak": max(int(older.get("peak") or 0), int(newer.get("peak") or 0)),
+            "sum": int(older.get("sum") or 0) + int(newer.get("sum") or 0),
+            "n": int(older.get("n") or 0) + int(newer.get("n") or 0),
+            "points": [*(older.get("points") or []), *(newer.get("points") or [])]}
+
+
 class StreamSessions:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
         self._lock = HubSafeRLock()
         self.current: Optional[Dict[str, Any]] = None
         self._loaded = False
+        self._created = 0.0          # when the running stream was first heard of
+        self._compared = 0.0         # the start time that was last compared with the kept streams
         self._dirty = False
         self._last_save = 0.0
         self._last_poll = 0.0
@@ -151,6 +187,7 @@ class StreamSessions:
                 cur = self.current = {
                     "id": f"s{int(started)}", "started": started, "ended": 0.0, "live": [], "platforms": [],
                     "changes": [], "clips": [], "markers": [], "viewers": {}, "last_seen": now, "reported": False}
+                self._created = now
                 logger.info("Stream started on %s", platform)
             if platform not in cur["live"]:
                 statistics_jobs.run_soon("channel", 30.0)
@@ -246,7 +283,7 @@ class StreamSessions:
             return
         with self._lock:
             self._loaded = True
-            if self.current is not None or not isinstance(data, dict) or not data.get("started"):
+            if not isinstance(data, dict) or not data.get("started"):
                 return
             cur = copy.deepcopy(data)
             for key in ("platforms", "changes", "clips", "markers"):
@@ -257,7 +294,35 @@ class StreamSessions:
                 cur["ended"] = float(cur.get("last_seen") or cur["started"])
                 self._hold_until = self._clock() + SETTLE_S
             cur["live"] = []
-            self.current = cur
+            new = self.current
+            if new is None:
+                self.current = cur
+                return
+            # A platform said it is live before this was read. The same rule as in platform_live.
+            if self._created - cur["ended"] < RESUME_S or new["started"] < cur["ended"]:
+                self.current = _continued(cur, new)
+            else:
+                self._to_keep.append((cur, not cur.get("reported")))
+            self._dirty = True
+
+    def _continue_kept(self) -> None:
+        """Go on with a stream that was kept as finished while nobody could say it was still live."""
+        with self._lock:
+            cur = self.current
+            if cur is None or not cur["live"] or cur["started"] == self._compared:
+                return
+            started, session_id = cur["started"], cur["id"]
+        kept = history()
+        found = next((s for s in kept if s["id"] != session_id and s["ended"] > started), None)
+        with self._lock:
+            if self.current is not cur or cur["started"] != started:
+                return
+            if kept:  # an empty list may be one that couldn't be read
+                self._compared = started
+            if found is not None:
+                self.current = _continued(found, cur)
+                self._compared = self.current["started"]
+                self._dirty = True
 
     def _persist(self, force: bool = False) -> None:
         from . import database_manager
@@ -339,6 +404,7 @@ class StreamSessions:
         if now - self._last_poll >= (TICK_S - 5 if self.is_live() or now < self._hold_until else IDLE_POLL_S):
             self._last_poll = now
             self._poll_twitch()
+        self._continue_kept()
         with self._lock:
             cur = self.current
             offline = now - cur["ended"] if cur is not None and cur["ended"] else 0.0

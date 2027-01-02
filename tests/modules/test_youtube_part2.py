@@ -686,10 +686,10 @@ def test_oauth_get_403_quota(authed, http, clock, notices, reason):
     assert len(notices) == 1
 
 
-@pytest.mark.parametrize("reason", ["liveChatEnded", "liveChatDisabled"])
-def test_oauth_get_403_chat_ended(authed, http, reason):
+@pytest.mark.parametrize("reason, answer", [("liveChatEnded", "__live_chat_ended__"), ("liveChatDisabled", "__live_chat_off__")])
+def test_oauth_get_403_chat_ended_or_off(authed, http, reason, answer):
     http({"/x": Resp(403, {"error": {"errors": [{"reason": reason}]}})})
-    assert authed._oauth_get("x", {}) == {"__live_chat_ended__": True}
+    assert authed._oauth_get("x", {}) == {answer: True}
 
 
 def test_oauth_get_403_other_and_unparseable(authed, http):

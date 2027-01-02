@@ -109,6 +109,14 @@ def test_one_clip_by_its_link(twitch):
     assert tod.clips({"clip": "not a clip!"})["reason"] == "not_found"
 
 
+def test_a_clip_without_a_video_link_yet_is_asked_again(twitch):
+    answers, asked = twitch
+    answers["/clips/downloads"] = {"data": [{"clip_id": "Clip1", "landscape_download_url": None, "portrait_download_url": None}]}
+    assert tod.video_url("Clip1") == ""
+    answers["/clips/downloads"] = {"data": [{"clip_id": "Clip1", "landscape_download_url": "https://v/1.mp4"}]}
+    assert tod.video_url("Clip1") == "https://v/1.mp4" and len(asked) == 2
+
+
 def test_video_links_need_the_permission(twitch, monkeypatch):
     answers, asked = twitch
     answers["/clips/downloads"] = {"data": [{"clip_id": "Clip1", "landscape_download_url": None, "portrait_download_url": "https://v/1.mp4"}]}

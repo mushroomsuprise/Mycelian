@@ -831,7 +831,9 @@ def start_ui():
             window_args["height"] = window_height
             app.native.window_args["width"] = window_width
             app.native.window_args["height"] = window_height
-            if window_x >= 0 and window_y >= 0:
+            # Negative on a screen left of or above the main one; only -1, -1 means never saved.
+            # The window process checks that the spot is still on a connected screen.
+            if (window_x, window_y) != (-1, -1):
                 window_args["x"] = window_x
                 window_args["y"] = window_y
                 app.native.window_args["x"] = window_x
@@ -1813,9 +1815,7 @@ def create_ui_elements():
                 def discard_settings_for_leave() -> None:
                     from .uiwindows.settings import settings_ui
 
-                    for tab in settings_ui._tabs_by_name.values():
-                        if tab is not None and getattr(tab, "dirty", False):
-                            tab.discard()
+                    settings_ui.discard_unsaved_tabs()
 
                 def save_settings_for_leave(done) -> None:
                     from .uiwindows.settings import settings_ui

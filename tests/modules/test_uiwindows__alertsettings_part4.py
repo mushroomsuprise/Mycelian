@@ -70,7 +70,7 @@ def test_save_new_range_alert(env, alert_type):
     assert els["alert_select"].value == aid
 
 
-def test_save_existing_alert_keeps_name_and_list(env):
+def test_save_existing_alert_has_a_readable_name(env):
     els = E.make_form("bits", "bits50", options={"new": "+", "bits50": "50 Bits"})
     els["amount_input"].value = 50
     els["randomized_switch"].value = True
@@ -78,17 +78,17 @@ def test_save_existing_alert_keeps_name_and_list(env):
     els["tts_source_select"].value = None
     al.save_alert("bits")
     saved = env.mgr.get_alert_by_id("bits", "bits50")
-    assert saved["alert_name"] == "bits50" and saved["randomized_extra"] is True
+    assert saved["alert_name"] == "50 Bits" and saved["randomized_extra"] is True
     assert saved["tts_source"] == "alert_message"
-    assert els["alert_select"].options == {"new": "+", "bits50": "50 Bits"}  # unchanged
+    assert list(els["alert_select"].options.values())[1:] == ["50 Bits"] and els["alert_select"].value == "bits50"
 
 
-def test_save_existing_range_keeps_name(env):
+def test_save_existing_range_has_a_readable_name(env):
     els = E.make_form("raids", "raids1-2")
     els["range_toggle"].value = True
     els["min_input"].value, els["max_input"].value = 1, 2
     al.save_alert("raids")
-    assert env.mgr.get_alert_by_id("raids", "raids1-2")["alert_name"] == "raids1-2"
+    assert env.mgr.get_alert_by_id("raids", "raids1-2")["alert_name"] == "1-2 Raiders"
 
 
 def test_save_resub_fallback(env):
@@ -115,7 +115,7 @@ def test_save_non_amount_alerts(env, alert_type):
 def test_save_existing_follow(env):
     E.make_form("follows", "follows1")
     al.save_alert("follows")
-    assert env.mgr.get_alert_by_id("follows", "follows1")["alert_name"] == "follows1"
+    assert env.mgr.get_alert_by_id("follows", "follows1")["alert_name"] == "Follow"
 
 
 def test_save_new_alert_list_refresh_skipped_when_empty(env, monkeypatch):

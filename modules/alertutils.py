@@ -3194,13 +3194,23 @@ def fetch_sub_alert(months: int) -> Optional[AlertObj]:
             except ValueError:
                 continue
 
-    # Return default alert if no match found
+    return _any_sub_alert(alerts)
+
+
+def _any_sub_alert(alerts: dict) -> Optional[AlertObj]:
+    """What plays when no alert matches: the default one, then the first one.
+
+    Resub Fallback comes last, and only while its switch is on.
+    """
+    fallback_id = AlertSettings.FALLBACK_ALERT_ID
+    others = {k: v for k, v in alerts.items() if k != fallback_id}
     default_alert_id = AlertSettings.default_sub_alert
-    if default_alert_id in alerts:
-        return _alert_obj_from_db(alerts[default_alert_id])
-    elif alerts:
-        # Fall back to first available alert if default not found
-        return _alert_obj_from_db(next(iter(alerts.values())))
+    if default_alert_id in others:
+        return _alert_obj_from_db(others[default_alert_id])
+    if others:
+        return _alert_obj_from_db(next(iter(others.values())))
+    if fallback_id in alerts and alert_state_manager.get_resub_fallback_enabled():
+        return _alert_obj_from_db(alerts[fallback_id])
     return None
 
 
@@ -3294,13 +3304,8 @@ def fetch_resub_alert(months: int) -> Optional[AlertObj]:
     if alert_state_manager.get_resub_fallback_enabled() and fallback_id in alerts:
         return _alert_obj_from_db(alerts[fallback_id])
 
-    # 3. Fall back to default sub alert (existing behaviour)
-    default_alert_id = AlertSettings.default_sub_alert
-    if default_alert_id in alerts:
-        return _alert_obj_from_db(alerts[default_alert_id])
-    elif alerts:
-        return _alert_obj_from_db(next(iter(alerts.values())))
-    return None
+    # 3. Fall back to another sub alert
+    return _any_sub_alert(alerts)
 
 
 def fetch_cheer_alert(quantity: int) -> AlertObj:

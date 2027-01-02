@@ -151,6 +151,87 @@ def test_a_stream_that_ended_while_closed_is_filed(live, db):
     assert ss.history()[0]["ended"] == T0 + 1000
 
 
+def stored_stream(s, clock):
+    """An hour on Twitch and Kick with something of everything, saved as Mycelian closes."""
+    s.platform_live("twitch")
+    s.platform_live("kick")
+    s.note_channel("Hi", "Celeste", "77")
+    s.note_category("kick", "5", "Celeste")
+    s.note_clip("abc")
+    s.note_marker(61, "Boss")
+    for _ in range(12):
+        s.note_viewers(10)
+        s.note_viewers(20, "kick")
+        go(s, clock, 300)
+    s.save_now()
+
+
+def test_a_platform_that_reports_before_the_stored_stream_is_read_continues_it(live, db):
+    s, clock = live
+    stored_stream(s, clock)
+    clock.now += 120
+    again = ss.StreamSessions(clock)
+    again.platform_live("kick", T0 + 3)  # Kick's thread is faster than the one that reads what was stored
+    again.note_category("kick", "5", "Celeste")
+    again.note_viewers(40, "kick")
+    again.tick()
+    now = again.snapshot()
+    assert (now["id"], now["started"], now["ended"], now["live"]) == (f"s{int(T0)}", T0, 0.0, ["kick"])
+    assert now["platforms"] == ["twitch", "kick"] and [c["id"] for c in now["clips"]] == ["abc"] and len(now["markers"]) == 1
+    assert len(now["categories"]) == 2 and len(now["changes"]) == 1 and now["viewers"]["n"] == 12
+    kick = now["other_viewers"]["kick"]
+    assert (kick["peak"], kick["sum"], kick["n"], len(kick["points"])) == (40, 280, 13, 13)
+    assert db[ss.CURRENT_PATH]["clips"] and ss.history() == []
+    again.platform_live("twitch", T0 - 2)
+    again.note_channel("Hi", "Celeste", "77")
+    assert len(again.current["changes"]) == 1 and again.current["started"] == T0 - 2
+
+
+def test_an_unfinished_older_stream_is_filed_when_a_new_one_was_first(live, db):
+    s, clock = live
+    stored_stream(s, clock)
+    clock.now += 86400
+    again = ss.StreamSessions(clock)
+    again.platform_live("youtube")
+    again.tick()
+    assert [(h["started"], h["ended"]) for h in ss.history()] == [(T0, T0 + 3600)] and ss.history()[0]["clips"]
+    assert again.is_live() and again.current["started"] == clock.now and again.current["clips"] == []
+
+
+def test_the_stored_stream_is_kept_when_it_could_not_be_read_at_first(live, monkeypatch):
+    from modules import database_manager
+
+    s, clock = live
+    stored_stream(s, clock)
+    read = database_manager.get_data_checked
+    monkeypatch.setattr(database_manager, "get_data_checked", lambda path: ({}, False))
+    again = ss.StreamSessions(clock)
+    again.tick()
+    again.platform_live("twitch", T0)
+    go(again, clock, 1200)
+    monkeypatch.setattr(database_manager, "get_data_checked", read)
+    go(again, clock, 60)
+    assert again.is_live() and [c["id"] for c in again.current["clips"]] == ["abc"]
+
+
+def test_a_stream_that_was_filed_too_early_goes_on_as_the_same_one(live, db, monkeypatch):
+    s, clock = live
+    stored_stream(s, clock)
+    clock.now += 900
+    again = ss.StreamSessions(clock)
+    again.tick()
+    go(again, clock, 200)  # Twitch can't be reached: nobody says it is still live
+    assert len(ss.history()) == 1 and again.current is None
+    clock.now += 600
+    again.platform_live("twitch", T0 - 5)
+    again.tick()
+    assert again.current["id"] == ss.history()[0]["id"] and [c["id"] for c in again.current["clips"]] == ["abc"]
+    go(again, clock, 1000)
+    again.platform_offline("twitch")
+    go(again, clock, 700)
+    assert [(h["started"], h["ended"]) for h in ss.history()] == [(T0 - 5, clock.now - 700)]
+
+
 def test_twitch_keeps_the_same_stream_after_hours_closed(live, monkeypatch):
     s, clock = live
     s.platform_live("twitch")

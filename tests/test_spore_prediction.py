@@ -88,7 +88,7 @@ def test_prediction_and_goal_events_and_preview_mocks():
 def test_runtime_requests_goal_state_and_knows_the_prediction_widget():
     runtime = (ROOT / "templates/_boilerplates/spore_data_runtime.js").read_text(encoding="utf-8")
     assert "twitch_goal_: 'twitch_goal_request_state'" in runtime
-    assert "function sporeBindPrediction" in runtime and "socket.emit('prediction_request_state'" in runtime
+    assert "function sporeBindPrediction" in runtime and "sporeAskState('prediction_request_state'" in runtime
     assert "[data-spore-type=\"prediction\"]" in runtime
 
 

@@ -26,7 +26,7 @@ def _isolate(monkeypatch, tmp_path):
     monkeypatch.setattr(fi, "_png_cache", {})
     monkeypatch.setattr(fi, "find_factorio_pid", lambda: None)
     monkeypatch.setattr(fi, "process_exe_path", lambda pid=None: None)
-    monkeypatch.setattr(fi, "resolve_data_dir", lambda *a, **k: None)
+    monkeypatch.setattr(fi, "find_data_dir", lambda *a, **k: None)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setattr(fi.os.path, "expanduser", lambda p: str(home) if p == "~" else p)
@@ -73,7 +73,7 @@ def test_root_from_log_read_path(monkeypatch, tmp_path):
     user.mkdir()
     game = _data_root(tmp_path / "install" / "data")
     (user / "factorio-current.log").write_text(f"Read data path: {game}\n")
-    monkeypatch.setattr(fi, "resolve_data_dir", lambda exe_path=None: str(user))
+    monkeypatch.setattr(fi, "find_data_dir", lambda exe_path=None: str(user))
     assert fi.resolve_game_data_root("/nowhere/bin/factorio") == str(game)
 
 
@@ -81,7 +81,7 @@ def test_root_log_without_path_and_user_data_fallback(monkeypatch, tmp_path):
     user = tmp_path / "user"
     _data_root(user / "data")
     (user / "factorio-current.log").write_text("nothing useful\n")
-    monkeypatch.setattr(fi, "resolve_data_dir", lambda exe_path=None: str(user))
+    monkeypatch.setattr(fi, "find_data_dir", lambda exe_path=None: str(user))
     assert fi.resolve_game_data_root("/nowhere/factorio") == str(user / "data")
 
 
@@ -89,7 +89,7 @@ def test_root_log_unreadable(monkeypatch, tmp_path):
     user = tmp_path / "user"
     user.mkdir()
     (user / "factorio-current.log").write_text("x")
-    monkeypatch.setattr(fi, "resolve_data_dir", lambda exe_path=None: str(user))
+    monkeypatch.setattr(fi, "find_data_dir", lambda exe_path=None: str(user))
     real_open = open
 
     def fake_open(path, *a, **k):

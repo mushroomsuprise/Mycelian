@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, MagicMock  # noqa: E402
 import pytest  # noqa: E402
 from twitchAPI.type import AuthScope  # noqa: E402
 
-from modules import connector_integration, dataobjects, twitch as tw, twitch_goals, twitch_polls, twitch_predictions  # noqa: E402
+from modules import connector_integration, dataobjects, prediction_manager, twitch as tw, twitch_goals, twitch_polls, twitch_predictions  # noqa: E402
 from modules.twitch_token_auth import OPTIONAL_SCOPES  # noqa: E402
 
 
@@ -80,8 +80,12 @@ def test_subscribe_extra_events_with_every_scope(api, monkeypatch):
     monkeypatch.setattr(tw, "token_scopes", lambda t: ALL_SCOPES)
     refreshed = []
     monkeypatch.setattr(twitch_goals, "refresh_from_twitch", lambda: refreshed.append(1) or (True, ""))
+    looked_up = []
+    monkeypatch.setattr(prediction_manager, "get_prediction_manager",
+                        lambda: SimpleNamespace(sync_from_twitch=lambda: looked_up.append(1)))
     es = eventsub()
     run(api._subscribe_extra_events(es))
+    assert looked_up == [1]  # a prediction that began while Mycelian was closed
     es.listen_channel_prediction_begin.assert_awaited_once_with("42", api.on_prediction_begin)
     es.listen_channel_prediction_lock.assert_awaited_once_with("42", api.on_prediction_lock)
     es.listen_goal_progress.assert_awaited_once_with("42", api.on_goal_progress)

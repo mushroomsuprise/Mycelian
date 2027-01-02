@@ -267,6 +267,8 @@
         connect: connect,
         installHandlers: installHandlers,
         runSporeRecovery: runSporeRecovery,
+        // For pages with settings built into their HTML: reload once per key, after a playing alert.
+        reloadWhenIdle: reloadWhenIdle,
         requestChatBanner: requestChatBanner
     };
 })(typeof window !== 'undefined' ? window : this);

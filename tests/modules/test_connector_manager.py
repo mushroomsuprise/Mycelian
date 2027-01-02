@@ -567,6 +567,18 @@ def test_load_connectors_none_result_and_failed_read(env):
     assert m._load_failed
 
 
+def test_save_before_the_first_load_keeps_the_stored_connectors(env):
+    """A connector made while Mycelian is still starting must not replace the ones in the database."""
+    m = env.m
+    env.db.stored = stored(m, make_connector("a"), make_connector("b"))
+    assert m.connectors_loaded is False
+    m.connectors = {"new": make_connector("new")}
+    assert m.save_connectors() is True
+    assert set(env.db.stored) == {"a", "b", "new"} and m.connectors_loaded is True
+    m._unreadable_raw = {"newer": {}}
+    assert m.stored_connector_ids() == {"a", "b", "new", "newer"}
+
+
 def test_load_connectors_unexpected_error_is_critical(env):
     def boom(key):
         raise RuntimeError("db exploded")

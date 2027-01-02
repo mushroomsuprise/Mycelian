@@ -192,3 +192,18 @@ def test_usage_line_shows_both_platforms_and_updates(env):
         run_ui(build_into(tabs), check)
     finally:
         api_usage.reset()
+
+
+def test_discard_puts_every_switch_back(env):
+    tabs: List[Any] = []
+    switches = ("opt_psn", "opt_steam", "opt_retro", "opt_stats", "opt_events", "opt_backlog")
+
+    async def check(user):
+        tab = tabs[0]
+        for key in switches:
+            tab.ui_elements[key].value = False
+        assert tab.dirty
+        tab.discard()
+        assert [key for key in switches if tab.ui_elements[key].value is not True] == [] and not tab.dirty
+
+    run_ui(build_into(tabs), check)

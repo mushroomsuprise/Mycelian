@@ -170,6 +170,21 @@ def test_write_data_forbidden_and_errors(engine, sio, db, monkeypatch, event):
     assert call(sio, event, {"path": "a", "data": 1}) is False
 
 
+@pytest.mark.parametrize("event", ["set_data", "update_data"])
+@pytest.mark.parametrize("path", ["connectors", "/Connectors/GlobalVariables", "BotData/Commands", "AppSettings", "", None])
+def test_an_overlay_cannot_write_the_apps_own_data(engine, sio, db, event, path):
+    assert call(sio, event, {"path": path, "data": {"x": 1}}) is False
+    assert db == []
+
+
+def test_old_copies_of_the_chat_overlay_are_served_repaired(engine, dirs):
+    (dirs.templates / "my chat.html").write_text(
+        "<html><head></head><body><script>if (part.startsWith('<img') && part.includes('emote-img')) { x(); }</script></body></html>",
+        encoding="utf-8")
+    page = engine.app.test_client().get("/my chat").get_data(as_text=True)
+    assert "part.includes('emote-img') && !/on[a-z]+" in page
+
+
 # ------------------------------------------------------------------ get_data
 
 
@@ -1163,3 +1178,54 @@ def test_phone_remote_routes(engine, dirs, monkeypatch):
         client.post("/remote/api/login", json={"pin": "000000"}, headers=H)
     locked = client.post("/remote/api/login", json={"pin": "123456"}, headers=H)
     assert locked.status_code == 429 and locked.get_json()["retry_after"] > 0
+
+
+@pytest.mark.parametrize("event, payload", [
+    ("spotify_control", {"op": "next"}), ("spotify_control", {"op": "sr_skip"}), ("instant_replay_request", {"mode": "save"})])
+def test_one_press_runs_once_with_two_open_copies(engine, sio, sio2, monkeypatch, event, payload):
+    from modules import instant_replay, song_requests, spotify
+
+    ran = []
+    monkeypatch.setattr(spotify, "spotify_control", lambda op, value="": ran.append(op) or (True, "", {}))
+    monkeypatch.setattr(song_requests, "get_song_requests",
+                        lambda: SimpleNamespace(control=lambda op: ran.append(op) or {"ok": True}))
+    monkeypatch.setattr(instant_replay, "trigger_in_background", ran.append)
+    assert call(sio, event, payload) == {"ok": True}
+    assert call(sio2, event, payload) == {"ok": False, "reason": "double_press"}
+    for t in threading.enumerate():
+        if t.name == "SpotifyControl":
+            t.join(5)
+    assert len(ran) == 1
+
+
+def test_a_stream_deck_key_switches_a_toggle_and_saves_it(engine, dirs, monkeypatch):
+    import json
+
+    from modules import streamdeck_pairing
+
+    monkeypatch.setattr(streamdeck_pairing, "request_refusal", lambda *a: None)  # as a paired plugin
+    monkeypatch.setattr(engine, "_emit_source_controls_state_update", lambda **k: None)
+    (dirs.templates / "deck.html").write_text("<html></html>", encoding="utf-8")
+    dirs.configs.mkdir(exist_ok=True)
+    config = dirs.configs / "deck.json"
+    config.write_text(json.dumps({
+        "elements": [{"type": "checkbox", "id": "Show", "label": "Show", "value": True}],
+        "dynamic_controls": {"elements": [
+            {"type": "toggle", "id": "saved", "action": "show", "value": True,
+             "persist": {"target_element_id": "Show", "value_key": "enabled", "value_type": "bool"}},
+            {"type": "toggle", "id": "live", "action": "bonus", "value": False}]}}), encoding="utf-8")
+    sent = []
+    monkeypatch.setattr(engine, "safe_emit", lambda ev, data=None, to=None: sent.append((ev, data)) or True)
+    web = engine.app.test_client()
+
+    def press(action):
+        sent.clear()
+        reply = web.post("/api/streamdeck/template_action",
+                         json={"templateName": "deck", "actionName": f"deck_{action}", "actionData": {"control_id": "x"}})
+        assert reply.status_code == 200
+        return next(d["enabled"] for ev, d in sent if ev == f"deck_{action}")
+
+    on_disk = lambda: json.loads(config.read_text(encoding="utf-8"))["elements"][0]["value"]  # noqa: E731
+    assert (press("show"), on_disk()) == (False, False)
+    assert (press("show"), on_disk()) == (True, True)
+    assert [press("bonus"), press("bonus")] == [True, False]

@@ -776,12 +776,16 @@ def _resolve_output(kwargs: Dict[str, Any]) -> Tuple[List[str], str, List[Any]]:
     """reply_targets / output_mode / discord_channels for an item.
 
     Missing reply_targets -> ``["twitch"]``. An empty list is kept only when
-    the item still produces output (Discord channels or banner mode).
+    the item still produces output (Discord channels or banner mode). Firebase
+    doesn't store empty lists, so with Discord channels a missing list was empty.
     """
     output_mode = _normalize_output_mode(kwargs.get("output_mode", "chat"))
     raw_discord = kwargs.get("discord_channels") or []
     discord_channels = list(raw_discord) if isinstance(raw_discord, list) else []
-    targets = _normalize_reply_targets(kwargs.get("reply_targets"), allow_empty=True)
+    raw_targets = kwargs.get("reply_targets")
+    if raw_targets is None and discord_channels:
+        raw_targets = []
+    targets = _normalize_reply_targets(raw_targets, allow_empty=True)
     if not targets and not discord_channels and output_mode != "banner":
         targets = ["twitch"]
     return targets, output_mode, discord_channels

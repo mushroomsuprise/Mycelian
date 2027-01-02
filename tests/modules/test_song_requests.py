@@ -209,3 +209,56 @@ def test_request_and_skip_fire_connector_triggers(songs, monkeypatch):
     item["status"] = sr.PLAYING
     songs.skip()
     assert seen[-1] == ("song_request_skipped", {"username": "Ann", "title": item["title"], "artist": item["artist"]})
+
+
+def test_songs_skipped_before_spotify_reported_them_dont_stay_waiting(songs):
+    songs.fake.tracks.update({n: track(n, n.upper(), "Band") for n in ("a", "b", "c", "d")})
+    for user, name in (("Ann", "a"), ("Bo", "b"), ("Cy", "c"), ("Di", "d")):
+        assert songs.request(user, user, name)[0]
+    assert songs.skip()[0] and songs.skip()[0]  # the song before the requests, then A
+    assert [i["title"] for i in songs.snapshot()["queued"]] == ["B", "C", "D"]
+    songs.on_track_changed("c")  # B was skipped in Spotify itself
+    snap = songs.snapshot()
+    assert snap["current"]["title"] == "C" and [i["title"] for i in snap["queued"]] == ["D"]
+    assert {i["title"]: i["status"] for i in snap["history"]} == {"A": sr.SKIPPED, "B": sr.SKIPPED}
+    assert songs.request("Ann", "Ann", "a")[0]  # may be asked for again
+
+
+def test_a_later_skip_is_for_the_song_that_plays(songs, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(sr.time, "monotonic", lambda: now[0])
+    songs.request("Ann", "1", "dreams")
+    songs.skip()
+    now[0] += 60  # Spotify had nothing to report, so this is the same song again
+    songs.skip()
+    assert len(songs.snapshot()["queued"]) == 1
+    songs.on_track_changed("other")
+    songs.skip()
+    assert len(songs.snapshot()["queued"]) == 1
+
+
+def test_a_request_passed_over_by_mistake_still_shows_when_it_plays(songs):
+    songs.fake.tracks.update({n: track(n, n.upper(), "Band") for n in ("a", "b")})
+    songs.request("Ann", "1", "a")
+    songs.request("Bo", "2", "b")
+    songs.on_track_changed("b")  # started by hand; A is still in Spotify's queue
+    songs.on_track_changed("a")
+    assert songs.snapshot()["current"]["username"] == "Ann"
+    songs.on_track_changed("x")
+    songs.on_track_changed("a")  # the streamer plays it once more: that's no request
+    assert songs.current() is None
+
+
+def test_song_commands_are_kept_off_the_twitch_loop(songs, monkeypatch):
+    from modules.chatbot_manager import ChatbotManager
+
+    manager = ChatbotManager.__new__(ChatbotManager)
+    manager.commands, manager.events = {}, {}
+    monkeypatch.setattr(sr, "_instance", songs)
+    may = lambda text: manager.message_may_call_api({"message": text})  # noqa: E731
+    assert may("!sr dreams") and may("!SKIP") and not may("!hello") and not may("sr dreams")
+    songs.save_settings(enabled=False)
+    assert not may("!sr dreams")
+    fresh = sr.SongRequests(spotify=lambda: None)
+    monkeypatch.setattr(sr, "_instance", fresh)
+    assert may("!sr dreams")  # not read yet: reading may be slow too

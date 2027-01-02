@@ -199,12 +199,12 @@
   <tr><td>Game and menus</td><td><strong>Game speed</strong> (0.25× to 8× in 0.25 steps), <strong>Menu row access</strong>, <strong>Set menu row visibility</strong>, <strong>Set menu row lock</strong>, <strong>Change menu colors</strong> (named colors, <code>#RRGGBB</code> or <code>rgb(r,g,b)</code>, one corner or all four)</td></tr>
   </tbody>
   </table></div>
-  <p>Many of these take an optional duration (for example <code>duration_sec</code> on menu rows) and restore the old value afterwards. Timed restores pause while the game is not attached. Battle-only actions fail with a short message if you are not in a battle.</p>
+  <p>Many of these take an optional duration (for example <code>duration_sec</code> on menu rows) and restore the old value afterwards. When the same change is asked for again while it runs, the new duration replaces the old one and the value from before the first change comes back at the end. If you change the setting yourself in the meantime, your value stays. Timed changes are also undone when Mycelian closes. If the game isn't running at that moment, they are undone the next time the same save is loaded. Battle-only actions fail with a short message if you are not in a battle.</p>
 </details>
 
 <details class="hx-details">
   <summary>Which changes survive a restart</summary>
-  <p>Game speed, battle speed, ATB mode, menu rows, field menu access, world speed multiplier, menu colors and infinite items are saved under <code>GameHooks/ff7_connector_overrides</code>. They are applied again when the hook next attaches; timed ones use the time that was left. One-off inventory or stat writes are not saved.</p>
+  <p>Game speed, battle speed, ATB mode, menu rows, field menu access, world speed multiplier, menu colors and infinite items are saved under <code>GameHooks/ff7_connector_overrides</code>. They are applied again when the hook next attaches and a save is loaded; timed ones use the time that was left. One-off inventory or stat writes are not saved.</p>
 </details>
 
 <details class="hx-details">
@@ -249,7 +249,7 @@
 </details>
 <details class="hx-details">
   <summary>"Factorio: “Install mod” didn't work"</summary>
-  <p>The details say why, for example <em>Factorio user-data folder not found</em> or <em>Could not create mods folder</em>. Start Factorio once so it creates its user-data folder, then try again.</p>
+  <p>The details say why, for example <em>Factorio user-data folder not found</em> or <em>Could not create mods folder</em>. Start Factorio once so it creates its user-data folder, then try again. If you use a standalone Factorio that keeps its data next to the program, leave it running while you click the button, or enter its folder as <strong>Factorio data folder</strong> in <strong>Source Settings</strong> → <strong>factorio</strong>. The mod is then installed there too.</p>
 </details>
 <details class="hx-details">
   <summary>"Couldn't save Game Hooks settings"</summary>

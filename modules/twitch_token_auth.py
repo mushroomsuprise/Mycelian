@@ -14,9 +14,11 @@ import aiohttp
 from twitchAPI.twitch import Twitch
 from twitchAPI.type import AuthScope, AuthType, InvalidRefreshTokenException
 
-from .twitch_eventsub_patch import ensure_auth_scope
+from .twitch_eventsub_patch import ensure_auth_scope, ensure_token_refresh_patch
 
 logger = logging.getLogger(__name__)
+
+ensure_token_refresh_patch()
 
 # Twitch user access tokens last ~4 hours. Conservative fallback when validate is unreachable.
 ACCESS_TOKEN_FALLBACK_LIFETIME = timedelta(hours=3, minutes=30)

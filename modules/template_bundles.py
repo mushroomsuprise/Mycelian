@@ -441,7 +441,8 @@ def install_template(zf: zipfile.ZipFile, target: str, model: Dict[str, Any], co
 
 def install_bundle(path: str, name: Optional[str] = None) -> str:
     """Install the bundle as a new template (never overwrites). Returns the installed name."""
-    from .spore_studio.save_pipeline import SporeStudioError, _rewrite_copied_strings
+    from .overlay_names import own_events, rewrite
+    from .spore_studio.save_pipeline import SporeStudioError
 
     with _open(path) as zf:
         manifest, model, config, members = _load(zf)
@@ -451,7 +452,7 @@ def install_bundle(path: str, name: Optional[str] = None) -> str:
             target = free_name(name or original)
         except SporeStudioError as exc:
             raise BundleError(str(exc)) from exc
-        install_template(zf, target, model, config, assets,
-                         lambda value: _rewrite_copied_strings(value, original, target) if original != target else value)
+        events = own_events(model, original, target)
+        install_template(zf, target, model, config, assets, lambda value: rewrite(value, {original: target}, events))
     logger.info("Installed template bundle as %r (%d assets)", target, len(assets))
     return target

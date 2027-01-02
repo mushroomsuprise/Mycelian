@@ -58,6 +58,9 @@ _github_release_cache: Optional[Tuple[float, Optional[Dict[str, Any]]]] = None
 MIN_DOWNGRADE_VERSION = "1.14.0"
 _RELEASE_HISTORY_PAGES = 3
 
+# shutdown_application reason when Mycelian closes so the update helper can take over.
+UPDATE_RESTART_REASON = "update_restart"
+
 # Why the last GitHub fetch returned nothing: (plain message, technical details), or None
 # when it worked or found no release worth offering. Manual checks report it.
 _last_fetch_error: Optional[Tuple[str, str]] = None
@@ -383,21 +386,46 @@ async def check_for_updates(current_app_version: str, *, force_refresh: bool = F
 
     return None
 
-def finish_update_and_exit(helper_pid: int) -> None:
-    """Keep the apply helper alive, then exit so it can replace files and relaunch."""
+def finish_update_and_exit(helper_pid: int) -> threading.Thread:
+    """Shut Mycelian down completely (the helper stays alive to replace files and relaunch).
+
+    Runs on its own thread: this is called on the UI loop, and the shutdown takes seconds.
+    The helper waits for this process to end, however long the last saves take.
+    """
     if not isinstance(helper_pid, int) or helper_pid <= 0:
         raise update_sync.UpdateSyncError("The update helper did not start.")
     from .shutdown import protect_child_process_trees
 
     protect_child_process_trees([helper_pid])
+    thread = threading.Thread(target=_shut_down_and_exit, name="mycelian-update-restart", daemon=True)
+    thread.start()
+    return thread
+
+
+def _shut_down_and_exit() -> None:
+    try:
+        from .shutdown import shutdown_application
+
+        shutdown_application(reason=UPDATE_RESTART_REASON)
+    except Exception as e:
+        logger.error("Shutdown before the update failed; exiting anyway: %s", e, exc_info=True)
     _force_application_exit()
 
 
 def _force_application_exit():
     """
     Force immediate application exit with proper cleanup for NiceGUI/pywebview apps.
+
+    Waits for a shutdown that another thread is still running, so its saves aren't cut off.
     """
     try:
+        try:
+            from .shutdown import wait_for_running_shutdown
+
+            wait_for_running_shutdown()
+        except Exception as e:
+            logger.debug(f"Could not wait for the running shutdown: {e}")
+
         try:
             # Let a relaunch (update helper, user) start at once instead of
             # finding this exiting copy still holding the single-instance lock.
@@ -410,7 +438,7 @@ def _force_application_exit():
         try:
             from .shutdown import reap_child_process_trees
 
-            reap_child_process_trees()
+            reap_child_process_trees(exiting=False)
         except Exception as e:
             logger.debug(f"Could not reap child processes: {e}")
 
@@ -1142,6 +1170,10 @@ class UpdateManager:
         """Called while Mycelian shuts down: hand a waiting update to the helper."""
         staged, self.staged_update = self.staged_update, None
         if staged is None:
+            return
+        if reason == UPDATE_RESTART_REASON:
+            # The helper is already installing the version the user picked last.
+            staged.discard()
             return
         if reason.startswith("signal_") or _system_is_shutting_down():
             # The computer may be turning off; a half-replaced install is worse than

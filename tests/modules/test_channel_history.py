@@ -59,6 +59,25 @@ def test_viewers_of_several_platforms_are_added_up():
     assert ch.viewers(session(T0)) == (None, None)
 
 
+def test_a_platform_stops_counting_when_its_stream_ends():
+    start = T0 - T0 % 300
+    hour = [i / 12 for i in range(12)]
+    other = session(start, 4, viewers=[(h + n, 50) for n in range(4) for h in hour], other={"kick": [(h, 200) for h in hour]})
+    assert ch.viewers(other) == (250, pytest.approx(100))
+    switched = session(start, 2, viewers=[(h, 50) for h in hour], other={"kick": [(h + 1, 200) for h in hour]})
+    assert ch.viewers(switched) == (200, pytest.approx(125))
+    missed = session(start, 1, viewers=[(h, 50) for h in hour], other={"kick": [(h, 200) for h in hour if h != hour[5]]})
+    assert ch.viewers(missed) == (250, pytest.approx(250))  # one question without an answer isn't the end
+
+
+def test_two_categories_over_the_same_time_both_get_their_viewers(mgr, keep):
+    keep(session(T0, 2, [(0, "twitch", "1", "Counter-Strike"), (0.05, "kick", "2", "Counter-Strike 2")], BOTH,
+                 viewers=[(0.5, 10)], other={"kick": [(0.5, 30)]}))
+    found = ch.categories(mgr, ch.streams(mgr, ALL, BOTH), BOTH)
+    ch.add_viewers(mgr, found, BOTH)
+    assert {c.name: c.average for c in found} == {"Counter-Strike": 40, "Counter-Strike 2": 40}
+
+
 def test_category_spans_join_title_changes_and_keep_platforms_apart():
     s = session(T0, 3, [(0.1, "twitch", "", "Celeste"), (1, "twitch", "9", "Chatting"), (0.2, "kick", "5", "Celeste")], BOTH)
     spans = sorted((p, i, n, round((a - T0) / HOUR, 1), round((b - T0) / HOUR, 1)) for p, i, n, a, b in ch.category_spans(s))

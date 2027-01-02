@@ -10,7 +10,6 @@ threads run synchronously and the footer progress state is restored after each t
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,7 +27,7 @@ from nicegui import ui  # noqa: E402
 from _customsources_support import FakeParser, FakeSelect, fire, make_env  # noqa: E402
 from modules import template_copy_progress as tcp  # noqa: E402
 from modules.spore_studio import containers  # noqa: E402
-from modules.spore_studio.save_pipeline import SporeStudioError  # noqa: E402
+from modules.spore_studio.save_pipeline import SavedDataError, SporeStudioError  # noqa: E402
 from modules.template_config_parser import TemplateConfigParser  # noqa: E402
 from modules.uiwindows import customsources as cs  # noqa: E402
 from ui_sim import run_ui  # noqa: E402
@@ -61,6 +60,10 @@ def write_template(env, name, *, config=None, html=None, sidecar=None, assets=No
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
     return cfg_path
+
+
+def values(config):
+    return {e["id"]: e["value"] for e in config["elements"] if "id" in e}
 
 
 def everything(user):
@@ -155,6 +158,26 @@ def test_save_config_reloads_game_hook(env, monkeypatch, fail):
         assert env.notes[1][1]["details"] == "RuntimeError: hook busy"
     else:
         assert reloaded == ["ff7"] and env.titles() == ["Saved ff7"]
+
+
+def test_save_config_keeps_every_part_of_the_file(env, real_parser):
+    source = json.loads((ROOT / "templates" / "template_configs" / "counter.json").read_text(encoding="utf-8"))
+    assert source["streamdeck_options"]["actions"] and source["dynamic_controls"] and source["connector_actions"]
+    path = write_template(env, "counter", config=source)
+    changed = next(e for e in source["elements"] if e.get("type") == "text")
+    cs.form_data_store["counter"] = {changed["id"]: "new words"}
+    cs.save_config(real_parser, FakeSelect("counter"), None)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert values(saved)[changed["id"]] == "new words"
+    assert {k: v for k, v in saved.items() if k != "elements"} == {k: v for k, v in source.items() if k != "elements"}
+
+
+def test_save_config_never_writes_over_a_damaged_file(env, real_parser):
+    path = write_template(env, "t")
+    path.write_text('{"elements": [', encoding="utf-8")
+    cs.form_data_store["t"] = {"A": "x"}
+    cs.save_config(real_parser, FakeSelect("t"), None)
+    assert path.read_text(encoding="utf-8") == '{"elements": [' and "can't be read" in str(env.notes)
 
 
 def test_save_config_write_failure(env):
@@ -296,15 +319,6 @@ def test_same_file_and_blocks_rename(env, monkeypatch, tmp_path):
     assert cs._same_existing_file(str(a), str(b)) is False
 
 
-def test_rewrite_tree_and_html():
-    tree = {"a": ["/assets/old/x.png", {"b": "old/counters/c", "n": 3}], "c": None, "d": "/assets/older/y"}
-    assert cs._rewrite_template_tree(tree, "old", "new") == {
-        "a": ["/assets/new/x.png", {"b": "new/counters/c", "n": 3}], "c": None, "d": "/assets/older/y"}
-    html = '<img src="/assets/old/a.png"> old/counters window.__sporeTemplateName = "old"'
-    assert cs._rewrite_template_html(html, "old", "new") == \
-        '<img src="/assets/new/a.png"> new/counters window.__sporeTemplateName = "new"'
-
-
 def test_write_rename_text(env, monkeypatch, tmp_path):
     target = tmp_path / "deep" / "f.txt"
     cs._write_rename_text(str(target), "hello")
@@ -340,15 +354,15 @@ def test_publish_renamed_file(env, tmp_path):
 def test_copy_template_files_full(env, real_parser):
     write_template(env, "orig", config={"template_name": "orig", "elements": [{"id": "I", "value": "/assets/orig/a.png"}]},
                    html='<script>window.__sporeTemplateName = "orig"</script>',
-                   sidecar={"template_name": "orig", "x": "orig/counters/1"},
+                   sidecar={"template_name": "orig", "elements": [], "x": "orig/counters/1"},
                    assets={"a.png": b"img", "sub/b.mp3": b"snd"})
     progress = []
     cs._copy_template_files("orig", "copy", real_parser, lambda *a: progress.append(a))
     cfg = json.loads((env.templates / "template_configs" / "copy.json").read_text())
-    assert cfg["template_name"] == "copy" and cfg["elements"][0]["value"] == "/assets/copy/a.png"
+    assert cfg["template_name"] == "copy" and values(cfg)["I"] == "/assets/copy/a.png"
     assert 'window.__sporeTemplateName = "copy"' in (env.templates / "copy.html").read_text()
     side = json.loads((env.templates / "_spore" / "copy.spore.json").read_text())
-    assert side == {"template_name": "copy", "x": "copy/counters/1"}
+    assert side["template_name"] == "copy" and side["x"] == "copy/counters/1"
     assert (env.assets / "copy" / "sub" / "b.mp3").read_bytes() == b"snd"
     assert (env.templates / "orig.html").exists()  # source untouched
     assert progress[0] == ("preparing", 0, 0)
@@ -414,13 +428,13 @@ def routes(env, monkeypatch):
 
 def test_rename_template_files_full(env, real_parser, routes):
     write_template(env, "orig", config={"template_name": "orig", "elements": [{"id": "I", "value": "/assets/orig/a.png"}]},
-                   html='window.__sporeTemplateName = "orig"', sidecar={"template_name": "orig"},
+                   html='window.__sporeTemplateName = "orig"', sidecar={"template_name": "orig", "elements": []},
                    assets={"a.png": b"1"})
     cs._preview_route_cache.update(orig="o", renamed="r")
     assert cs._rename_template_files("orig", " renamed ", real_parser) == "renamed"
     assert not (env.templates / "template_configs" / "orig.json").exists()
     assert not (env.templates / "orig.html").exists() and not (env.templates / "_spore" / "orig.spore.json").exists()
-    assert json.loads((env.templates / "template_configs" / "renamed.json").read_text())["elements"][0]["value"] == \
+    assert values(json.loads((env.templates / "template_configs" / "renamed.json").read_text()))["I"] == \
         "/assets/renamed/a.png"
     assert (env.assets / "renamed" / "a.png").exists() and not (env.assets / "orig").exists()
     assert json.loads((env.templates / "_spore" / "renamed.spore.json").read_text())["template_name"] == "renamed"
@@ -681,9 +695,11 @@ def test_rename_config_guards_and_dialog(env, monkeypatch):
     cs.form_data_store["d"] = {"a": 2}
     cs.rename_config(None, FakeSelect("d"), None)
     assert env.titles() == ["Choose a template first", "Save this template before renaming"]
+    cs.rename_config(None, FakeSelect("chat"), None)
+    assert env.titles()[-1] == "chat can't be renamed"
     actions = []
     monkeypatch.setattr(cs, "rename_config_action", lambda *a: actions.append(a))
-    sel = FakeSelect("chat")
+    sel = FakeSelect("wheel")
 
     def build():
         ui.button("go", on_click=lambda: cs.rename_config("parser", sel, "container"))
@@ -691,10 +707,10 @@ def test_rename_config_guards_and_dialog(env, monkeypatch):
     async def check(user):
         user.find("go").click()
         await user.should_see("Rename Template")
-        inp = next(e for e in everything(user) if isinstance(e, ui.input) and e.value == "chat")
+        inp = next(e for e in everything(user) if isinstance(e, ui.input) and e.value == "wheel")
         inp.value = "talk"
         fire(user, button(user, "Rename"))
-        assert actions[0][:2] == ("chat", "talk")
+        assert actions[0][:2] == ("wheel", "talk")
         fire(user, button(user, "Cancel"))
 
     run_ui(build, check)
@@ -737,6 +753,19 @@ def test_rename_action_success(env, monkeypatch):
     monkeypatch.setattr(cs, "_active_config_name", "other")
     cs.rename_config_action("a", "b", None, None, None, Dlg())
     assert cs._active_config_name == "other"
+
+
+def test_rename_action_runs_on_a_thread_and_says_when_counters_cant_be_read(env, monkeypatch):
+    def unreadable(*_a):
+        raise SavedDataError("The saved counters of 'a' couldn't be read, so nothing was changed.")
+
+    monkeypatch.setattr(cs, "_rename_template_files", unreadable)
+    dlg = Dlg()
+    cs.rename_config_action("a", "b", None, None, None, dlg)
+    assert env.threads == ["TemplateRename"] and dlg.closed == 0
+    message, more = env.notes[-1]
+    assert "couldn't be read" in message and more["title"] == "Couldn't rename a" and "database" in more["hint"]
+    assert not cs.template_copy_is_active()
 
 
 # ---------------------------------------------------------------- delete

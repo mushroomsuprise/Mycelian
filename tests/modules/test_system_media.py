@@ -334,3 +334,36 @@ def test_a_missing_package_is_a_readable_problem(monkeypatch):
     for reader in (sm.LinuxReader, sm.WindowsReader):
         with pytest.raises(sm.ReaderError):
             reader()
+
+
+def test_a_song_from_both_sources_is_announced_once(monkeypatch):
+    from modules import connector_integration, song_requests
+
+    fired = []
+    monkeypatch.setattr(connector_integration, "emit_event", lambda s, e, f=None: fired.append((f["track_name"], f["track_id"])))
+    monkeypatch.setattr(spotify, "_last_announced", (("", ""), 0.0))
+    clock = [1000.0]
+    monkeypatch.setattr(spotify.time, "monotonic", lambda: clock[0])
+    here = {"track_name": "Two", "artist_name": "Band, Guest", "album_name": "", "track_length": "3:00", "album_image_url": ""}
+    sm.SystemMedia._emit_song_changed(here)  # this computer's player, while Spotify's poll still says "paused"
+
+    def poll(name, track_id):
+        client.get_current_playback = lambda: {
+            "progress_ms": 0, "is_playing": True,
+            "item": {"id": track_id, "name": name, "artists": [{"name": "Band"}], "duration_ms": 1000, "album": {}}}
+        client.update_playback_data()
+
+    client = spotify.SpotifyClient.__new__(spotify.SpotifyClient)
+    client.last_track_id, client.update_field = "1", lambda *a: None
+    monkeypatch.setattr(song_requests, "_instance", SimpleNamespace(on_track_changed=lambda t: None))
+    monkeypatch.setattr(sm, "_media", SimpleNamespace(source=sm.AUTO))
+    poll("Two", "2")
+    assert fired == [("Two", "")]
+    poll("Three", "3")
+    poll("Two", "2")
+    assert fired[1:] == [("Three", "3"), ("Two", "2")]  # played again: that is a change
+
+
+def test_same_song_with_more_or_fewer_artists():
+    assert sm.same_song(("Two", "Band"), ("two ", "Band, Guest")) and sm.same_song(("Two", ""), ("Two", "Band"))
+    assert not sm.same_song(("Two", "Band"), ("Two", "Other")) and not sm.same_song(None, ("Two", "Band"))

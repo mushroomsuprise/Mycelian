@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import sys
 import threading
@@ -19,6 +20,7 @@ if str(HERE) not in sys.path:
 
 from _statistics_env import make_env, old_database  # noqa: E402
 from modules import viewer_conversion as vc  # noqa: E402
+from modules.community_stats import active  # noqa: E402
 from modules.statistics_insights import Insights, preset_range  # noqa: E402
 from modules.statistics_jobs import Context  # noqa: E402
 
@@ -125,6 +127,26 @@ def test_a_conversion_that_was_stopped_goes_on_at_the_next_start(env, monkeypatc
     assert vc.convert(again, threading.Event()) and vc.is_done(again)
     assert sum(v is None for _n, v in viewers_of(env)) == 1  # the app's own row
     assert leaders(again) == [("Ann", 5), ("Bob", 1)] and len(again.viewers) == 2
+
+
+def test_viewers_known_only_from_their_totals_are_not_new(env):
+    old_database(env.db, [])
+    conn = sqlite3.connect(env.db)
+    for name, category, data in (("OldFan", "chat.user_stats", {"first_seen": NOW - 400 * DAY, "last_seen": NOW - 300 * DAY}),
+                                 ("OldFan", "quotes.user_stats", {"first_seen": NOW - 350 * DAY, "last_seen": NOW - 200 * DAY}),
+                                 ("Winner", "giveaways.user_wins", {"wins": 2}), ("Odd", "chat.user_stats", ["x"])):
+        conn.execute("INSERT INTO user_lifetime VALUES (?, ?, ?, ?)", (name.lower(), category, name, json.dumps(data)))
+    conn.commit()
+    conn.close()
+    mgr = env.make()
+    assert vc.convert(mgr, threading.Event())
+    fan = mgr.viewers.find("oldfan")
+    assert (fan.first_seen, fan.last_seen) == (NOW - 400 * DAY, NOW - 200 * DAY)
+    for name in ("OldFan", "Winner", "Odd", "Somebody"):
+        mgr.increment_twitch_messages(name, user_id=f"id-{name}", login=name.lower())
+    mgr._flush_pending_events()
+    assert {name: new for name, _since, new in active(mgr, preset_range("7d"))} == {
+        "OldFan": False, "Winner": False, "Odd": False, "Somebody": True}
 
 
 def test_a_new_database_needs_no_copy(env):

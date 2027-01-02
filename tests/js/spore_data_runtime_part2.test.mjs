@@ -1059,6 +1059,62 @@ test("feed targets: stat card and progress bar values, max overrides", () => {
     assert.equal(s.doc.querySelector("#bar .spore-progress-fill").style.width, "50%");
 });
 
+test("a bar with no counter uses its own max and effect, and its first value is where it starts", () => {
+    const s = feedSetup('<div id="e"><i class="spore-progress-fill"></i></div>', { target: { id: "set_value" } });
+    const fill = s.doc.querySelector(".spore-progress-fill");
+    const reached = () => s.socket.emitted.filter((e) => e[0] === "goal_reached").length;
+    const bar = () => ({ elementId: "e", counter_id: "", max_kind: "fixed", max: 500, near_goal_threshold: 80, near_goal_effect: "shimmer" });
+    s.win.__sporeProgressBars = [bar()];
+    s.I.sporeUpdateAllProgressBars();
+    s.fire({ value: 100 });
+    assert.equal(fill.style.width, "20%");
+    assert.ok(!fill.classList.contains("spore-progress-near-shimmer"));
+    s.fire({ value: 400 });
+    assert.ok(fill.classList.contains("spore-progress-near-shimmer"));
+    assert.equal(reached(), 0);
+    s.fire({ value: 500 });
+    assert.equal(reached(), 1);
+    s.win.__sporeProgressBars = [bar()];
+    s.I.sporeUpdateAllProgressBars();
+    s.fire({ value: 500 });
+    assert.equal(reached(), 1, "a full bar after a refresh isn't a new goal");
+});
+
+test("Set the timer shows that time, also above a countdown's start, and runs down from it", () => {
+    const run = (spec, value) => {
+        const s = feedSetup('<span id="e"></span>', { target: { id: "timer_set" } });
+        s.win.__sporeTimers.e = Object.assign({ start_seconds: 300 }, spec);
+        s.win.sporeTimerStart("e");
+        s.fire({ value });
+        s.text = () => s.doc.getElementById("e").textContent;
+        s.finished = () => s.socket.emitted.filter((e) => e[0] === "timer_finished").length;
+        return s;
+    };
+    const down = run({ mode: "count_down" }, 60);
+    assert.equal(down.text(), "01:00");
+    down.clock.tick(59000);
+    assert.equal(down.text(), "00:01");
+    assert.equal(down.finished(), 0);
+    down.clock.tick(1250);
+    assert.equal(down.text(), "00:00");
+    assert.equal(down.finished(), 1);
+    const more = run({ mode: "count_down" }, 600);
+    assert.equal(more.text(), "10:00");
+    more.clock.tick(1000);
+    assert.equal(more.text(), "09:59");
+    more.clock.tick(600000);
+    assert.equal(more.finished(), 1);
+    const zero = run({ mode: "count_down" }, 0);
+    assert.equal(zero.text(), "00:00");
+    zero.clock.tick(250);
+    assert.equal(zero.finished(), 1);
+    const up = run({ mode: "count_up", limit_seconds: 90 }, 60);
+    assert.equal(up.text(), "01:00");
+    up.clock.tick(31000);
+    assert.equal(up.text(), "01:30");
+    assert.equal(up.finished(), 1);
+});
+
 test("feed targets: counters (by element id or element mapping) with item value or explicit delta", () => {
     const s = feedSetup('<span id="e"></span>', { target: { id: "counter_increment" } });
     s.win.__sporeCounterMeta.c = { elementId: "e", initial_value: 0 };
@@ -1114,7 +1170,7 @@ test("feed targets: timers, media, QR and embed", () => {
     assert.equal(s.win.__sporeTimers.e.running, false);
     s.feed.target = { id: "timer_set" };
     s.fire({ value: 12 });
-    assert.equal(s.doc.getElementById("e").textContent, "00:18");
+    assert.equal(s.doc.getElementById("e").textContent, "00:12");
     s.win.__sporeTimers.e.running = true;
     s.fire({ value: 1 });
     assert.ok(s.win.__sporeTimers.e.started_at != null);
@@ -1775,6 +1831,30 @@ test("Q&A card asks for the state on load, paints questions and the empty state"
     assert.ok(el.classList.contains("is-empty"));
     assert.equal(txt(".spore-qa-name"), "");
     assert.equal(txt(".spore-qa-count"), "");
+});
+
+test("blocks ask for their state again after a reconnect, and keep showing theirs while it is down", () => {
+    const html = pollHtml("") + '<div id="q" data-spore-type="qa_card"><i class="spore-qa-text"></i></div>' +
+        '<div id="v" data-spore-type="viewer_queue"></div><div id="a" data-spore-type="ad_countdown"></div>' +
+        '<div id="g" data-spore-type="song_queue"></div><div id="m" data-spore-type="trivia"></div>' +
+        '<div id="p" data-spore-type="prediction"></div>';
+    const s = setup({ html });
+    const requests = ["poll_request_state", "prediction_request_state", "qa_request_state", "minigame_request_state",
+        "viewer_queue_request_state", "song_requests_request_state", "ad_manager_request"];
+    const asked = () => requests.map((r) => s.socket.emitted.filter((e) => e[0] === r).length);
+    s.win.sporeInitWidgets();
+    assert.deepEqual(asked(), requests.map(() => 1));
+    const poll = s.doc.getElementById("pl");
+    s.socket._recv("poll_state", { template: "poll", status: "open", options: OPTS });
+    assert.equal(poll.style.display, "");
+    s.socket.disconnect();
+    s.clock.tick(5000);
+    assert.equal(poll.style.display, "", "nothing clears while only the connection is down");
+    s.socket.connect();
+    assert.deepEqual(asked(), requests.map(() => 2));
+    assert.equal(poll.style.display, "", "still there until Mycelian answers");
+    s.socket._recv("poll_sync", { template: "poll", status: "idle", options: [] });
+    assert.equal(poll.style.display, "none");
 });
 
 test("Q&A control actions go to the server", () => {

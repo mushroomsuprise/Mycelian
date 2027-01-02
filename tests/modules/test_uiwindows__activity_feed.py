@@ -317,6 +317,17 @@ def test_view_update_merges_patches(isolated, monkeypatch):
     assert snap["search"] == "q"
 
 
+def test_filter_or_search_goes_back_to_the_first_page(isolated):
+    vm = isolated.vm
+    vm.update({"page": 6})
+    assert vm.update({"filters": {"follows": True}})["page"] == 6  # nothing changed
+    assert vm.update({"filters": {"follows": False}})["page"] == 1
+    assert isolated.emitted[-1][1]["page"] == 1
+    vm.update({"page": 4})
+    assert vm.update({"search": "ann"})["page"] == 1
+    assert vm.update({"search": "bob", "page": 2})["page"] == 2
+
+
 def test_view_update_save_failure_notifies(isolated, monkeypatch):
     monkeypatch.setattr(isolated.vm, "save", lambda: False)
     isolated.vm.update({"condensed": True})
@@ -1099,6 +1110,51 @@ def test_accumulate_youtube_points_and_amounts():
     assert g["superchat"]["total_amount"] == 5.0 and g["supersticker"]["total_amount"] == 1000.5
     assert g["points:Hydrate"]["reward_name"] == "Hydrate" and "points:Dance" in g and "points:Unknown Reward" in g
     assert g["bits"]["total_amount"] == 1600 and g["donation"]["total_amount"] == 5.5
+
+
+def _kick_feed_alerts(monkeypatch, *events):
+    """Live feed alerts as the real Kick service builds them (alerts off: only the feed row)."""
+    from modules import kick_service
+
+    svc = kick_service.KickService()
+    svc.settings = kick_service.KickSettings(alerts_enabled=False)
+    monkeypatch.setattr(alertutils.alert_state_manager, "initialize", lambda: None)
+    monkeypatch.setattr(alertutils.alert_state_manager, "get_stored_alert_by_id", lambda alert_id: None)
+    return [feed.build_activity_feed_alert_payload(**svc.build_event(kind, info).payloads["alert"]["feed"])
+            for kind, info in events]
+
+
+def test_by_person_counts_kick_gifts_and_kicks_like_the_feed(monkeypatch):
+    alerts = _kick_feed_alerts(monkeypatch, ("gift", {"username": "kim", "count": 5, "gifted": []}),
+                               ("kicks", {"username": "kim", "amount": 500}))
+    assert [feed.feed_row_model(a)["filter"] for a in alerts] == ["giftsubs", "bits"]
+    groups, _ = acc(alerts)
+    (kim,) = feed.serialize_condensed_groups(groups)
+    assert [i["text"] for i in kim["items"]] == ["Gifted 5 Tier 1 subs", "Cheered 500 bits"]
+    assert kim["lines"] == ["Gifted 5 Tier 1 subs (1 month)!", "Gave 500 bits!"]
+    assert [t["text"] for t in kim["totals"]] == ["5 gifts", "500 bits"]
+    # An unrelated filter keeps them, their own filters drop them.
+    assert acc(alerts, dict(ALL, all=False, raids=False))[1] == ["ok", "ok"]
+    assert acc(alerts, dict(ALL, all=False, giftsubs=False))[1] == ["excluded", "ok"]
+    assert acc(alerts, dict(ALL, all=False, bits=False))[1] == ["ok", "excluded"]
+
+
+def test_by_person_keeps_the_currency_of_tips():
+    groups, _ = acc([
+        {"type": "Donation", "badge_type": "donation", "username": "eva", "donation_amount": 5.0, "currency": "EUR"},
+        {"type": "Donation", "badge_type": "donation", "username": "eva",
+         "stored_alert_data": {"donation_amount": "2.5", "currency": "eur"}},
+        {"type": "Super Chat", "badge_type": "superchat", "username": "eva", "donation_amount": 3, "currency": "GBP"},
+        {"type": "Donation", "badge_type": "donation", "username": "mix", "donation_amount": 5.0, "currency": "EUR"},
+        {"type": "Donation", "badge_type": "donation", "username": "mix", "donation_amount": 4.0, "currency": "USD"},
+        {"type": "Donation", "badge_type": "donation", "username": "old", "message": "old donated $3"},  # saved without one
+    ])
+    eva, mix, old = feed.serialize_condensed_groups(groups)
+    assert [i["text"] for i in eva["items"]] == ["Tipped €7.50", "Sent a Super Chat (£3.00)"]
+    assert eva["lines"] == ["Donated €7.50!", "Sent Super Chat (£3)!"]
+    assert [t["text"] for t in eva["totals"]] == ["€7.50", "£3.00"]
+    assert mix["items"][0]["text"] == "Tipped €5.00 + $4.00" and mix["totals"][0]["text"] == "€5.00 + $4.00"
+    assert old["items"][0]["text"] == "Tipped $3.00" and old["lines"] == ["Donated $3!"]
 
 
 def test_accumulate_raid_streak_and_errors():

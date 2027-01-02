@@ -381,7 +381,8 @@ def _item(entry: Dict[str, Any]) -> None:
         if entry.get("muted"):
             meta += '<span class="tag">Muted</span>'
         ui.html(f'<div class="ncx-meta">{meta}</div>', sanitize=False).classes("contents")
-        with ui.element("div").classes("ncx-tools"):
+        # The entry itself is clickable: a click on its buttons must not reach it too.
+        with ui.element("div").classes("ncx-tools").on("click", js_handler="(e) => e.stopPropagation()"):
             for index, action in enumerate(actions):
                 if action.get("kind") not in ("navigate", "call"):
                     continue

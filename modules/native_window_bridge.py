@@ -303,6 +303,25 @@ def _geometry_on_screen(geometry: dict) -> bool:
     return False
 
 
+def _place_at(x, y, width) -> dict:
+    """``create_window`` arguments that open a window at a saved position, or nothing when that
+    spot is on no connected screen (the system picks a place then)."""
+    if not _geometry_on_screen({"x": x, "y": y, "width": width}):
+        return {}
+    place = {"x": int(x), "y": int(y)}
+    if sys.platform != "win32":
+        import webview
+
+        # pywebview counts from a screen here: on macOS the one the user works on right now,
+        # on Linux the main one, which isn't at 0,0 with another screen to its left.
+        first = webview.screens[0]
+        place["screen"] = first
+        if sys.platform != "darwin":
+            place["x"] -= int(first.x)
+            place["y"] -= int(first.y)
+    return place
+
+
 def _position(window, x, y) -> tuple:
     """Where the window is, counted from the top left of the first screen.
 
@@ -370,13 +389,7 @@ class SideWindow:
         if options.get("background_color"):
             kwargs["background_color"] = options["background_color"]
         if options.get("x") is not None and options.get("y") is not None:
-            geometry = {"x": options["x"], "y": options["y"], "width": width}
-            if _geometry_on_screen(geometry):
-                kwargs["x"] = int(options["x"])
-                kwargs["y"] = int(options["y"])
-                if sys.platform == "darwin":
-                    # Otherwise macOS counts from the screen the user works on right now.
-                    kwargs["screen"] = webview.screens[0]
+            kwargs.update(_place_at(options["x"], options["y"], width))
 
         create = getattr(webview, _ORIG_CREATE_ATTR, None) or webview.create_window
         window = create(**kwargs)
@@ -386,7 +399,7 @@ class SideWindow:
         self._fullscreen_by_us = self._maximize_after = False
         self.geometry = {"width": width, "height": height}
         if "x" in kwargs:
-            self.geometry.update(x=kwargs["x"], y=kwargs["y"])
+            self.geometry.update(x=int(options["x"]), y=int(options["y"]))
         self._reported = dict(self.geometry)
 
         try:
@@ -587,6 +600,9 @@ def _create_window_with_tray_hooks(*args, **kwargs):
     orig = getattr(webview, _ORIG_CREATE_ATTR, None)
     if orig is None:
         raise RuntimeError("native_window_bridge: original create_window not installed")
+    if kwargs.get("x") is not None and kwargs.get("y") is not None:
+        place = _place_at(kwargs.pop("x"), kwargs.pop("y"), kwargs.get("width"))
+        kwargs.update(place)
     window = orig(*args, **kwargs)
     if window is not None:
         _attach_tray_hooks(window)

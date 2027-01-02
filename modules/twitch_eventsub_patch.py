@@ -4,7 +4,7 @@
 """
 MIT License — same as repository root.
 
-Runtime patches for twitchAPI gaps (EventSub payloads and sign-in scopes):
+Runtime patches for twitchAPI gaps (EventSub payloads, sign-in scopes and token refresh):
 
 1. ChannelChatNotificationData omits Twitch's ``watch_streak`` and ``modiversary``
    payload fields, so TwitchObject drops them during deserialization.
@@ -19,6 +19,8 @@ Runtime patches for twitchAPI gaps (EventSub payloads and sign-in scopes):
    viewer who hides their streak.
 6. AuthScope omits ``channel:manage:clips`` (Get Clips Download), so it could neither be
    requested nor recognised on a token.
+7. ``Twitch.refresh_used_token`` keeps its "a refresh is running" flag set when the refresh
+   fails, so every later refresh waits forever. The app token refresh does the same.
 
 https://dev.twitch.tv/docs/eventsub/eventsub-reference/#channel-chat-notification-event
 https://dev.twitch.tv/docs/eventsub/eventsub-subscription-types/#channelhype_trainbegin
@@ -30,6 +32,7 @@ https://dev.twitch.tv/docs/authentication/scopes/
 
 from __future__ import annotations
 
+import functools
 import logging
 from typing import Any, Awaitable, Callable, List, Optional
 
@@ -45,6 +48,7 @@ from twitchAPI.object.eventsub import (
     HypeTrainEndEvent,
     HypeTrainEvent,
 )
+from twitchAPI.twitch import Twitch
 from twitchAPI.type import AuthScope
 
 logger = logging.getLogger(__name__)
@@ -55,6 +59,7 @@ _HYPE_TRAIN_V2_PATCH_ATTR = "__mycelian_hype_train_v2_patched__"
 _CHAT_GIF_PATCH_ATTR = "__mycelian_chat_message_gif_patched__"
 _CUSTOM_POWER_UP_PATCH_ATTR = "__mycelian_bits_use_custom_power_up_patched__"
 _STREAK_MONTHS_PATCH_ATTR = "__mycelian_subscription_message_streak_patched__"
+_TOKEN_REFRESH_PATCH_ATTR = "__mycelian_token_refresh_patched__"
 
 
 class WatchStreakNoticeData(TwitchObject):
@@ -197,6 +202,33 @@ def ensure_auth_scope(name: str, value: str) -> AuthScope:
     type.__setattr__(AuthScope, name, member)
     logger.info("Patched twitchAPI AuthScope: added %s", value)
     return member
+
+
+def _release_flag_on_failure(refresh: Callable[[Twitch], Awaitable[None]], flag: str) -> Callable[[Twitch], Awaitable[None]]:
+    """*refresh*, but a failed or cancelled run clears *flag* when it was the one that set it."""
+
+    @functools.wraps(refresh)
+    async def wrapper(self: Twitch) -> None:
+        was_running = getattr(self, flag, False)
+        try:
+            await refresh(self)
+        except BaseException:
+            if not was_running:
+                setattr(self, flag, False)
+            raise
+
+    return wrapper
+
+
+def ensure_token_refresh_patch() -> None:
+    """Let twitchAPI refresh a token again after a refresh that failed (network drop, Twitch error)."""
+    if getattr(Twitch, _TOKEN_REFRESH_PATCH_ATTR, False):
+        return
+    Twitch.refresh_used_token = _release_flag_on_failure(  # type: ignore[method-assign]
+        Twitch.refresh_used_token, "_user_token_refresh_lock")
+    Twitch._refresh_app_token = _release_flag_on_failure(  # type: ignore[method-assign]
+        Twitch._refresh_app_token, "_app_token_refresh_lock")
+    setattr(Twitch, _TOKEN_REFRESH_PATCH_ATTR, True)
 
 
 def _merge_annotations(cls: type, extra: dict) -> None:

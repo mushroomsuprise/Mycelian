@@ -7,7 +7,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeWindow, loadScript, fire, plain } from "./helpers/env.mjs";
+import { makeWindow, loadScript, makeIo, readSource, run, fire, plain } from "./helpers/env.mjs";
 
 const FILE = "assets/default_assets/activity_feed.js";
 const NOW = 1_700_000_000; // FakeClock wall start, in seconds
@@ -709,6 +709,53 @@ test("filters menu: toggling, 'all', count badge, outside click closes, clear fi
     s.q('[data-a="clear-filters"]').click();
     assert.deepEqual(s.sent.at(-1), ["filter", { key: "all", value: true }]);
     assert.equal(s.f.r.search.value, "");
+});
+
+test("a filter or search change on a later page goes back to page 1", () => {
+    const s = feed();
+    s.f.set("settings", { page_limit: 2 });
+    s.f.set("live", Array.from({ length: 12 }, (_, i) => row({
+        id: "r" + i, alert_id: "a" + i, user: "U" + i, filter: i % 2 ? "bits" : "follows", ts: NOW - i })));
+    const first = () => s.qa(".afx-row .user")[0].textContent;
+    const open = (n) => { s.f.s.view.page = n; s.f.renderAll(); };
+    open(4);
+    assert.equal(first(), "U6");
+    s.q('[data-a="filters"]').click();
+    const box = s.q('[data-filter="follows"]');
+    box.checked = false;
+    fire(s.win, box, "change");
+    assert.equal(first(), "U1");
+    open(3);
+    s.f.r.search.value = "u";
+    fire(s.win, s.f.r.search, "input");
+    assert.equal(first(), "U1");
+    open(3);
+    fire(s.win, s.f.r.search, "input"); // same text: stays
+    assert.equal(first(), "U9");
+    s.f.s.view.filters.bits = false; // nothing left: the empty page offers to clear the filters
+    open(3);
+    s.q('[data-a="clear-filters"]').click();
+    assert.equal(first(), "U0");
+});
+
+test("OBS dock: follows the app again after Mycelian restarts (revisions start at 0)", () => {
+    const win = makeWindow();
+    win.document.body.innerHTML = '<div id="feedMount"></div>';
+    loadScript(win, FILE);
+    const socket = makeIo()("http://x");
+    win.MycelianOverlay = { connect: () => socket };
+    const html = readSource("templates/activity_feed.html");
+    run(win, [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((c) => c.includes("MycelianFeed.create")));
+    const dock = win.mycelianDockFeed;
+    socket.connect();
+    socket._recv("activity_feed_view", { mode: "feed", revision: 25, page: 1, filters: {} });
+    socket._recv("activity_feed_view", { mode: "person", condensed: true, revision: 24, filters: {} });
+    assert.equal(dock.mode(), "feed", "an older echo is still ignored");
+    socket.disconnect();
+    socket.connect();
+    socket._recv("activity_feed_view", { mode: "person", condensed: true, revision: 1, filters: { all: false, raids: false } });
+    assert.equal(dock.mode(), "person");
+    assert.equal(dock.s.view.filters.raids, false);
 });
 
 test("search input is debounced, Escape and the clear button empty it", () => {

@@ -348,7 +348,7 @@
     </div>
 
     <!-- Audio element for death sound -->
-    <audio id="deathAudio" preload="auto" loop="false">
+    <audio id="deathAudio" preload="auto">
         <source src="{{DeathSoundFile}}" type="audio/mpeg">
     </audio>
 
@@ -364,6 +364,14 @@
             minHP: {{ MinHP | tojson }}
         };
 
+        function normalizeExcludedUsers(raw) {
+            return String(raw == null ? '' : raw).split(',').map(function (u) {
+                return u.trim().replace(/^['"]+|['"]+$/g, '').toLowerCase();
+            }).filter(function (u) { return u.length > 0; });
+        }
+
+        var defaultAvatar = currentBoss.avatar;
+
         var gameSettings = {
             healingEnabled: {{ HealingEnabled| tojson }},
             maxHPIncreaseEnabled: {{ MaxHPIncreaseEnabled | tojson }},
@@ -374,7 +382,7 @@
                 tier3: {{ Tier3Damage | tojson }}
             },
             lowHPThreshold: {{ LowHPThreshold | tojson }},
-            excludedUsers: {{ ExcludedUsers | tojson }}.toLowerCase().split(',').map(u => u.trim()).filter(u => u.length > 0),
+            excludedUsers: normalizeExcludedUsers({{ ExcludedUsers | tojson }}),
             skipTestAlerts: {{ SkipTestAlerts | tojson }},
             processReplays: {{ ProcessReplays | tojson }},
             processTests: {{ ProcessTests | tojson }},
@@ -488,7 +496,8 @@
         // Handle Twitch API responses for avatar fetching
         socket.on('twitch-api-response', function (data) {
             console.log('Received twitch-api-response:', data);
-            if (data && data.requestId && data.requestId.startsWith('boss-avatar-')) {
+            // A reply about an earlier boss is too late to use
+            if (data && data.requestId === 'boss-avatar-' + currentBoss.name) {
                 if (data.success && data.data && data.data.data && data.data.data.length > 0) {
                     var userData = data.data.data[0];
                     if (userData.profile_image_url) {
@@ -593,7 +602,8 @@
 
         socket.on('bitboss_kill_boss', function (data) {
             console.log('Connector action: kill boss', data);
-            var newBossName = data.newBossName || 'New Boss';
+            var newBossName = (data && data.newBossName) || 'New Boss';
+            var damage = currentBoss.currentHP;
 
             // Force boss death
             currentBoss.name = newBossName;
@@ -602,7 +612,7 @@
             fetchBossAvatar(newBossName);
 
             // Animate death
-            animateHealthChange(-currentBoss.currentHP, true, currentBoss.name, currentBoss.avatar);
+            animateHealthChange(-damage, true, currentBoss.name, currentBoss.avatar);
 
             // Save state
             saveBossState();
@@ -1239,7 +1249,9 @@
             return true;
         }
 
+        // The default picture, until Twitch answers with the new boss's own
         function fetchBossAvatar(username, anonymous) {
+            currentBoss.avatar = defaultAvatar;
             if (!isTwitchUserLookupAllowed(username, anonymous)) {
                 console.log('Skipping avatar fetch for anonymous or invalid username:', username);
                 return;
@@ -1556,6 +1568,13 @@
                 bitbossContainer.style.backgroundColor = 'transparent';
                 bitbossContainer.style.padding = '0';
                 bitbossContainer.style.borderRadius = '0';
+            }
+
+            if (config.DefaultAvatar) {
+                defaultAvatar = config.DefaultAvatar;
+            }
+            if (config.ExcludedUsers !== undefined) {
+                gameSettings.excludedUsers = normalizeExcludedUsers(config.ExcludedUsers);
             }
 
             // Apply boss settings (only if no boss state has been loaded yet)

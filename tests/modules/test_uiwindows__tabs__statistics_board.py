@@ -83,6 +83,26 @@ def test_leaderboards_rank_viewers_and_open_them(ctx):
     run_tab(tab, check)
 
 
+def test_a_card_drops_its_subtitle_when_the_new_period_has_none(ctx, monkeypatch):
+    def best(q):
+        return CardData(facts=[("Best", "1", "")], sub="Best: Saturday") if q.rng.days > 1 else CardData()
+
+    specs = [CardSpec("best", "Best day", "star", "leaders", best), CardSpec("own", "Own", "star", "leaders", best, sub="What it is")]
+    monkeypatch.setattr(cards, "CARDS", specs)
+    monkeypatch.setattr("modules.statistics_layout.CARDS", specs)
+    tab = leaders(ctx)
+
+    async def check(user):
+        for key, usual in (("best", ""), ("own", "What it is")):
+            card = frame(tab, key)
+            assert card.sub.text == "Best: Saturday"
+            tab.board.change(card, range="today")
+            assert await until(lambda: not card.data.has_content)
+            assert card.sub.text == usual
+
+    run_tab(tab, check)
+
+
 def test_cards_are_read_on_a_worker_thread(ctx, monkeypatch):
     threads = []
     probe = CardSpec("probe", "Probe", "star", "leaders", lambda q: threads.append(threading.get_ident()) or CardData(), rows=3)

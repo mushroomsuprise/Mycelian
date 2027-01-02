@@ -192,8 +192,8 @@ class GamesTrackerSettingsTab:
         self._buffer = TrackerSettings.from_dict(self._loaded.to_dict())
         self.dirty = False
         b = self._buffer
-        for key, value in (("opt_psn", b.psn_enabled), ("opt_steam", b.steam_enabled), ("opt_stats", b.record_stats),
-                           ("opt_events", b.send_events), ("opt_backlog", b.backlog_section),
+        for key, value in (("opt_psn", b.psn_enabled), ("opt_steam", b.steam_enabled), ("opt_retro", b.retro_enabled),
+                           ("opt_stats", b.record_stats), ("opt_events", b.send_events), ("opt_backlog", b.backlog_section),
                            ("opt_sync", b.sync_minutes), ("opt_ttl", b.cover_ttl_days),
                            ("opt_missing", b.cover_missing_hours)):
             el = self.ui_elements.get(key)

@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 import pytest
 
 from modules import youtube as yt
-from modules.dataobjects import YouTubeData
+from modules.dataobjects import _SECRET_FIELDS, YouTubeData
 
 
 # --------------------------------------------------------------------------- fakes
@@ -42,7 +42,16 @@ class FakeState:
 
     def update_youtube_field(self, field, value):
         self.updates.append((field, value))
+        if field in _SECRET_FIELDS["youtube_data"] and not value:
+            return True  # a blank secret never replaces a stored one; clear_fields does that
         setattr(self.data, field, copy.deepcopy(value))
+        return True
+
+    def clear_fields(self, key, fields):
+        assert key == "youtube_data"
+        for name, value in fields.items():
+            setattr(self.data, name, value)
+        self.save_changes()
         return True
 
     def save_changes(self):

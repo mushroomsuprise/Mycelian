@@ -195,9 +195,16 @@ def test_probe_configured_services(monkeypatch):
             raise RuntimeError("x")
         return "ok"
 
+    fresh = []
+    monkeypatch.setattr(cm, "is_internet_available", lambda **k: fresh.append(("internet", k)))
+    monkeypatch.setattr(cm, "is_service_reachable", lambda key, **k: fresh.append((key, k)))
     monkeypatch.setattr(cst, "get_connection_status", status)
     cst.probe_configured_services(force=True)
     assert seen == ["internet", "twitch", "spotify", "webengine"]
+    # Forced ("Check again"): a new check, not the result kept from the last one.
+    assert fresh == [(key, {"force": True}) for key in ("internet", "twitch", "spotify")]
+    cst.probe_configured_services()
+    assert len(fresh) == 3
 
 
 def test_probe_configured_services_skips_internet_when_rate_limited(monkeypatch):

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +30,7 @@ def target(channel_id):
 class Bot:
     def __init__(self, server, monkeypatch) -> None:
         self.server = server
+        self.monkeypatch = monkeypatch
         self.data = DiscordData(listen_messages=True, listen_members=True)
         self.events = []
         self.intents_notices = []
@@ -150,3 +152,29 @@ def test_it_resumes_when_discord_asks_for_a_reconnect(bot):
     wait_until(lambda: bot.server.resumed and bot.service.is_connected(), what="the resumed session")
     bot.server.message()
     assert bot.next_event()[1]["message"] == "Supa Hot"
+
+
+def test_switches_turned_off_count_without_a_reconnect(bot):
+    bot.connect()
+    bot.data = DiscordData(listen_messages=False, listen_members=False)  # Save
+    bot.server.message(id="1", content="hi")
+    bot.server.event("GUILD_MEMBER_ADD", bot.server.data["member_add"])
+    bot.server.message(id="2", content="hi")
+    time.sleep(0.3)
+    assert bot.events == []
+    bot.data = DiscordData(listen_messages=True, chatbot_events_enabled=True)
+    used = []
+    bot.monkeypatch.setattr(ds, "_emit_discord_event", lambda kind, fields, data=None: used.append(data.chatbot_events_enabled))
+    bot.server.message(id="3", content="hi")
+    wait_until(lambda: used, what="the message")
+    assert used == [True]
+
+
+def test_messages_turned_on_later_wait_for_a_reconnect(bot):
+    """Discord leaves the text out until the login asks for it."""
+    bot.data = DiscordData()
+    bot.connect()
+    bot.data = DiscordData(listen_messages=True)
+    bot.server.message(id="1", content="")
+    time.sleep(0.3)
+    assert bot.events == []

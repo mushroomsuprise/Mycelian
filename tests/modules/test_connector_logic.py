@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import random
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -208,6 +209,43 @@ def test_global_variables_survive_a_failed_read(monkeypatch):
     assert writes[-1] == {"deaths": 7, "keep": "me", "new": "x"}
     if g._timer is not None:
         g._timer.cancel()
+
+
+def test_a_variable_that_keeps_changing_is_still_saved(monkeypatch, store):
+    """A counter that changes more often than the save delay used to be written only once it was quiet."""
+    monkeypatch.setattr(gv, "SAVE_DELAY_S", 0.08)
+    monkeypatch.setattr(gv, "MAX_SAVE_WAIT_S", 0.3)
+    g = gv.GlobalVariables()
+    end = time.monotonic() + 1.0
+    while time.monotonic() < end:
+        g.change("hits", "add", 1)
+        time.sleep(0.01)
+        if gv.DB_PATH in store:
+            break
+    g._timer and g._timer.cancel()
+    assert store.get(gv.DB_PATH, {}).get("hits", 0) > 1
+
+
+def test_a_counter_changed_while_the_stored_value_is_unknown_keeps_counting_from_it(monkeypatch):
+    state = {"ok": False}
+    stored = {"deaths": 7, "wins": 3}
+    monkeypatch.setattr(database_manager, "get_data_checked",
+                        lambda path: (dict(stored), True) if state["ok"] else ({}, False))
+    monkeypatch.setattr(database_manager, "set_data", lambda path, value: (stored.clear(), stored.update(value)) and True)
+    monkeypatch.setattr(database_manager, "update_data", lambda path, value: stored.update(value) or True)
+    monkeypatch.setattr(gv, "SAVE_DELAY_S", 3600.0)
+    g = gv.GlobalVariables()
+    g.change("deaths", "add", 2)
+    g.change("deaths", "subtract", 1)
+    g.change("wins", "reset")
+    g.save_now()
+    assert stored["deaths"] == 7
+    state["ok"] = True
+    g._retry_at = 0.0
+    assert g.get("deaths") == 8 and g.get("wins") == 0
+    g.save_now()
+    assert stored == {"deaths": 8, "wins": 0}
+    g._timer and g._timer.cancel()
 
 
 @pytest.mark.parametrize("raw,expected", [

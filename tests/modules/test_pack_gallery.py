@@ -383,3 +383,10 @@ def test_the_tool_and_the_app_note_the_same(env, tmp_path):
     ours, theirs = tp.read_pack(str(env.tmp / "odd.zip")).notes, tool.inspect(data)["notes"]
     for text in ("HTML", "another web page", "commands to Twitch", "evil.example"):
         assert any(text in n for n in ours) and any(text in n for n in theirs), text
+
+
+def test_the_tool_mentions_a_control_button_that_changes_something_on_twitch(env):
+    button = {"type": "button", "id": "b", "label": "Go", "action": "twitch", "request": {"endpoint": "channels", "method": "PATCH"}}
+    shared = model("neon", dynamic_controls={"elements": [button]})
+    notes = tool.inspect(packed(env, {"templates/0/model.json": json.dumps(shared)}))["notes"]
+    assert notes == ["neon: sends commands to Twitch from the user's account"]

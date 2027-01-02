@@ -874,3 +874,21 @@ def test_build_status_variants(env):
         assert tab.ui_elements["disconnect_button"].visible is False
 
     run_ui(_build(env, tabs), check)
+
+
+def test_disconnecting_keeps_unsaved_edits(env):
+    env.state.data = DiscordData(bot_token="tok", bot_username="Bot")
+    tab = loaded_tab(env)
+    tab._handle_disconnect()
+    fire(env)
+    assert tab.has_unsaved_changes() is False
+    tab._set("go_live_message", "We are live!")
+    tab.buffer.go_live_channels = [{"guild_id": "1", "channel_id": "2"}]
+    env.state.data.bot_username = ""
+    tab._handle_disconnect()
+    fire(env)
+    assert tab.has_unsaved_changes() and tab.buffer.bot_username == ""
+    tab.save()
+    assert env.state.data.go_live_message == "We are live!" and env.state.data.bot_token == "tok"
+    assert env.state.data.go_live_channels == [{"guild_id": "1", "channel_id": "2"}]
+    assert tab.has_unsaved_changes() is False

@@ -538,6 +538,10 @@ def _process_alert(alert: AlertObj):
         # Copy for JSON serialization; the AlertObj itself stays unchanged.
         alert_data = dict(vars(alert))
         _drop_missing_alert_audio(alert_data)
+        if str(alert_data.get("alert_type") or "").startswith("hype_train"):
+            # The names overlay rules use, as instant alerts send them.
+            alert_data.setdefault("level", alert_data.get("hype_train_level"))
+            alert_data.setdefault("total", alert_data.get("hype_train_total"))
         try:
             from . import alert_rules
 

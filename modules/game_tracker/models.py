@@ -40,6 +40,13 @@ def grade_counts(raw: Any) -> Dict[str, int]:
     return {g: _int(raw.get(g)) for g in GRADES}
 
 
+def percent_done(done: int, total: int) -> int:
+    """Whole percent, and 100 only when nothing is missing (199 of 200 is 99)."""
+    if total <= 0:
+        return 0
+    return 100 if done >= total else min(99, round(done * 100 / total))
+
+
 @dataclass
 class TrackedGame:
     """One game in the library. PSN games keep per-grade counts; the other platforms keep which achievements are unlocked."""
@@ -117,6 +124,8 @@ class TrackedGame:
         game.defined = grade_counts(game.defined) if game.platform == PSN else dict(game.defined or {})
         game.unlocked_ids = [str(x) for x in (game.unlocked_ids or [])]
         game.progress = max(0, min(100, _int(game.progress)))
+        if game.platform != PSN and game.progress == 100 and len(game.unlocked_ids) < game.total_achievements:
+            game.progress = 99  # saved by a version that rounded 199 of 200 up
         return game
 
     def public(self) -> Dict[str, Any]:

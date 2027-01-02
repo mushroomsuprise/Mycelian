@@ -32,9 +32,9 @@ def env(monkeypatch, tmp_path):
 
 REWARD = {
     "id": "reward-1", "title": "Hydrate", "cost": 500, "is_enabled": False, "is_user_input_required": True,
-    "prompt": "Why?", "max_per_stream": {"is_enabled": True, "max_per_stream": 3},
-    "max_per_user_per_stream": {"is_enabled": True, "max_per_user_per_stream": 2},
-    "global_cooldown": {"is_enabled": True, "global_cooldown_seconds": 90},
+    "prompt": "Why?", "max_per_stream_setting": {"is_enabled": True, "max_per_stream": 3},
+    "max_per_user_per_stream_setting": {"is_enabled": True, "max_per_user_per_stream": 2},
+    "global_cooldown_setting": {"is_enabled": True, "global_cooldown_seconds": 90},
     "should_redemptions_skip_request_queue": False,
 }
 
@@ -317,6 +317,29 @@ def test_load_point_reward_with_local_settings(env):
     assert els["delete_btn"].visible is True
     env.run_scheduled()  # forced input refreshes
     assert els["gif_dir_input"].value == "/g/"
+
+
+def test_reward_limits_from_twitch_are_kept_by_the_next_save(env):
+    from modules import twitch
+
+    E.make_form("points", "reward-1")
+    env.twitch.rewards["reward-1"] = REWARD
+    al.load_point_reward_settings("points", "reward-1")
+    sent = twitch._convert_ui_to_api_format(al.build_twitch_reward_payload_from_ui("points"))
+    assert (sent["is_max_per_stream_enabled"], sent["max_per_stream"]) == (True, 3)
+    assert (sent["is_max_per_user_per_stream_enabled"], sent["max_per_user_per_stream"]) == (True, 2)
+    assert (sent["is_global_cooldown_enabled"], sent["global_cooldown_seconds"]) == (True, 90)
+
+
+@pytest.mark.parametrize("clicked, asks_again", [(True, True), (False, False)])
+def test_refresh_button_asks_twitch_again_about_channel_points(env, monkeypatch, clicked, asks_again):
+    from modules import twitch
+
+    forgotten = []
+    monkeypatch.setattr(twitch, "forget_channel_points_access", lambda: forgotten.append(1))
+    E.make_form("points")
+    al.load_twitch_point_rewards(user_initiated=clicked)
+    assert bool(forgotten) is asks_again
 
 
 def test_load_point_reward_defaults_without_local(env):

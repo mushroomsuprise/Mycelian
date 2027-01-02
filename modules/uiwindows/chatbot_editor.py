@@ -399,6 +399,7 @@ class ChatbotEditor(EditorSteps):
         manager = get_manager()
         self.existing = (manager.get_command(item_id) if kind == "command" else manager.get_event(item_id)) if item_id else None
         self.state = state_from_item(kind, self.existing, item_id)
+        self._count_shown = self.state.counter_value  # chat can count on while this is open
         if self.state.is_new and kind == "event":
             self.state.reply_targets = ["twitch"]
         self._baseline = ""
@@ -1415,7 +1416,7 @@ class ChatbotEditor(EditorSteps):
                     ok = manager.add_command(item)
                 else:
                     # Keep live counters/usage unless the user edited the count here.
-                    counter_edited = s.counter_value != int(getattr(self.existing, "counter_value", 0) or 0)
+                    counter_edited = s.counter_value != self._count_shown
                     ok = manager.update_command(s.item_id, item, keep_runtime=not counter_edited)
             else:
                 ok = manager.add_event(item) if s.is_new else manager.update_event(s.item_id, item)

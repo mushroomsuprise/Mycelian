@@ -35,6 +35,8 @@ The credentials are stored encrypted in a separate JSON configuration file.
 import json
 import logging
 import os
+import shutil
+import time
 from pathlib import Path
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, asdict
@@ -93,6 +95,9 @@ class APICredentialsManager:
             self.config_path = Path(config_path)
         self._credentials: Optional[APICredentials] = None
         self._initialized = False
+        # Why the stored credentials aren't in memory: "" (they are), "unreadable" (locked or
+        # not allowed; nothing is saved over them) or "damaged" (a copy is kept on the next save).
+        self._load_problem = ""
         self._save_lock = HubSafeLock()
 
     def initialize(self) -> bool:
@@ -112,7 +117,8 @@ class APICredentialsManager:
                 self._credentials = self._create_empty_credentials()
                 self._save_credentials()
 
-            self._initialized = True
+            # Still unreadable: every later use tries to read the file again.
+            self._initialized = self._load_problem != "unreadable"
             logger.info("API credentials initialized successfully")
             return True
 
@@ -171,11 +177,28 @@ class APICredentialsManager:
             )
 
             logger.debug("Loaded API credentials from file")
+            self._load_problem = ""
             return credentials
 
         except Exception as e:
             logger.error(f"Error loading credentials from {self.config_path}: {str(e)}")
-            logger.info("Creating empty credentials due to load failure")
+            logger.info("Using empty credentials due to load failure")
+            self._load_problem = "unreadable" if isinstance(e, OSError) else "damaged"
+            if self._load_problem == "unreadable":
+                message = "Mycelian can't sign in to your services without them. They aren't changed or lost."
+                hint = "Close other programs that may have the file open, then restart Mycelian."
+            else:
+                message = "The file is damaged, so the client IDs and secrets in it can't be used."
+                hint = "Enter them again in Settings. Mycelian keeps a copy of the damaged file when you save."
+            notify_critical(
+                message,
+                source="app",
+                title="Couldn't read your saved API keys",
+                hint=hint,
+                details=f"{self.config_path}: {e}",
+                dedupe_key="api_creds:load_failed",
+                dedupe_cooldown_sec=3600,
+            )
             return self._create_empty_credentials()
 
     def _create_empty_credentials(self) -> APICredentials:
@@ -195,6 +218,9 @@ class APICredentialsManager:
                 logger.error("No credentials to save")
                 return False
 
+            if self._load_problem == "unreadable":
+                raise OSError("The saved API keys couldn't be read first, so they weren't replaced.")
+
             # Update timestamp
             from datetime import datetime
 
@@ -203,6 +229,11 @@ class APICredentialsManager:
 
                 # Create directory if it doesn't exist
                 self.config_path.parent.mkdir(parents=True, exist_ok=True)
+
+                if self._load_problem == "damaged" and self.config_path.exists():
+                    stamp = time.strftime("%Y%m%d-%H%M%S")
+                    shutil.copy2(self.config_path, self.config_path.with_name(f"{self.config_path.name}.damaged-{stamp}"))
+                self._load_problem = ""
 
                 credentials_dict = asdict(self._credentials)
                 tmp_path = self.config_path.with_name(self.config_path.name + ".tmp")
@@ -231,7 +262,8 @@ class APICredentialsManager:
                 "Your API keys weren't saved, so they'll be lost when Mycelian restarts.",
                 source="files",
                 title="Couldn't save your API keys",
-                hint="Check that the Mycelian data folder is writable and the disk isn't full, then save again.",
+                hint="Check that no other program has the file open, the Mycelian data folder is writable and "
+                "the disk isn't full, then save again.",
                 details=f"{self.config_path}: {e}",
                 dedupe_key="api_creds:save_failed",
                 dedupe_cooldown_sec=600,

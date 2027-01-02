@@ -11,28 +11,43 @@ type ToggleAlertsSettings = {
 	serverUrl?: string;
 };
 
+/** What one key on a Stream Deck shows. The action can be placed several times. */
+type KeyState = {
+	timer: NodeJS.Timeout | null;
+	status: 'ACTIVE' | 'PAUSED' | 'ERROR' | null;
+	pollFailures: number; // Consecutive polling errors
+};
+
 /**
  * An action class that toggles alert playback in the Mycelian app via HTTP requests.
  */
 @action({ UUID: "com.mushroomsuprise.mycelian.togglealerts" })
 export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
-	private pollingTimer: NodeJS.Timeout | null = null;
+	private keys = new Map<string, KeyState>();
 	private readonly POLLING_INTERVAL = 12000; // Poll for external pause changes
-	private lastKnownStatus: 'ACTIVE' | 'PAUSED' | 'ERROR' | null = null;
-	private pollFailures = 0; // Consecutive polling errors
+
+	private key(id: string): KeyState {
+		let key = this.keys.get(id);
+		if (!key) {
+			key = { timer: null, status: null, pollFailures: 0 };
+			this.keys.set(id, key);
+		}
+		return key;
+	}
 
 	/**
 	 * Start polling the server for status updates
 	 */
 	private startPolling(serverConfig: { host: string; port: number }, action: any): void {
 		// Clear any existing timer
-		this.stopPolling();
-		this.pollFailures = 0;
+		this.stopPolling(action.id);
+		const key = this.key(action.id);
+		key.pollFailures = 0;
 
 		console.log(`Starting status polling for ${serverConfig.host}:${serverConfig.port}`);
 
 		// Start polling
-		this.pollingTimer = setInterval(async () => {
+		key.timer = setInterval(async () => {
 			await this.pollStatus(serverConfig, action);
 		}, this.POLLING_INTERVAL);
 	}
@@ -40,10 +55,11 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 	/**
 	 * Stop polling the server
 	 */
-	private stopPolling(): void {
-		if (this.pollingTimer) {
-			clearInterval(this.pollingTimer);
-			this.pollingTimer = null;
+	private stopPolling(id: string): void {
+		const key = this.keys.get(id);
+		if (key?.timer) {
+			clearInterval(key.timer);
+			key.timer = null;
 			console.log('Stopped status polling');
 		}
 	}
@@ -52,6 +68,7 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 	 * Poll the server for current status and update if changed
 	 */
 	private async pollStatus(serverConfig: { host: string; port: number }, action: any): Promise<void> {
+		const key = this.key(action.id);
 		try {
 			const response = await mycelianFetch(serverConfig, "/api/streamdeck/get_pause_status");
 
@@ -61,12 +78,12 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 
 			const result = await response.json() as { paused: boolean; success: boolean; message: string };
 			const currentStatus = result.paused ? 'PAUSED' : 'ACTIVE';
-			this.pollFailures = 0;
+			key.pollFailures = 0;
 
 			// Only update if status has actually changed
-			if (this.lastKnownStatus !== currentStatus) {
-				console.log(`Status changed from ${this.lastKnownStatus} to ${currentStatus}`);
-				this.lastKnownStatus = currentStatus;
+			if (key.status !== currentStatus) {
+				console.log(`Status changed from ${key.status} to ${currentStatus}`);
+				key.status = currentStatus;
 
 				const title = `TGL ALERTS\n${currentStatus}`;
 				await action.setTitle(title);
@@ -74,14 +91,14 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 
 		} catch (error) {
 			// Only log polling errors if we're not already in error state to avoid spam
-			if (this.lastKnownStatus !== 'ERROR') {
+			if (key.status !== 'ERROR') {
 				console.warn('Polling error (will retry):', error);
 			}
 
 			// If we get multiple polling errors, show error state
-			this.pollFailures++;
-			if (!this.lastKnownStatus || this.lastKnownStatus === 'ERROR' || this.pollFailures >= 2) {
-				this.lastKnownStatus = 'ERROR';
+			key.pollFailures++;
+			if (!key.status || key.status === 'ERROR' || key.pollFailures >= 2) {
+				key.status = 'ERROR';
 				const title = "TGL ALERTS\nERROR";
 				try {
 					await action.setTitle(title);
@@ -113,7 +130,8 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 	 * We stop polling to avoid unnecessary network requests.
 	 */
 	override async onWillDisappear(ev: WillDisappearEvent<ToggleAlertsSettings>): Promise<void> {
-		this.stopPolling();
+		this.stopPolling(ev.action.id);
+		this.keys.delete(ev.action.id);
 	}
 
 	/**
@@ -141,8 +159,9 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 			const result = await response.json() as { paused: boolean; success: boolean; message: string };
 
 			// Update our internal status tracking and button title
-			this.lastKnownStatus = result.paused ? 'PAUSED' : 'ACTIVE';
-			const title = `TGL ALERTS\n${this.lastKnownStatus}`;
+			const status = result.paused ? 'PAUSED' : 'ACTIVE';
+			this.key(ev.action.id).status = status;
+			const title = `TGL ALERTS\n${status}`;
 			await ev.action.setTitle(title);
 
 			// Restart polling after manual toggle to ensure we catch the change immediately
@@ -151,7 +170,8 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 
 		} catch (error) {
 			console.error('Failed to toggle alerts:', error);
-			// Show error state
+			// Show error state; remembered, so the next poll that works puts the status back
+			this.key(ev.action.id).status = 'ERROR';
 			await ev.action.setTitle(titleForError(error, "TGL ALERTS\nERROR"));
 		}
 	}
@@ -195,7 +215,7 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 				status = result.paused ? "PAUSED" : "ACTIVE";
 
 				// Update our internal status tracking
-				this.lastKnownStatus = status;
+				this.key(ev.action.id).status = status;
 			}
 
 			// Update button title with fixed "TOGGLE ALERTS" header and status below
@@ -205,7 +225,7 @@ export class ToggleAlerts extends SingletonAction<ToggleAlertsSettings> {
 		} catch (error) {
 			console.error('Failed to get pause status:', error);
 			const errorStatus = 'ERROR';
-			this.lastKnownStatus = errorStatus;
+			this.key(ev.action.id).status = errorStatus;
 			const title = `TGL ALERTS\n${errorStatus}`;
 			await ev.action.setTitle(title);
 		}

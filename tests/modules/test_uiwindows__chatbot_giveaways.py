@@ -6,7 +6,9 @@ A real GiveawayManager with saving, overlay events and chat announcements faked 
 
 from __future__ import annotations
 
+import asyncio
 import sys
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -147,6 +149,15 @@ def mount(env, check):
 
     run_ui(build, go)
     return holder["panel"]
+
+
+async def until(ready):
+    """Wait for a draw or announcement, which runs beside the window."""
+    for _ in range(200):
+        if ready():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("still waiting")
 
 
 # --------------------------------------------------------------------------- helpers
@@ -456,6 +467,7 @@ def test_draw_flow_and_last_draw_card(env, monkeypatch):
 
     async def check(user, panel):
         user.find("Draw 2 winners").click()
+        await until(lambda: env.notes)
         assert env.notes[-1] == ("Drew 2 winners", {"type": "success", "source": "chatbot"})
         text = html_text(panel.root)
         assert "Last draw" in label_texts(panel.root)
@@ -468,7 +480,9 @@ def test_draw_flow_and_last_draw_card(env, monkeypatch):
         assert "Entries closed · winners drawn" in text and "Ann, Bob won!" in text
         assert "1 entrant left in the pool" in text
         assert has_button(panel.root, "Draw 2 more")
+        said = len(env.notes)
         user.find("Announce again").click()
+        await until(lambda: len(env.notes) > said)
         assert env.notes[-1] == ("Announced again.", {"type": "success", "source": "chatbot"})
         user.find("Copy names").click()
         assert env.clip[-1] == "Ann, Bob"
@@ -500,22 +514,54 @@ def test_draw_single_winner_again_and_won_marker(env, monkeypatch):
 def test_draw_failures(env):
     async def check(user, panel):
         with user.client:
-            panel._draw()
+            await panel._draw()
         assert env.notes[-1] == ("Pool is empty.", {"type": "info", "source": "chatbot", "title": "No winners drawn"})
         await user.should_see("Pool is empty.")
         enter(env.gm, "1", "Ann")
         env.announce_ok = False
         panel.preview = None
         with user.client:
-            panel._draw()
+            await panel._draw()
         msg, kw = env.notes[-1]
         assert msg == "Drew 1 winner, but the chat announcement didn't send."
         assert "Failed to send announcement" in kw["details"]
         text = html_text(panel.root)
         assert "the chat announcement didn&#x27;t send" in text
         assert "but the chat announcement failed" in text
+        said = len(env.notes)
         user.find("Announce again").click()
+        await until(lambda: len(env.notes) > said)
         assert env.notes[-1][1]["title"] == "Giveaway announcement didn't send"
+
+    mount(env, check)
+
+
+@pytest.mark.parametrize("button", ["Draw winner", "Announce again"])
+def test_a_slow_announcement_does_not_freeze_the_window(env, monkeypatch, button):
+    env.gm.update_config({"keyword": "!go"})
+    enter(env.gm, "1", "Ann")
+    enter(env.gm, "2", "Bob")
+    if button == "Announce again":
+        env.gm.draw_winners()
+    env.sent.clear()
+    answer = threading.Event()
+    monkeypatch.setattr(chatbot, "send_chatbot_announcement",
+                        lambda text, color="primary": env.sent.append(text) or answer.wait(3))
+
+    async def check(user, panel):
+        try:
+            started = time.monotonic()
+            user.find(button).click()
+            await until(lambda: env.sent)
+            panel._tick()  # the page keeps updating, and a second click doesn't draw or announce twice
+            user.find("Draw again" if button == "Draw winner" else button).click()
+            await asyncio.sleep(0.05)
+            assert time.monotonic() - started < 2 and len(env.sent) == 1 and not env.notes
+        finally:
+            answer.set()
+        await until(lambda: env.notes)
+        assert [note[1]["type"] for note in env.notes] == ["success"]
+        assert env.gm.get_pool_size() == 1
 
     mount(env, check)
 
@@ -523,7 +569,7 @@ def test_draw_failures(env):
 def test_announce_again_without_winners(env, monkeypatch):
     async def check(user, panel):
         with user.client:
-            panel._announce_again()
+            await panel._announce_again()
         assert env.notes[-1] == ("No winners to announce yet.", {"type": "info", "source": "chatbot"})
 
     mount(env, check)

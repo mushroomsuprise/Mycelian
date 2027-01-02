@@ -549,7 +549,15 @@
                 "description": "Clear the custom title and turn Show Category back on.",
                 "button_text": "Clear",
                 "action": "clear_manual_title",
-                "data": {}
+                "data": {
+                    "show_category": true
+                },
+                "persist": {
+                    "target_element_id": "ShowCategory",
+                    "value_key": "show_category",
+                    "value_type": "bool",
+                    "sync_dynamic_value": false
+                }
             },
             {
                 "type": "button",

@@ -470,6 +470,19 @@ def test_connection_pool_reuses_and_caps_connections(mgr):
     assert len(mgr._stats_db_pool) == 3
 
 
+def test_a_connection_with_a_failed_write_comes_back_clean(mgr):
+    conn = mgr._get_stats_db_connection(flush_events=False)
+    conn.execute("CREATE TABLE IF NOT EXISTS pool_check (v)")
+    conn.commit()
+    conn.execute("INSERT INTO pool_check VALUES (1)")  # the write after it failed, so no commit
+    assert conn.in_transaction
+    mgr._return_stats_db_connection(conn)
+    again = mgr._get_stats_db_connection(flush_events=False)
+    assert again is conn and not conn.in_transaction
+    assert conn.execute("SELECT COUNT(*) FROM pool_check").fetchone()[0] == 0
+    mgr._return_stats_db_connection(again)
+
+
 def test_no_connection_when_statistics_are_off(mgr, monkeypatch):
     monkeypatch.setattr(mgr, "_stats_db_initialized", False)
     assert mgr._get_stats_db_connection() is None

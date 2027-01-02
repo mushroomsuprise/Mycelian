@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 from dataclasses import asdict
@@ -94,12 +95,51 @@ def test_initialize_loads_existing_filters_unknown(mgr):
     assert mgr.get_credentials().chatbot_client_id == "cb"
 
 
-def test_load_bad_json_returns_empty(mgr):
+def test_load_bad_json_returns_empty(mgr, notes):
     mgr.config_path.parent.mkdir(parents=True)
     mgr.config_path.write_text("{oops")
     creds = mgr._load_credentials()
     assert creds.twitch_client_id == ""
     assert creds.last_updated
+
+
+def test_keys_in_a_damaged_file_are_reported_and_kept_aside(mgr, notes):
+    mgr.config_path.parent.mkdir(parents=True)
+    mgr.config_path.write_text("{oops")
+    assert mgr.initialize()
+    assert notes[-1]["dedupe_key"] == "api_creds:load_failed"
+    assert mgr.config_path.read_text() == "{oops"
+    assert mgr.update_twitch_credentials("new-id", "new-secret")
+    assert mgr.get_twitch_credentials() == {"client_id": "new-id", "client_secret": "new-secret"}
+    kept = list(mgr.config_path.parent.glob("api_credentials.json.damaged-*"))
+    assert [p.read_text() for p in kept] == ["{oops"]
+    assert mgr.update_twitch_credentials("newer-id")
+    assert len(list(mgr.config_path.parent.iterdir())) == 2  # one copy, not one per save
+
+
+def test_keys_in_a_locked_file_are_never_replaced(mgr, notes, monkeypatch):
+    assert mgr.update_twitch_credentials("my-id", "my-secret")
+    stored = mgr.config_path.read_text()
+    mine = {"client_id": "my-id", "client_secret": "my-secret"}
+    again = acm.APICredentialsManager(str(mgr.config_path))
+    real_open, locked = io.open, {"on": True}
+
+    def open_(path, mode="r", *args, **kwargs):  # every way Python reads a file ends here
+        if locked["on"] and "r" in mode and str(path) == str(mgr.config_path):
+            raise PermissionError("in use by another program")
+        return real_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", open_)
+    monkeypatch.setattr(io, "open", open_)
+    assert again.get_twitch_credentials() == {"client_id": "", "client_secret": ""}
+    assert notes[-1]["dedupe_key"] == "api_creds:load_failed"
+    assert not again.update_streamlabs_credentials("sl-id", "sl-secret")
+    assert notes[-1]["dedupe_key"] == "api_creds:save_failed"
+    locked["on"] = False
+    assert mgr.config_path.read_text() == stored
+    assert again.get_twitch_credentials() == mine  # read again as soon as it can be
+    assert again.update_streamlabs_credentials("sl-id", "sl-secret")
+    assert again.get_twitch_credentials() == mine
 
 
 def test_initialize_failure_notifies(mgr, notes, monkeypatch):

@@ -19,6 +19,7 @@ from modules.poll_manager import (
     sender_can_start_poll,
 )
 from modules.statistics_manager import StatisticsData, StatisticsManager
+from modules.viewer_directory import ViewerDirectory
 
 
 def _open_poll() -> PollManager:
@@ -245,7 +246,9 @@ class PollStatisticsTests(unittest.TestCase):
         stats = StatisticsManager.__new__(StatisticsManager)
         stats.data = StatisticsData()
         stats._data_lock = threading.RLock()
+        stats.viewers = ViewerDirectory(outer=stats._data_lock)
         stats._stats_db_initialized = False
+        stats._lifetime_resident = set()
         stats._STATS_SYSTEM_USERNAME = "__system__"
         stats.record_poll_finished(
             [
@@ -353,7 +356,7 @@ class PollReloadTests(unittest.TestCase):
     def test_permanent_poll_always_reloads(self):
         manager = PollManager(persist=False)
         now, raw = self._stored(
-            store_data=True, duration=0, ends_at=time.time() - 50, votes={"a": 5, "b": 1}
+            store_data=True, duration=0, ends_at=None, votes={"a": 5, "b": 1}
         )
         manager._apply_stored(raw, now, schedule=False)
         snapshot = manager.get_overlay_state("poll")

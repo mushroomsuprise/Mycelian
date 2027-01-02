@@ -409,25 +409,6 @@ class DatabaseSettings:
         pass
 
 
-def _apply_database_connection_settings(temp_db_settings: "DatabaseSettings") -> None:
-    """Apply connection fields from DatabaseSettings without changing live database_type.
-
-    ``config.json`` remains the source of truth for which backend is active.
-    """
-    from . import database_manager
-
-    database_manager.database_manager.update_config(
-        sql_database_path=temp_db_settings.sql_database_path,
-        firebase_service_account_path=temp_db_settings.firebase_service_account_path,
-        firebase_database_url=temp_db_settings.firebase_database_url,
-        mongodb_connection_string=temp_db_settings.mongodb_connection_string,
-        mongodb_database_name=temp_db_settings.mongodb_database_name,
-        streamer_name="mycelian",
-        connection_timeout=temp_db_settings.connection_timeout,
-        retry_attempts=temp_db_settings.retry_attempts,
-    )
-
-
 @dataclass
 class PSNData:
     current_game_name: str = ""
@@ -498,6 +479,7 @@ class YouTubeData:
     # When True and OAuth tokens exist, run the live chat poller
     live_chat_enabled: bool = True
     live_chat_status: str = "Not authorized"  # Not authorized / Offline / Live / Error
+    live_broadcast_id: str = ""  # the stream announced as live, "" when none is
     # When False, YouTube monetization events skip alert pipeline
     alerts_enabled: bool = True
     # When True, YouTube live chat runs chatbot commands, Q&A, song requests, mini-games ...
@@ -684,33 +666,12 @@ class StateManager:
                 return
             logger.debug("Initializing state manager with pre-loaded data")
 
-            # Load database settings first to configure database manager
-            try:
-                database_settings_data = all_data.get(
-                    self._paths["database_settings"], {}
-                )
-                if not isinstance(database_settings_data, dict):
-                    database_settings_data = {}  # corrupt blob: use defaults
-                self._state["database_settings"] = database_settings_data
-
-                # If we have database settings, update the database manager configuration
-                if database_settings_data:
-                    # Create a temporary DatabaseSettings object to get the configuration
-                    temp_db_settings = DatabaseSettings(
-                        **{
-                            k: v
-                            for k, v in database_settings_data.items()
-                            if k in DatabaseSettings.__dataclass_fields__
-                        }
-                    )
-
-                    _apply_database_connection_settings(temp_db_settings)
-                    logger.debug(
-                        "Updated database manager connection settings (type left to config.json)"
-                    )
-
-            except Exception as e:
-                logger.debug(f"Could not load database settings, using defaults: {e}")
+            # Only kept here: config.json says how to connect (database_init.py copies old
+            # settings into it). Stored ones can be partial or from another computer.
+            database_settings_data = all_data.get(self._paths["database_settings"], {})
+            if not isinstance(database_settings_data, dict):
+                database_settings_data = {}  # corrupt blob: use defaults
+            self._state["database_settings"] = database_settings_data
 
             # Load all data from the pre-loaded dictionary
             self._state["twitch_data"] = all_data.get(self._paths["twitch_data"], {})
@@ -875,33 +836,12 @@ class StateManager:
     def _load_from_firebase(self):
         """Load all data from Firebase and update the state"""
         try:
-            # First, try to load database settings to configure the database manager
             failed: List[str] = []
-            try:
-                database_settings_data = self._read_blob_checked(
-                    "database_settings", failed
-                )
-                if not isinstance(database_settings_data, dict):
-                    database_settings_data = {}  # corrupt blob: use defaults
-                self._state["database_settings"] = database_settings_data
-
-                # If we have database settings, update the database manager configuration
-                if database_settings_data:
-                    temp_db_settings = DatabaseSettings(
-                        **{
-                            k: v
-                            for k, v in database_settings_data.items()
-                            if k in DatabaseSettings.__dataclass_fields__
-                        }
-                    )
-
-                    _apply_database_connection_settings(temp_db_settings)
-                    logger.debug(
-                        "Updated database manager connection settings (type left to config.json)"
-                    )
-
-            except Exception as e:
-                logger.debug(f"Could not load database settings, using defaults: {e}")
+            # Only kept here: config.json says how to connect.
+            database_settings_data = self._read_blob_checked("database_settings", failed)
+            if not isinstance(database_settings_data, dict):
+                database_settings_data = {}  # corrupt blob: use defaults
+            self._state["database_settings"] = database_settings_data
 
             # Load Twitch data
             twitch_data = self._read_blob_checked("twitch_data", failed)
@@ -972,28 +912,6 @@ class StateManager:
             for state_key, firebase_path in self._paths.items():
                 data = results.get(firebase_path, {}) or {}
                 self._state[state_key] = data
-
-            # If we have database settings, update the database manager configuration
-            if self._state.get("database_settings"):
-                try:
-                    database_settings_data = self._state["database_settings"]
-                    temp_db_settings = DatabaseSettings(
-                        **{
-                            k: v
-                            for k, v in database_settings_data.items()
-                            if k in DatabaseSettings.__dataclass_fields__
-                        }
-                    )
-
-                    _apply_database_connection_settings(temp_db_settings)
-                    logger.debug(
-                        "Updated database manager connection settings (type left to config.json)"
-                    )
-
-                except Exception as e:
-                    logger.debug(
-                        f"Could not update database manager config from loaded settings: {e}"
-                    )
 
             # Update the local objects
             self._update_local_objects()
@@ -2662,8 +2580,8 @@ class StateManager:
 
         if db_config_to_apply is not None and "database_settings" not in failed:
             try:
-                # config.json, not this blob, picks the live backend (as in
-                # _apply_database_connection_settings), so only connection fields go.
+                # config.json, not this blob, picks the live backend, so only connection
+                # fields go.
                 config_fields = dict(db_config_to_apply.__dict__)
                 config_fields.pop("database_type", None)
                 database_manager.database_manager.update_config(**config_fields)

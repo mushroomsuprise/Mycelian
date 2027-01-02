@@ -324,6 +324,20 @@ def test_item_actions_and_buttons(eng):
     run_ui(_build_listing, check)
 
 
+def test_clicks_on_the_buttons_stay_out_of_the_clickable_entry(eng):
+    """Browsers hand a click on Copy to the entry around it as well, which opens the linked page."""
+    eng.history = [entry("x", actions=[{"kind": "navigate", "main_tab": "Settings", "settings_subtab": "OBS"}])]
+
+    async def check(user):
+        button = next(iter(user.find(kind=ui.button, content="Copy").elements))
+        tools = button.parent_slot.parent
+        assert "ncx-item" not in tools.classes
+        assert any(listener.type == "click" and "stopPropagation" in (listener.js_handler or "")
+                   for listener in tools._event_listeners.values())
+
+    run_ui(_build_listing, check)
+
+
 def test_unregistered_call_action_hidden_and_no_nav_click(eng):
     eng.history = [entry("y", actions=[{"kind": "call", "label": "Do it"}])]
 

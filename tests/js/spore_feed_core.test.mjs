@@ -80,7 +80,8 @@ test("list: comma or newline separated, trimmed, lowercased, blanks dropped", ()
 });
 
 test("alertType: platform names map to the editor's alert kinds", () => {
-    const cases = [["CHEER", "bit"], ["channel_points", "point"], ["hype_train_end", "hype_train"], ["tip", "donation"],
+    const cases = [["CHEER", "bit"], ["channel_points", "point"], ["hype_train_end", "hype_train"],
+        ["hype_train_level", "hype_train"], ["tip", "donation"],
         ["subscription", "sub"], ["gift_sub", "giftsub"], ["giftsubs", "giftsub"], ["follower", "follow"], ["raid", "raid"]];
     for (const [raw, want] of cases) { assert.equal(C.alertType({ type: raw }), want, raw); }
     assert.equal(C.alertType({ alerttype: "Tip" }), "donation", "the old alerttype key");

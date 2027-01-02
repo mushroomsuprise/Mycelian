@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +20,7 @@ from _statistics_env import make_env  # noqa: E402
 from modules import chat_stats, emote_stats as es  # noqa: E402
 from modules import statistics_store as store  # noqa: E402
 from modules.emote_catalog import Emote, EmoteCatalog  # noqa: E402
-from modules.statistics_insights import preset_range  # noqa: E402
+from modules.statistics_insights import custom_range, preset_range  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -121,6 +122,14 @@ def test_unused_emotes_are_the_channels_own(mgr):
     say(mgr, "Ann", "peepoHey")
     assert es.unused(mgr, preset_range("7d")) == [(Emote("7tv", "7B", "Unseen", "https://cdn.7tv.app/emote/7B/2x.webp"), None),
                                                   (Emote("twitch", "301", "meLove", es.picture("twitch", "301")), old)]
+
+
+def test_unused_emotes_in_a_past_range_may_have_been_used_later(mgr):
+    now = time.time()
+    say(mgr, "Ann", "meLove", fragments=[{"type": "emote", "text": "meLove", "emote_id": "301"}], when=now - 35 * 86400)
+    say(mgr, "Ann", "peepoHey", when=now - 86400)
+    past = custom_range(datetime.fromtimestamp(now - 40 * 86400), datetime.fromtimestamp(now - 30 * 86400))
+    assert [(e.name, last) for e, last in es.unused(mgr, past)] == [("Unseen", None), ("peepoHey", now - 86400)]
 
 
 def test_an_emote_that_was_renamed_keeps_its_count(mgr, catalog):

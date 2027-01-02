@@ -54,6 +54,7 @@
     var ALERT_ALIASES = {
         cheer: 'bit', bits: 'bit', bits_use: 'bit', points: 'point', channel_points: 'point',
         hype_train_start: 'hype_train', hype_train_progress: 'hype_train', hype_train_end: 'hype_train',
+        hype_train_level: 'hype_train',
         tip: 'donation', subscription: 'sub', gift_sub: 'giftsub', giftsubs: 'giftsub', follower: 'follow'
     };
 

@@ -6,9 +6,9 @@
   live, what happened, which actions failed). The editor's History section and the
   card's red dot read them.
 * The last error (text and time) is also kept in the database at :data:`DB_PATH`,
-  one key per connector, so the red dot survives a restart. Writes are debounced and
-  only touch the keys that changed, so a busy connector never rewrites the whole
-  connector list.
+  one key per connector, so the red dot survives a restart. Writes are debounced. A new
+  error only touches its own key; clearing one writes the whole document, because SQLite
+  and MongoDB can't delete one key of it.
 * :meth:`RunHistory.changed_since` gives the UI a cheap way to find which cards to
   patch: every record bumps a version counter.
 
@@ -212,6 +212,8 @@ class RunHistory:
                 self._next_load_at = time.time() + LOAD_RETRY_S
                 return
             self._loaded = True
+            if self._dirty:
+                self._start_timer()  # errors cleared while the stored ones couldn't be read
             for cid, value in (data or {}).items() if isinstance(data, dict) else ():
                 # Changes made before the read finished win over the stored value.
                 if cid in self._dirty or not isinstance(value, dict):
@@ -224,6 +226,9 @@ class RunHistory:
 
     def _mark_dirty(self, cid: str) -> None:
         self._dirty.add(cid)
+        self._start_timer()
+
+    def _start_timer(self) -> None:
         if self._timer is not None:
             return
         self._timer = threading.Timer(SAVE_DELAY_S, self.save_now)
@@ -239,11 +244,16 @@ class RunHistory:
                 logger.debug("connector run history: no shutdown flush", exc_info=True)
 
     def save_now(self) -> None:
+        self._ensure_loaded()
         with self._lock:
             timer, self._timer = self._timer, None
             dirty, self._dirty = set(self._dirty), set()
             sets = {cid: dict(self._last_errors[cid]) for cid in dirty if cid in self._last_errors}
             deletes = [cid for cid in dirty if cid not in self._last_errors]
+            everything = {cid: dict(err) for cid, err in self._last_errors.items()}
+            loaded = self._loaded
+            if not loaded:
+                self._dirty.update(deletes)  # cleared for good once the stored errors can be read
         if timer is not None:
             timer.cancel()
         if not dirty:
@@ -251,10 +261,10 @@ class RunHistory:
         try:
             from . import database_manager
 
-            if sets:
+            if deletes and loaded:
+                database_manager.set_data(DB_PATH, everything)
+            elif sets:
                 database_manager.update_data(DB_PATH, sets)
-            for cid in deletes:
-                database_manager.delete_data(f"{DB_PATH}/{cid}")
         except Exception:
             logger.warning("Couldn't save connector errors", exc_info=True)
 

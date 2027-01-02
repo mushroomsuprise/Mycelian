@@ -249,7 +249,12 @@
         // still pans and the arrows, Delete and Ctrl/Cmd+D still act on the block.
         bar.addEventListener("mousedown", function (ev) {
             var t = ev.target && ev.target.closest ? ev.target.closest("button") : null;
-            if (ev.button === 0 && t && bar.contains(t)) { ev.preventDefault(); }
+            if (ev.button === 0 && t && bar.contains(t)) {
+                // What is being typed (here or in the inspector) is saved before the button acts.
+                var E = editor();
+                if (E && E.commitField) { E.commitField(); }
+                ev.preventDefault();
+            }
         });
         return bar;
     }
@@ -278,11 +283,11 @@
             E && E.fontList ? E.fontList().length : 0, hasElementMenu()].join("|");
     }
 
-    function setProp(key, value) {
+    function setProp(key, value, id) {
         var el = selected();
         var E = editor();
-        if (!el || !E || !E.setElementProp) { return false; }
-        return E.setElementProp(el.id, key, value);
+        if ((!el && !id) || !E || !E.setElementProp) { return false; }
+        return E.setElementProp(id || el.id, key, value);
     }
 
     function fontLabel(f) { return String(f.name || f.label || f.filename || ""); }
@@ -348,11 +353,20 @@
         input.className = "ss-floatbar__size";
         input.min = entry.min != null ? entry.min : 1;
         if (entry.max != null) { input.max = entry.max; }
+        // The box stays when another block is selected: a typed size belongs to the block it was typed for.
+        var typedFor = null;
+        input.addEventListener("input", function () {
+            var el = selected();
+            if (!typedFor && el) { typedFor = el.id; }
+        });
         input.addEventListener("change", function () {
             var v = clampNumber(entry, input.value);
+            var id = typedFor;
+            typedFor = null;
             input.value = v == null ? "" : String(v);
-            setProp(entry.key, v);
+            setProp(entry.key, v, id);
         });
+        input.addEventListener("blur", function () { typedFor = null; });   /* typed back to what it was */
         tip(input, entry.label || "Size", "Text size in pixels");
         return input;
     }

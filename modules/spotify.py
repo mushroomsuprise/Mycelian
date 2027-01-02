@@ -63,6 +63,9 @@ _start_lock = HubSafeLock()
 _AUTH_FAILURE_COOLDOWN_SEC = 300.0
 _API_BACKOFF_DEFAULT_SEC = 30.0
 
+_ANNOUNCED_ONCE_SEC = 15.0  # three polls
+_last_announced = (("", ""), 0.0)  # the last "Song changed": (title, artist), and when
+
 
 class CustomTCPServer(socketserver.TCPServer):
     """Custom TCP server with additional attributes for OAuth handling"""
@@ -912,8 +915,18 @@ class SpotifyClient:
     @staticmethod
     def _emit_song_changed(track_name, artist_name, album_name, track_id, track_length, album_image_url, requested_by):
         """Fire the "Song changed" connector trigger (never raises)."""
+        global _last_announced
         try:
             from .connector_integration import emit_event
+            from .system_media import same_song
+
+            # With "Automatic" as the source this poll and this computer's players both see a song
+            # Spotify plays here.
+            song, now = (str(track_name), str(artist_name)), time.monotonic()
+            before, at = _last_announced
+            if same_song(before, song) and now - at < _ANNOUNCED_ONCE_SEC:
+                return
+            _last_announced = (song, now)
 
             emit_event("spotify", "spotify_song_changed", {
                 "track_name": track_name, "artist_name": artist_name, "album_name": album_name,

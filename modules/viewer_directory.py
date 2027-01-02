@@ -260,8 +260,8 @@ class ViewerDirectory:
                 viewer = self._resolve_id(platform, user_id, login, name, now)
             else:
                 viewer = self._resolve_name(platform, login or fold(name), name, now)
-            if now - viewer.last_seen >= SEEN_STEP_S or not viewer.first_seen:
-                viewer.first_seen = min(viewer.first_seen or now, now)
+            if now - viewer.last_seen >= SEEN_STEP_S:
+                viewer.first_seen = min(viewer.first_seen, now)  # 0 stays: from before dates were kept
                 viewer.last_seen = max(viewer.last_seen, now)
                 self._changed.add(viewer.key)
             return viewer
@@ -385,14 +385,17 @@ class ViewerDirectory:
     # ----- what Twitch knows ---------------------------------------------------------------
 
     def add_names(self, names: Iterable[Tuple[str, float, float]]) -> None:
-        """Name-only viewers from older data: (name, first seen, last seen). Known names are kept."""
+        """Name-only viewers from older data: (name, first seen, last seen), 0 when unknown. Known names are kept."""
         with self._outer, self._lock:
             for name, first, last in names:
                 lowered = fold(name)
                 if not lowered or lowered == SYSTEM_USERNAME:
                     continue
-                viewer = self.owner(lowered) or self._add("", "", str(name).strip(), last or self._clock())
-                if first and (not viewer.first_seen or first < viewer.first_seen):
+                viewer = self.owner(lowered)
+                if viewer is None:
+                    viewer = self._add("", "", str(name).strip(), last)
+                    viewer.first_seen = first
+                elif first and (not viewer.first_seen or first < viewer.first_seen):
                     viewer.first_seen = first
                     self._changed.add(viewer.key)
 

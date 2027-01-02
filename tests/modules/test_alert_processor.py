@@ -336,6 +336,14 @@ def test_process_alert_emit_failed(eng):
     assert "reason=emit_failed" in eng.notices[0][2]["details"]
 
 
+def test_process_alert_hype_train_level_carries_level_and_total(eng):
+    overlay = eng.web_engine_instance = FakeOverlay(ok=False)
+    ap.process_alert(_alert("H", alert_type="hype_train_level", hype_train_level=3, hype_train_total=4200))
+    assert (overlay.emitted[0]["level"], overlay.emitted[0]["total"]) == (3, 4200)
+    ap.process_alert(_alert("F"))
+    assert "level" not in overlay.emitted[1]
+
+
 def test_process_alert_all_holders_complete(eng, monkeypatch):
     infos = []
 

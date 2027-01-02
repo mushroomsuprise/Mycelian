@@ -250,6 +250,20 @@ def test_windows_devices_classifies_dedupes_and_skips(monkeypatch, caplog):
     assert not any("COMError" in m for m in msgs)
 
 
+def test_windows_devices_are_sorted_by_their_id_not_their_name(monkeypatch):
+    names = [("0", "Line (GoXLR Mini)"), ("0", "CABLE Input (VB-Audio)"), ("1", "CABLE Output (VB-Audio)"), ("0", "Lautsprecher (Realtek)"),
+             ("1", "Mikrofon (Blue Yeti)"), ("0", "Focusrite USB Audio"), ("1", "Focusrite USB Audio")]
+    ids = [f"{{0.0.{flow}.00000000}}.{{guid-{i}}}" for i, (flow, _name) in enumerate(names)]
+    _install_pycaw(monkeypatch, devices=[_Dev(i, name) for i, (_flow, name) in zip(ids, names)])
+    devices = at.get_windows_audio_devices()
+    assert list(devices.items()) == [
+        (f"playback:{i}", f"[OUT] {name}") if flow == "0" else (f"recording:{i}", f"[MIC] {name}") for i, (flow, name) in zip(ids, names)]
+    # "CABLE Input" used to be listed as a microphone: connectors that saved it so keep working and show its name.
+    old = f"recording:{ids[1]}"
+    shown = at.with_saved_device(devices, old)
+    assert shown[old] == "[OUT] CABLE Input (VB-Audio)" and f"playback:{ids[1]}" not in shown and len(shown) == len(devices)
+
+
 def test_windows_devices_none_found_falls_back(monkeypatch):
     _install_pycaw(monkeypatch, devices=[_Dev("{1}", "Virtual Cable")])
     assert at.get_windows_audio_devices() == {"default": "Default Device"}
@@ -470,20 +484,44 @@ def test_linux_devices_icons_and_monitor_skip(monkeypatch):
     )
     devices = at.get_linux_audio_devices()
     assert devices == {
-        "sink:0": "[HEAD] USB Headphones",
-        "sink:1": "[HEAD] Headset Audio",
-        "sink:2": "[SPK] Built-in Speaker",
-        "sink:3": "[DSP] HDMI Output",
-        "sink:4": "[DSP] External Display",
-        "sink:5": "[OUT] Line Out",
-        "sink:6": "[OUT] Sink 6",
-        "source:10": "[MIC] Built-in Microphone",
-        "source:11": "[MIC] USB Mic",
-        "source:12": "[CAM] Webcam Audio",
-        "source:13": "[MIC] Line In",
-        "source:14": "[MIC] Source 14",
+        "sink:sink0": "[HEAD] USB Headphones",
+        "sink:sink1": "[HEAD] Headset Audio",
+        "sink:sink2": "[SPK] Built-in Speaker",
+        "sink:sink3": "[DSP] HDMI Output",
+        "sink:sink4": "[DSP] External Display",
+        "sink:sink5": "[OUT] Line Out",
+        "sink:sink6": "[OUT] Sink 6",
+        "source:src10": "[MIC] Built-in Microphone",
+        "source:src11": "[MIC] USB Mic",
+        "source:src12": "[CAM] Webcam Audio",
+        "source:src13": "[MIC] Line In",
+        "source:src14": "[MIC] Source 14",
     }
     assert seen == {"name": "device-enumeration", "closed": True}
+
+
+def test_linux_devices_stay_the_same_after_the_sound_server_restarts(monkeypatch):
+    def server(speakers, headset):
+        sinks = [SimpleNamespace(index=speakers, description="Speakers", name="alsa_output.pci"),
+                 SimpleNamespace(index=headset, description="Headset", name="alsa_output.usb")]
+        _install_pulsectl(monkeypatch, sinks=sinks)
+        return SimpleNamespace(sink_list=lambda: sinks, source_list=lambda: [])
+
+    def used(pulse, key):
+        return at._pulse_device(pulse, *at.parse_device_target(key)).name
+
+    pulse = server(47, 48)
+    chosen = next(key for key, label in at.get_linux_audio_devices().items() if label.endswith("Headset"))
+    assert used(pulse, chosen) == "alsa_output.usb"
+    assert used(pulse, "sink:48") == "alsa_output.usb"  # as older versions saved it
+    shown = at.with_saved_device(at.get_available_audio_devices() | at.get_linux_audio_devices(), "sink:48")
+    assert shown["sink:48"].startswith("[HEAD] Headset (older entry") and shown[chosen] == "[HEAD] Headset"
+    pulse = server(48, 51)
+    assert used(pulse, chosen) == "alsa_output.usb"
+    devices = at.get_linux_audio_devices()
+    assert at.with_saved_device(devices, "sink:47") == devices  # nobody has that number now
+    with pytest.raises(at.AudioTargetError):
+        used(pulse, "sink:47")
 
 
 def test_linux_devices_empty_and_errors(monkeypatch):

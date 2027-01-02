@@ -309,14 +309,14 @@
             autoUpdate: {{AutoUpdate|tojson}},
             updateInterval: {{UpdateInterval|tojson}},
             enableAnimations: {{EnableAnimations|tojson}},
-            showPlatinumEffects: {{ShowPlatinumEffects|tojson}},
+            showPlatinumEffects: {{EnableAnimations|tojson}} && {{ShowPlatinumEffects|tojson}},
             showTrophyChanges: {{ShowTrophyChanges|tojson}},
             autoHide: {{AutoHide|tojson}},
             autoHideDelay: {{AutoHideDelay|tojson}}
         };
 
         var updateTimer = null;
-        var lastTrophyCount = 0;
+        var countedGame = null; // the game this page already has a real trophy count of
         var isLoading = false;
         var lastDisplayUpdate = 0;
         var displayUpdateThrottle = 2000; // Minimum 2 seconds between display updates
@@ -413,6 +413,7 @@
             
             var updated = false;
             var oldTrophyCount = trophyData.userGameTrophies;
+            var oldGameTrophies = trophyData.gameTrophies;
             
             console.log('Old trophy count:', oldTrophyCount);
 
@@ -491,8 +492,10 @@
                         trophyData.userGameTrophies = newUserTrophies;
                         trophyData.gameTrophies = newGameTrophies;
                         
-                        // Show trophy change animation if enabled
-                        if (settings.showTrophyChanges && newUserTrophies > oldTrophyCount) {
+                        // Show trophy change animation if enabled. Only for a trophy earned while
+                        // this page watched: the same game with the same number of trophies to earn.
+                        if (settings.showTrophyChanges && newUserTrophies > oldTrophyCount &&
+                            countedGame === newGameName && newGameTrophies === oldGameTrophies) {
                             console.log('  -> Showing trophy change animation for +' + (newUserTrophies - oldTrophyCount));
                             showTrophyChange(newUserTrophies - oldTrophyCount);
                         }
@@ -501,6 +504,8 @@
                     } else {
                         console.log('  -> No trophy count update needed');
                     }
+                    
+                    countedGame = newGameName;
                     
                     // Check for platinum
                     console.log('  Checking platinum status...');
@@ -707,7 +712,7 @@
         // Show trophy change animation
         function showTrophyChange(change) {
             var changeElement = document.getElementById('trophyChange');
-            changeElement.textContent = '+' + change + ' trophy' + (change > 1 ? 's' : '');
+            changeElement.textContent = '+' + change + (change > 1 ? ' trophies' : ' trophy');
             changeElement.classList.add('show');
             
             setTimeout(function() {
@@ -981,23 +986,20 @@
             }
 
             // Apply background settings
-            if (config.EnableBackground) {
-                trophyContainer.style.backgroundColor = config.BackgroundColor || 'rgba(0,0,0,0.5)';
-                trophyContainer.style.padding = (config.BackgroundPadding || 10) + 'px';
-                trophyContainer.style.borderRadius = (config.BackgroundBorderRadius || 5) + 'px';
-                if (config.BackgroundOpacity !== undefined) {
-                    trophyContainer.style.opacity = config.BackgroundOpacity;
-                }
-            } else {
-                trophyContainer.style.backgroundColor = 'transparent';
-                trophyContainer.style.padding = '0';
-                trophyContainer.style.borderRadius = '0';
+            if (config.ContainerBG) {
+                trophyContainer.style.background = config.ContainerBG;
+            }
+            if (config.ContainerPadding !== undefined) {
+                trophyContainer.style.padding = config.ContainerPadding + 'px';
+            }
+            if (config.ContainerRadius !== undefined) {
+                trophyContainer.style.borderRadius = config.ContainerRadius + 'px';
             }
 
             // Apply animation settings
             if (config.EnableAnimations !== undefined) {
                 settings.showTrophyChangeAnimation = config.EnableAnimations;
-                settings.showPlatinumEffects = config.EnableAnimations;
+                settings.showPlatinumEffects = config.EnableAnimations && config.ShowPlatinumEffects !== false;
                 displayUpdateNeeded = true;
             }
             if (config.TrophyChangeAnimationDuration !== undefined) {

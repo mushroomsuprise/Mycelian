@@ -352,9 +352,9 @@ def exits(monkeypatch):
 
 @pytest.fixture
 def fake_shutdown(monkeypatch):
-    ns = SimpleNamespace(reaps=0, protected=[], reap_error=None)
+    ns = SimpleNamespace(reaps=0, protected=[], reasons=[], reap_error=None)
 
-    def reap():
+    def reap(**_kw):
         ns.reaps += 1
         if ns.reap_error:
             raise ns.reap_error
@@ -362,6 +362,7 @@ def fake_shutdown(monkeypatch):
     mod = ModuleType("modules.shutdown")
     mod.reap_child_process_trees = reap
     mod.protect_child_process_trees = lambda pids: ns.protected.extend(pids)
+    mod.shutdown_application = lambda *, reason: ns.reasons.append(reason)
     monkeypatch.setitem(sys.modules, "modules.shutdown", mod)
     return ns
 
@@ -375,9 +376,17 @@ def test_finish_update_requires_helper(monkeypatch, pid):
 
 def test_finish_update_protects_then_exits(monkeypatch, fake_shutdown):
     calls = []
+    monkeypatch.setattr(up, "_force_application_exit", lambda: calls.append(("exit", list(fake_shutdown.reasons))))
+    up.finish_update_and_exit(321).join(5)
+    assert fake_shutdown.protected == [321] and calls == [("exit", ["update_restart"])]  # shut down first
+
+
+def test_finish_update_exits_even_when_the_shutdown_fails(monkeypatch, fake_shutdown):
+    calls = []
     monkeypatch.setattr(up, "_force_application_exit", lambda: calls.append("exit"))
-    up.finish_update_and_exit(321)
-    assert fake_shutdown.protected == [321] and calls == ["exit"]
+    sys.modules["modules.shutdown"].shutdown_application = None
+    up.finish_update_and_exit(321).join(5)
+    assert calls == ["exit"]
 
 
 class FakeNativeWindow:

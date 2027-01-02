@@ -90,6 +90,8 @@ Source: "templates\queue_dock.html"; DestDir: "{app}\templates"; Flags: ignoreve
 Source: "templates\ads_dock.html"; DestDir: "{app}\templates"; Flags: ignoreversion
 Source: "templates\archipelago.html"; DestDir: "{app}\templates"; Flags: ignoreversion
 Source: "templates\hype_cup.html"; DestDir: "{app}\templates"; Flags: ignoreversion
+Source: "templates\subcounter.html"; DestDir: "{app}\templates"; Flags: ignoreversion
+Source: "templates\splits.html"; DestDir: "{app}\templates"; Flags: ignoreversion
 Source: "templates\spotify.html"; DestDir: "{app}\templates"; Flags: ignoreversion
 Source: "templates\trophies.html"; DestDir: "{app}\templates"; Flags: ignoreversion
 
@@ -120,6 +122,8 @@ Source: "templates\template_configs\queue_dock.json"; DestDir: "{app}\templates\
 Source: "templates\template_configs\ads_dock.json"; DestDir: "{app}\templates\template_configs_temp"; Flags: recursesubdirs createallsubdirs
 Source: "templates\template_configs\archipelago.json"; DestDir: "{app}\templates\template_configs_temp"; Flags: recursesubdirs createallsubdirs
 Source: "templates\template_configs\hype_cup.json"; DestDir: "{app}\templates\template_configs_temp"; Flags: recursesubdirs createallsubdirs
+Source: "templates\template_configs\subcounter.json"; DestDir: "{app}\templates\template_configs_temp"; Flags: recursesubdirs createallsubdirs
+Source: "templates\template_configs\splits.json"; DestDir: "{app}\templates\template_configs_temp"; Flags: recursesubdirs createallsubdirs
 Source: "templates\template_configs\spotify.json"; DestDir: "{app}\templates\template_configs_temp"; Flags: recursesubdirs createallsubdirs
 Source: "templates\template_configs\trophies.json"; DestDir: "{app}\templates\template_configs_temp"; Flags: recursesubdirs createallsubdirs
 
@@ -135,6 +139,8 @@ Source: "templates\_spore\be_right_back.spore.json"; DestDir: "{app}\templates\_
 Source: "templates\_spore\stream_ending.spore.json"; DestDir: "{app}\templates\_spore"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "templates\_spore\archipelago.spore.json"; DestDir: "{app}\templates\_spore"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "templates\_spore\hype_cup.spore.json"; DestDir: "{app}\templates\_spore"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "templates\_spore\subcounter.spore.json"; DestDir: "{app}\templates\_spore"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "templates\_spore\splits.spore.json"; DestDir: "{app}\templates\_spore"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Themes
 Source: "themes\*"; DestDir: "{app}\themes"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
@@ -142,11 +148,14 @@ Source: "themes\*"; DestDir: "{app}\themes"; Flags: onlyifdoesntexist recursesub
 ; Python merge script - compiled executable
 Source: "merge_template_configs.exe"; DestDir: "{app}"; Flags: ignoreversion
 
-; Assets - only default_assets and pausedalerts subdirectories, only if doesn't exist
+; Assets - what the built-in overlays use; media the user can replace only if it doesn't exist
 Source: "assets\default_assets\*"; DestDir: "{app}\assets\default_assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "assets\ff7\*"; DestDir: "{app}\assets\ff7"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "assets\pausedalerts\*"; DestDir: "{app}\assets\pausedalerts"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
 Source: "assets\bitboss\*"; DestDir: "{app}\assets\bitboss"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
+Source: "assets\bitcounter\*"; DestDir: "{app}\assets\bitcounter"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
+Source: "assets\trophies\*"; DestDir: "{app}\assets\trophies"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
+Source: "assets\roulette\*"; DestDir: "{app}\assets\roulette"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; Replace the runtime folder as a whole (it only holds build output, never user data).

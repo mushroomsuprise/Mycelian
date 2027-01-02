@@ -7,6 +7,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -18,6 +20,15 @@ LOCAL_SIO = inj._SOCKET_IO_SCRIPT
 REC = inj._OVERLAY_RECOVERY_SCRIPT
 AQ = inj._ALERT_QUEUE_SCRIPT
 LOG = inj._TEMPLATE_LOGGER_SCRIPT
+
+
+@pytest.fixture(autouse=True)
+def _fresh_client_check():
+    """Other tests use an empty assets folder, and the answer for that one is remembered."""
+    check = inj._has_local_socket_io  # a test replaces it
+    check.cache_clear()
+    yield
+    check.cache_clear()
 
 
 def test_injects_after_socket_io_tag_in_order():

@@ -24,7 +24,7 @@ from modules.spore_studio import save_pipeline, template_parser_back
 from modules.uiwindows import customsources as cs
 
 _RealThread = threading.Thread
-_INTERCEPTED_THREADS = {"CsPreviewObsSize", "TemplateDuplicate", "TemplateDelete"}
+_INTERCEPTED_THREADS = {"CsPreviewObsSize", "TemplateDuplicate", "TemplateDelete", "TemplateRename"}
 
 
 class FakeEngine:
@@ -136,9 +136,14 @@ def make_env(monkeypatch, tmp_path, *, engine: Any = "default") -> Env:
 
     monkeypatch.setattr(cs, "get_template_path", tpl)
     monkeypatch.setattr(cs, "get_assets_path", ast)
-    monkeypatch.setattr(template_parser_back, "get_template_path", tpl)
     from modules import custom_sources_preview_mocks as mocks
-    from modules import path_utils
+    from modules import path_utils, template_config_parser
+    from modules.spore_studio import containers, template_reverse_parser
+
+    for module in (template_parser_back, save_pipeline, containers, template_reverse_parser, path_utils):
+        monkeypatch.setattr(module, "get_template_path", tpl)
+    monkeypatch.setattr(save_pipeline, "get_assets_path", ast)
+    monkeypatch.setattr(template_config_parser, "get_data_path", lambda rel: os.path.join(str(tmp_path), rel))
 
     monkeypatch.setattr(mocks, "get_template_path", tpl)
     monkeypatch.setattr(path_utils, "get_assets_path", ast)
@@ -261,6 +266,11 @@ class FakeSelect:
         self.value = value
         self.options = list(options or [])
         self.is_deleted = False
+
+    def set_options(self, options, *, value=...):
+        self.options = options
+        if value is not ...:
+            self.value = value
 
 
 class FakeEl:

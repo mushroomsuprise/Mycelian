@@ -224,10 +224,9 @@ class TemplateConfigParser:
         # only for callers that may mutate (one deepcopy per miss, not two).
         raw = self._load_raw_config_from_disk(config_name, create=create)
         with self._cache_lock:
-            self._file_cache[config_name] = (
-                self._config_mtime(config_name),
-                raw,
-            )
+            # The time from before the read: a save that landed during it has a newer one,
+            # so the next load reads the file again.
+            self._file_cache[config_name] = (mtime, raw)
             return copy.deepcopy(raw) if copy_result else raw
 
     def config_file_exists(self, config_name: str) -> bool:

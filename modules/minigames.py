@@ -891,7 +891,7 @@ class MiniGames(StoredState):
                     value = br.sub_weight
                 elif event_type == "gift_subscription":
                     value = max(1.0, amount) * br.sub_weight
-                elif event_type in ("donation", "youtube_superchat"):
+                elif event_type == "donation":  # a Super Chat sends this one too, next to youtube_superchat
                     value = amount * br.donation_weight
                 self._contribute(key, name, value)
 

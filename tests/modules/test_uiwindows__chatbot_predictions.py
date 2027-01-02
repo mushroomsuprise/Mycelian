@@ -14,19 +14,23 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-if str(ROOT / "tests") not in sys.path:
-    sys.path.insert(0, str(ROOT / "tests"))
+for _path in (str(ROOT / "tests"), str(Path(__file__).resolve().parent)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 import pytest  # noqa: E402
 from nicegui import ui  # noqa: E402
 from nicegui.client import Client  # noqa: E402
 from nicegui.testing.user_interaction import UserInteraction  # noqa: E402
 
+from _stored_state_env import db  # noqa: E402,F401
 from modules import prediction_manager as pm  # noqa: E402
+from modules import stored_state  # noqa: E402
 from modules import twitch_predictions as tp  # noqa: E402
 from modules.help_system import contextual_help, help_render  # noqa: E402
 from modules.uiwindows import chatbot_gp_styles as gp  # noqa: E402
 from modules.uiwindows import chatbot_predictions as cpr  # noqa: E402
+from modules.uiwindows import unread_guard  # noqa: E402
 from ui_sim import run_ui  # noqa: E402
 
 
@@ -293,6 +297,34 @@ def test_timing_and_ending_cards_save(env):
         switches = sorted(user.find(kind=ui.switch).elements, key=lambda b: b.id)
         switches[0].value = True
         assert env.manager.get_config("alpha")["announce_banner"] is True
+
+    mount(env, check)
+
+
+def test_nothing_is_saved_from_defaults_shown_while_unread(env, db, monkeypatch):
+    saved = {"title": "Win the run?", "window_seconds": 300, "outcomes": [{"id": "a", "name": "Yes!"}, {"id": "b", "name": "Nope"}]}
+    db.store[pm.DATA_PATH] = {"templates": {"alpha": {"config": saved}}}
+    db.readable = False
+    manager = pm.PredictionManager()
+    monkeypatch.setattr(cpr, "get_prediction_manager", lambda: manager)
+    told = []
+    monkeypatch.setattr(unread_guard, "notify", lambda msg, **kw: told.append(kw["title"]))
+
+    async def check(user, panel):
+        def switch():
+            return min(user.find(kind=ui.switch).elements, key=lambda b: b.id)
+
+        switch().value = True
+        panel._add_outcome()
+        assert told == ["Settings not saved"] * 2 and db.writes == []
+        db.readable = True
+        stored_state.retry_unread()
+        panel._tick()  # shows the saved setup by itself
+        assert "Win the run?" in html_text(panel)
+        switch().value = True
+        config = db.store[pm.DATA_PATH]["templates"]["alpha"]["config"]
+        assert config["announce_banner"] is True and config["title"] == "Win the run?" and config["window_seconds"] == 300
+        assert [o["name"] for o in config["outcomes"]] == ["Yes!", "Nope"]
 
     mount(env, check)
 

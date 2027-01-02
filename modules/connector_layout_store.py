@@ -186,6 +186,15 @@ def _normalize_root_item(item: Any) -> Optional[Tuple[str, str]]:
     return str(kind), str(iid)
 
 
+def layout_connector_ids(layout: Dict[str, Any]) -> Set[str]:
+    """Every connector id the layout mentions, on the main grid or in a folder."""
+    rows = [_normalize_root_item(item) for item in layout.get("root_items") or []]
+    ids = {row[1] for row in rows if row and row[0] == "connector"}
+    for spec in (layout.get("folders") or {}).values():
+        ids.update(str(cid) for cid in spec.get("connector_ids") or [])
+    return ids
+
+
 def reconcile_layout(
     layout: Dict[str, Any], existing_ids: Set[str]
 ) -> Dict[str, Any]:

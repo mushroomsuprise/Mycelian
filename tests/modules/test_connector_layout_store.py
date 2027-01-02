@@ -186,6 +186,13 @@ def test_normalize_root_item():
     assert ls._normalize_root_item({"kind": "connector", "id": 5}) == ("connector", "5")
 
 
+def test_layout_connector_ids():
+    layout = {"root_items": [{"kind": "connector", "id": "a"}, {"kind": "folder", "id": "f"}, {"kind": "junk"}],
+              "folders": {"f": {"name": "F", "connector_ids": ["b", "c"]}}}
+    assert ls.layout_connector_ids(layout) == {"a", "b", "c"}
+    assert ls.layout_connector_ids(ls.default_layout()) == set()
+
+
 def test_reconcile_layout():
     lay = layout(
         [C("a"), C("a"), C("gone"), "junk", F("f1"), F("f_empty"), F("missing"), F("f_dupe"), F("f_unknown")],

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -284,3 +285,31 @@ def test_stream_health_works_without_a_replay_buffer(link):
     ok, _, found = link.service.enqueue_obs_request("__health_stats__", {}).result(10)
     assert ok and found["replay_buffer"] is None and found["virtual_cam"] is False
     assert found["stats"]["activeFps"] == 60.0 and found["scene"] == "Gameplay"
+
+
+def test_a_late_answer_is_not_taken_for_the_next_request(link, monkeypatch):
+    """OBS busy for longer than the timeout once: everything asked afterwards still gets its own answer."""
+    link.connect()
+    before = link.service.get_connector_snapshot()
+    session = link.service.connection_session()
+    link.service._apply_ws_timeout(link.service._req_client, 0.3)
+    monkeypatch.setattr(obs, "_RPC_TIMEOUT_SEC", 0.3)
+    monkeypatch.setattr(obs, "_HEALTH_TIMEOUT_SEC", 0.3)
+    late = ["Gameplay"]
+    answer = ObsServer._run
+
+    def run(self, name, data):
+        if name == "GetSceneItemList" and data["sceneName"] in late:
+            late.remove(data["sceneName"])
+            time.sleep(0.5)
+        return answer(self, name, data)
+
+    monkeypatch.setattr(ObsServer, "_run", run)
+    link.service.refresh_snapshot_blocking()
+    now = link.service.get_connector_snapshot()
+    assert late == [] and now["filters_by_source"] == before["filters_by_source"]
+    assert now["current_program_scene_name"] == "Gameplay"
+    # What was asked in the late request is read again with a fresh connection.
+    wait_until(lambda: link.service.connection_session() > session
+               and link.service.get_connector_snapshot()["sources_by_scene"] == before["sources_by_scene"],
+               what="the sources of the slow scene")

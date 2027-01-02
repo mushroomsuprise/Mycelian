@@ -431,3 +431,14 @@ test("without modifiers the cup has no modifier engine at all", () => {
     t.tick(5000);
     assert.equal(t.sim.marbles.length, 1);
 });
+
+test("a saved reward finds its modifiers by name, also names with a comma", () => {
+    const find = (text, names) => plain(H.findMods(text, names));
+    assert.deepEqual(find("red, BIG", ["Big", "Red"]), [1, 0]);
+    assert.deepEqual(find("Big, heavy", ["Glow", "Big, heavy"]), [1]);
+    assert.deepEqual(find("Glow, Big ,heavy, Glow", ["Glow", "Big, heavy"]), [0, 1]);
+    assert.deepEqual(find("Big, heavy", ["Big", "Heavy"]), [0, 1]);
+    assert.deepEqual(find("gone, Glow", ["Glow"]), [0]);
+    assert.deepEqual(find("a/b", ["a|b"]), [0], "a reward stores | as /");
+    assert.deepEqual(find("", ["Glow"]), []);
+});

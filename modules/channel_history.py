@@ -36,6 +36,7 @@ TABLES = (
 )
 
 LIVE_S = 300.0
+CARRY_SLOTS = 3              # a platform that said nothing for longer than this many samples wasn't live
 IDLE_S = 6 * 3600.0
 TOTALS_LIVE_S = 1800.0
 SAME_TOTAL_S = 20 * 3600.0   # an unchanged total is only stored this often
@@ -183,11 +184,14 @@ def viewers(session: Dict[str, Any]) -> Tuple[Optional[int], Optional[float]]:
     for platform, samples in points.items():
         for t, n in samples:
             slots.setdefault(int(t // LIVE_S), {})[platform] = n
-    last: Dict[str, int] = {}
-    sums = []
-    for slot in sorted(slots):
-        last.update(slots[slot])
-        sums.append(sum(last.values()))
+    # A number holds until that platform's next one, but not past its last: its stream ended there.
+    for platform in points:
+        own_slots = sorted(slot for slot, counts in slots.items() if platform in counts)
+        for slot, following in zip(own_slots, own_slots[1:]):
+            if following - slot <= CARRY_SLOTS:
+                for between in range(slot + 1, following):
+                    slots.get(between, {})[platform] = slots[slot][platform]
+    sums = [sum(counts.values()) for counts in slots.values()]
     return max([*sums, int(own.get("peak") or 0)]), sum(sums) / len(sums)
 
 
@@ -320,12 +324,12 @@ def _merge(spans: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
 
 def add_viewers(manager: Any, found: Sequence[Category], platforms: Iterable[str]) -> None:
     """Fill in each category's average viewers: the platforms' own averages added up."""
-    spans = sorted((a, b, c) for c in found for a, b in c.spans if b > a) if found else []
+    spans = sorted((a, b) for c in found for a, b in c.spans if b > a)
     if not spans:
         return
     marks = list(platforms)
     rows = store.read(manager, f"SELECT timestamp, platform, value FROM channel_samples WHERE kind = 'viewers' AND platform IN ({','.join('?' * len(marks))}) "
-                      "AND timestamp BETWEEN ? AND ? ORDER BY timestamp", (*marks, spans[0][0], max(b for _a, b, _c in spans)))
+                      "AND timestamp BETWEEN ? AND ? ORDER BY timestamp", (*marks, spans[0][0], max(b for _a, b in spans)))
     for category in found:
         sums: Dict[str, List[int]] = {}
         for value, platform in _inside(((t, (v, p)) for t, p, v in rows), category.spans):

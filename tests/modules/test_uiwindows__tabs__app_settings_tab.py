@@ -170,6 +170,17 @@ def test_build_renders_sections(state, plugin, side, notes):
     assert notes == []
 
 
+def test_a_saved_font_that_is_not_in_the_list_stays_chosen(state, plugin, side, notes):
+    state.settings.ui_font_family = "arialbd"  # older versions listed some fonts by file name
+
+    async def check(user, tab):
+        select = tab.ui_elements["ui_font_family"]
+        assert select.value == "arialbd" and select.options == ["System default", "Arial", "Fira Code", "arialbd"]
+        assert not tab.dirty
+
+    build_tab(check)
+
+
 @pytest.mark.parametrize(
     "enabled, minimal, dims",
     [
@@ -683,3 +694,85 @@ def test_load_from_state_is_detached(state):
     assert tab.buffer is not state.settings
     tab._set("start_maximized", tab.buffer.start_maximized)  # unchanged value: not dirty
     assert tab.dirty is False
+
+
+def test_save_writes_only_what_was_changed_here(state, plugin, side, notes):
+    """The page is built early and holds a copy of every setting; other pages save theirs later."""
+    async def check(user, tab):
+        elsewhere = dict(current_theme="nord_dark", statistics_layout={"a": 1}, stream_report_opens=False,
+                         last_main_tab="Settings", window_width=1600, setup_complete=True, streamer_name="New")
+        for field, value in elsewhere.items():
+            state.update_app_setting(field, value)
+        state.updates.clear()
+        tab.ui_elements["status_footer_minimal"].set_value(True)
+        fire(user, button(user.client, "Save"))
+        assert state.updates == {"status_footer_minimal": True}
+        assert {field: getattr(state.settings, field) for field in elsewhere} == elsewhere
+        assert tab.buffer.current_theme == "nord_dark"  # a second save starts from the new values
+        state.updates.clear()
+        tab.ui_elements["status_footer_minimal"].set_value(False)
+        fire(user, button(user.client, "Save"))
+        assert state.updates == {"status_footer_minimal": False}
+
+    build_tab(check)
+
+
+def test_failed_save_keeps_the_changes_for_the_next_try(state, plugin, side, notes):
+    state.save_ok = False
+
+    async def check(user, tab):
+        tab.ui_elements["auto_update"].set_value(not tab.buffer.auto_update)
+        fire(user, button(user.client, "Save"))
+        assert tab.dirty is True and "updates" not in side.calls
+        state.save_ok = True
+        state.updates.clear()
+        fire(user, button(user.client, "Save"))
+        assert list(state.updates) == ["auto_update"] and tab.dirty is False
+        assert "updates" in side.calls
+
+    build_tab(check)
+
+
+def test_feed_look_changed_here_is_not_saved_again(state, plugin, side, notes):
+    async def check(user, tab):
+        field = activity_feed.FEED_SETTINGS["layout"][0]
+        tab._set_feed("layout", "cards")
+        state.settings.__setattr__(field, "ticker")  # changed in the Activity Feed since
+        tab.ui_elements["status_footer_minimal"].set_value(True)
+        tab.save()
+        assert state.updates == {"status_footer_minimal": True}
+
+    build_tab(check)
+
+
+def test_enter_shows_settings_saved_elsewhere_but_keeps_edits(state, plugin, side, notes):
+    async def check(user, tab):
+        other = next(k for k in FOOTER_FULL_STYLES if k != "stacked")
+        state.settings.status_footer_full_style = other
+        tab.on_enter()
+        assert tab.ui_elements["status_footer_full_style"].value == other and tab.dirty is False
+        tab.ui_elements["status_footer_minimal"].set_value(True)
+        state.settings.status_footer_full_style = "stacked"
+        tab.on_enter()
+        assert tab.dirty is True and tab.ui_elements["status_footer_minimal"].value is True
+
+    build_tab(check)
+
+
+@pytest.mark.parametrize("save_ok", [True, False])
+def test_settings_knows_the_page_was_saved_or_discarded(state, plugin, side, notes, save_ok):
+    from modules.uiwindows.settings import SettingsUI
+
+    async def check(user, tab):
+        shell = SettingsUI()
+        shell._tabs_by_name = {"App Settings": tab}
+        shell._note_settings_tab_loaded("App Settings")
+        state.save_ok = save_ok
+        tab.ui_elements["status_footer_minimal"].set_value(True)
+        assert shell.has_unsaved_changes() is True
+        fire(user, button(user.client, "Save"))
+        assert shell.has_unsaved_changes() is (not save_ok)
+        shell.discard_unsaved_tabs()
+        assert shell.has_unsaved_changes() is False
+
+    build_tab(check)

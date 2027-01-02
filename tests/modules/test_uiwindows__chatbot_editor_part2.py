@@ -386,6 +386,37 @@ def test_save_existing_command_keeps_or_drops_runtime(ed_env):
     assert ed_env.notes.messages[0] == "Saved “Hello”"
 
 
+@pytest.mark.parametrize("typed, saved", [(None, True), (20, False)])
+def test_uses_in_chat_while_the_editor_is_open_are_kept(ed_env, typed, saved):
+    ed_env.mgr.commands = {"c1": cmd("c1", command_type="counter", counter_value=12)}
+
+    async def check(user, ed):
+        for _ in range(3):
+            ed_env.mgr.commands["c1"].begin_use({"username": "Al"}, track_stats=False)
+        ed.state.response_text = "We died {count} times"
+        if typed is not None:
+            ed.state.counter_value = typed
+        with user.client:
+            ed.save()
+
+    run_editor("command", "c1", check)
+    (update,) = [c for c in ed_env.mgr.calls if c[0] == "update_command"]
+    assert update[2] == {"keep_runtime": saved}  # True: the manager keeps its own count (15)
+
+
+def test_the_smallest_tip_keeps_its_cents(ed_env):
+    ed_env.mgr.events = {"e1": evt("e1", "donation")}
+
+    async def check(user, ed):
+        for typed in (4.5, 0.5):
+            user.find(kind=ui.number).elements.pop().value = typed
+            item = ce.build_item(ed.state)
+            assert item.donation_amount == typed
+            assert not item.should_trigger({"username": "a", "amount": typed - 0.25})
+
+    run_editor("event", "e1", check)
+
+
 def test_save_existing_deleted_meanwhile(ed_env):
     ed_env.mgr.commands = {"c1": cmd("c1")}
     ed_env.mgr.save_ok = False

@@ -78,6 +78,9 @@ MEDIA = frozenset({
 _STORED = frozenset({".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".mp3", ".ogg", ".m4a", ".aac", ".opus",
                      ".weba", ".mp4", ".webm", ".mov", ".m4v", ".mkv", ".ogv", ".woff", ".woff2"})
 
+# Page code and data only belong in an overlay's own folder, not beside the app's own files.
+_LOOSE_MEDIA = MEDIA - {".json", ".txt", ".css", ".js"}
+
 Progress = Callable[[str], None]
 
 
@@ -163,7 +166,8 @@ def allowed(name: str) -> bool:
         return (rest == ".forced_settings_applied.json" or (len(parts) == 2 and suffix == ".html")
                 or (parts[1] in ("_spore", "_containers", "template_configs") and suffix in (".json", ".html")))
     if group == "assets":
-        return len(parts) > 2 and parts[1] != "default_assets" and suffix in MEDIA
+        loose = len(parts) == 2 or parts[1] == "default_assets"
+        return suffix in (_LOOSE_MEDIA if loose else MEDIA)
     return False
 
 
@@ -178,7 +182,7 @@ def _fits_here(name: str) -> bool:
 
 def _collect(include_media: bool) -> Iterator[Tuple[str, Path]]:
     """(name in the zip, file) for everything but the databases."""
-    roots = _roots()
+    roots, shipped = _roots(), _shipped_files() if include_media else set()
     for relative in DATA_FILES:
         if (roots["files"] / relative).is_file():
             yield f"files/{relative}", roots["files"] / relative
@@ -187,10 +191,12 @@ def _collect(include_media: bool) -> Iterator[Tuple[str, Path]]:
         places.append(("assets", roots["assets"]))
     for group, start in places:
         for folder, dirs, names in os.walk(start, followlinks=False):
-            dirs[:] = sorted(d for d in dirs if not (group == "assets" and d == "default_assets" and Path(folder) == start))
+            dirs.sort()
             for file_name in sorted(names):
                 full = Path(folder) / file_name
                 name = f"{group}/{full.relative_to(roots[group]).as_posix()}"
+                if name.startswith("assets/default_assets/") and name in shipped:
+                    continue  # the app brings these itself; only what the user added is theirs
                 if allowed(name) and not full.is_symlink() and full.is_file():
                     yield name, full
 
@@ -401,8 +407,12 @@ def stage_restore(path: Path, *, password: str = "", overwrite_online: bool = Fa
 
     With an online database, its data is only replaced when *overwrite_online* is true.
     """
+    from .database_manager import switch_waiting
+
     progress = progress or (lambda _text: None)
     info = inspect(path)
+    if switch_waiting():  # the restore would go into a database nobody backed up
+        raise BackupError("You chose another database in Settings. Restart Mycelian first, then restore the backup.")
     if password and not info.has_sign_ins:
         password = ""
     pending = pending_dir()
@@ -499,6 +509,9 @@ def _shipped_files() -> Set[str]:
 
 def _put_file(name: str, source: Path, dest: Path, same_version: bool, shipped: Set[str]) -> None:
     """Put one file back. One that comes with the app keeps this version's file, with the user's values."""
+    if name.startswith("assets/default_assets/") and name in shipped and dest.is_file():
+        source.unlink()
+        return
     if not same_version and dest.is_file():
         relative = name[len("files/"):] if name.startswith("files/") else name
         ours = relative in shipped

@@ -21,7 +21,7 @@
             "id": "Message",
             "label": "Counter Message",
             "value": "Counter: 0",
-            "description": "The message to display in the counter"
+            "description": "The message the counter starts with. Changing it starts the counter over."
         },
         {
             "type": "separator",

@@ -23,6 +23,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+import asyncio
+import copy
 import json
 import logging
 import os
@@ -347,6 +349,24 @@ class GreetingFlagManager:
                 "dirty": self._dirty,
                 "last_save": self._last_save,
             }
+
+
+def _asks_twitch(item: Any) -> bool:
+    """True when the reply of a command or event has a custom variable that asks Twitch (up to 8 seconds)."""
+    from .chatbot_custom_variables import uses_twitch_data
+
+    return uses_twitch_data(item.response_text, *(spec.get("default") for spec in item.argument_mappings.values()))
+
+
+def _on_twitch_event_loop(event_data: Dict[str, Any]) -> bool:
+    """True when this thread receives Twitch's events, so nothing may wait here."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    from .twitch import on_chatbot_lane
+
+    return (event_data or {}).get("source") == "twitch" and not on_chatbot_lane()
 
 
 class ChatbotManager:
@@ -1093,18 +1113,28 @@ class ChatbotManager:
         return self.events.copy()
 
     def message_may_call_api(self, message_data: Dict[str, Any]) -> bool:
-        """True when the chat text names an enabled command that runs a lookup.
+        """True when answering the chat text may wait for Twitch or Spotify.
 
         Lock-free on purpose: EventSub calls this while another thread may hold
         ``_lock``. A wrong guess only picks another thread.
         """
         message = str((message_data or {}).get("message") or "").strip()
+        try:
+            events = list(self.events.values())
+        except RuntimeError:
+            return True
+        if any(e.enabled and e.event_type == EventType.CHAT_MESSAGE and _asks_twitch(e) for e in events):
+            return True
         if not message.startswith("!"):
             return False
         parts = message[1:].split()
         if not parts:
             return False
         command_name = parts[0].lower()
+        from .song_requests import get_song_requests
+
+        if get_song_requests().may_handle(command_name):
+            return True
         try:
             commands = list(self.commands.values())
         except RuntimeError:
@@ -1112,8 +1142,8 @@ class ChatbotManager:
         for command in commands:
             if (
                 command.enabled
-                and getattr(command, "lookup", None)
                 and _command_matches_name(command, command_name)
+                and (getattr(command, "lookup", None) or _asks_twitch(command))
             ):
                 return True
         return False
@@ -1131,7 +1161,7 @@ class ChatbotManager:
         silent). Built-in quote commands return ``(response, name)``.
         None when no command matched.
 
-        A lookup runs after the command lock is released; the use (cooldown,
+        Waiting for Twitch happens after the command lock is released; the use (cooldown,
         usage count, counter) is consumed before it, so a failed lookup still
         counts as a use.
         """
@@ -1191,7 +1221,7 @@ class ChatbotManager:
                 elif command_name == "add_quote":
                     return self._handle_add_quote_command(arguments, message_data)
 
-            lookup_job = None
+            lookup_job = waiting = None
             with self._lock:
                 command = None
                 for candidate in self.commands.values():
@@ -1231,6 +1261,9 @@ class ChatbotManager:
                 if command.lookup:
                     lookup_job = (dict(command.lookup), command.build_context(data))
                     response = ""
+                elif _asks_twitch(command):
+                    waiting = copy.copy(command)  # with the counts of this use
+                    response = ""
                 else:
                     response = command.render_response(data)
                 targets = list(command.reply_targets)
@@ -1243,6 +1276,8 @@ class ChatbotManager:
 
                 lookup_vars = run_lookup_blocking(lookup_job[0], lookup_job[1], kind="command")
                 response = command.respond_after_lookup(data, lookup_vars)
+            elif waiting is not None:
+                response = waiting.render_response(data)
 
             logger.info(f"Command triggered: {command_name} by {username}")
             if not str(response or "").strip():
@@ -1416,7 +1451,9 @@ class ChatbotManager:
         Returns None, one ``(response, reply_targets, discord_channels,
         output_mode)`` tuple, or a list of them. Events with a lookup are not
         returned: their lookup and delivery run on a background thread so the
-        caller (often the EventSub loop) never waits for Twitch. Timer events
+        caller (often the EventSub loop) never waits for Twitch. When a reply has a
+        custom variable that asks Twitch and the caller is the EventSub loop, all replies
+        are delivered in order on the chatbot lane instead, and nothing is returned. Timer events
         (INTERVAL / SPECIFIC_TIME) only fire from their schedulers.
         """
         try:
@@ -1426,7 +1463,7 @@ class ChatbotManager:
         except Exception:
             logger.debug("mini-game event hook failed", exc_info=True)
         try:
-            matches = []
+            matches = []  # (the reply, or the event whose reply waits for Twitch; where it goes)
             deferred = []
             with self._lock:
                 for event in self.events.values():
@@ -1443,8 +1480,8 @@ class ChatbotManager:
                     if event.lookup:
                         deferred.append(event)
                         continue
-                    response = event.render_response(event_data)
-                    if str(response or "").strip():
+                    response = copy.copy(event) if _asks_twitch(event) else event.render_response(event_data)
+                    if not isinstance(response, str) or response.strip():
                         matches.append(
                             (
                                 response,
@@ -1464,6 +1501,14 @@ class ChatbotManager:
                     name=f"ChatbotEventLookup-{event.name}",
                 ).start()
 
+            if any(not isinstance(m[0], str) for m in matches):
+                if _on_twitch_event_loop(event_data):
+                    from .twitch import run_on_chatbot_lane
+
+                    data = dict(event_data)
+                    run_on_chatbot_lane(lambda: self._fill_in_and_deliver(matches, data))
+                    return None
+                matches = self._filled_in(matches, event_data)
             if not matches:
                 return None
             if len(matches) == 1:
@@ -1473,6 +1518,17 @@ class ChatbotManager:
         except Exception as e:
             logger.error(f"Error processing event {event_type}: {e}", exc_info=True)
             return None
+
+    @staticmethod
+    def _filled_in(matches: List[tuple], data: Dict[str, Any]) -> List[tuple]:
+        """*matches* of process_event with the replies that wait for Twitch. Never call while holding the lock."""
+        replies = [(m[0] if isinstance(m[0], str) else m[0].render_response(data), *m[1:]) for m in matches]
+        return [r for r in replies if str(r[0] or "").strip()]
+
+    def _fill_in_and_deliver(self, matches: List[tuple], data: Dict[str, Any]) -> None:
+        from .chatbot import dispatch_process_event_result
+
+        dispatch_process_event_result(self._filled_in(matches, data))
 
     def _lookup_and_deliver_event(self, event: ChatEvent, data: Dict[str, Any]) -> None:
         """Run an event's lookup and send the reply (background thread)."""
@@ -1733,9 +1789,12 @@ class ChatbotManager:
             return False
         with self._lock:
             event.begin_trigger(data)
-            context = event.build_context(data)
-            response = "" if event.lookup else event.render_response(data)
+            context = event.build_context(data) if event.lookup else {}
+            waiting = copy.copy(event) if not event.lookup and _asks_twitch(event) else None
+            response = "" if event.lookup or waiting else event.render_response(data)
             self._save_data()
+        if waiting is not None:
+            response = waiting.render_response(data)
         if event.lookup:
             from .chatbot_lookups import run_lookup_blocking
 

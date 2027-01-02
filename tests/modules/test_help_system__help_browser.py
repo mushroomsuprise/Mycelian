@@ -389,6 +389,27 @@ def test_history_back_forward(monkeypatch, js, notes):
     page(monkeypatch, check)
 
 
+def test_back_from_home_or_a_category_opens_the_page_read_last(monkeypatch, js, notes):
+    async def check(user, b):
+        b.navigate_to("twitch_setup")
+        b._show_welcome()
+        assert b.back_btn.enabled
+        fire(user, b.back_btn)
+        assert b.current_topic.id == "twitch_setup"
+        b.navigate_to("guide_psn")
+        for leave in (b._show_welcome, b._show_category_overview, lambda: b._show_category_topics(HelpCategory.SETTINGS)):
+            leave()
+            assert b.current_topic is None and b.back_btn.enabled
+            fire(user, b.back_btn)
+            assert b.current_topic.id == "guide_psn"
+        fire(user, b.back_btn)
+        assert b.current_topic.id == "twitch_setup"
+        fire(user, b.back_btn)
+        assert b.current_topic is None and not b.back_btn.enabled
+
+    page(monkeypatch, check)
+
+
 def test_history_with_vanished_topics(monkeypatch, js, notes):
     async def check(user, b):
         b.navigate_to("twitch_setup")

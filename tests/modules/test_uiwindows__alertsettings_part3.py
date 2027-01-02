@@ -285,9 +285,10 @@ def test_load_alert_settings_update_and_refresh_errors(env):
     env.run_scheduled()  # refresh error logged
 
 
-def test_load_alert_settings_error_notifies_unless_quiet(env):
+def test_load_alert_settings_error_notifies_unless_quiet(env, monkeypatch):
     E.make_form("follows")
-    env.save("follows", "follows1", {"duration": "not a number"})
+    env.save("follows", "follows1", {"duration": 3})
+    monkeypatch.setattr(al, "update_volume_value", lambda *a: 1 / 0)
     al.load_alert_settings("follows", "follows1", quiet=True)
     assert env.notices == []
     al.load_alert_settings("follows", "follows1")

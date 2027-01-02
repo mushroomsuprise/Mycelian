@@ -47,6 +47,12 @@ class FakeMgr:
         self.update_result = True
         self.updates = []
         self.inits = []
+        self.check_result = (True, "")
+        self.checked = []
+
+    def check_config(self, cfg):
+        self.checked.append(cfg)
+        return self.check_result
 
     def get_config(self):
         return self.cfg
@@ -152,6 +158,18 @@ def env(tmp_path, monkeypatch):
         return fn(*a, **k)
 
     monkeypatch.setattr(dt.run, "io_bound", io_bound)
+
+    def create(coro, *, name=""):
+        try:
+            return asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:
+            return asyncio.run(coro)
+
+    monkeypatch.setattr(dt.background_tasks, "create", create)
+    known = DatabaseConfig.__dataclass_fields__
+    monkeypatch.setattr(dt, "next_start_config",
+                        lambda: DatabaseConfig(**{k: v for k, v in cfg.data.items() if k in known}))
+    monkeypatch.setattr(dt, "restore_waiting", lambda: False)
     dbm._write_tls.quiet = 0
     return types.SimpleNamespace(mgr=mgr, cfg=cfg, notes=notes, works=works, sched=sched, live=live)
 
@@ -603,14 +621,47 @@ class TestStartMigration:
         ("mongodb", "mongodb_connection_string", "mongodb://u:pw@h/"),
     ])
     def test_sources_from_form(self, tab, env, inline, source, attr, value):
-        tab._start_migration(source, "sql", Dialog())
+        target = "mongodb" if source == "firebase" else "firebase"
+        tab._start_migration(source, target, Dialog())
         src, dst = env.mgr.migrations[0]
-        assert src.database_type == source and getattr(src, attr) == value
-        assert dst.database_type == "sql" and dst.sql_database_path == str(env.live)
+        assert src.database_type == source and getattr(src, attr) == value and dst.database_type == target
+
+    def test_data_from_another_database_is_used_after_a_restart(self, tab, env, inline):
+        """What is in memory belongs to the open database: its next saves would replace the copied data."""
+        tab._start_migration("firebase", "mongodb", Dialog())
+        _poll(env)
+        assert env.mgr.updates == [] and env.cfg.data["database_type"] == "mongodb"
+        kind, a, k = env.works[-1].events[-1]
+        assert kind == "done" and a[0] == "Copied your data to the MongoDB database" and a[1].startswith("Restart Mycelian now")
+
+    def test_a_target_with_its_own_data_is_used_after_a_restart(self, tab, env, inline):
+        env.mgr.last_migration_result = {"ok": True, "target_had_data": True}
+        tab._start_migration("sql", "firebase", Dialog())
+        _poll(env)
+        assert env.mgr.updates == [] and env.cfg.data["database_type"] == "firebase"
+        assert env.works[-1].events[-1][1][0] == "Copied your data to the Firebase database"
+
+    def test_the_choice_after_the_copy_cannot_be_saved(self, tab, env, inline):
+        env.cfg.ok = False
+        tab._start_migration("firebase", "mongodb", Dialog())
+        _poll(env)
+        kind, a, k = env.works[-1].events[-1]
+        assert kind == "fail" and a[1] == "Mycelian is still using the local database."
+
+    def test_the_database_in_use_is_not_a_target(self, tab, env, inline):
+        d = Dialog()
+        tab._start_migration("firebase", "sql", d)
+        assert env.notes[-1][1]["title"] == "Local file is the database in use"
+        assert env.mgr.migrations == [] and not d.closed
+
+    def test_waits_for_a_restore(self, tab, env, inline, monkeypatch):
+        monkeypatch.setattr(dt, "restore_waiting", lambda: True)
+        tab._start_migration("sql", "firebase", Dialog())
+        assert env.notes[-1][1]["title"] == "A backup is waiting to be restored" and env.mgr.migrations == []
 
     def test_sql_source_when_live_is_remote(self, tab, env, inline):
         env.mgr.cfg = DatabaseConfig(database_type="firebase")
-        tab._start_migration("sql", "firebase", Dialog())
+        tab._start_migration("sql", "mongodb", Dialog())
         src, dst = env.mgr.migrations[0]
         assert src.database_type == "sql" and src.sql_database_path == str(env.live)
 
@@ -742,47 +793,108 @@ class TestSaveDiscard:
         tab.save()
         assert env.mgr.updates == [] and tab.dirty is True
 
-    def test_saved_type_change(self, tab, env):
+    def test_another_type_is_used_from_the_next_start(self, tab, env):
         tab._set("database_type", "firebase")
         tab.save()
-        assert env.cfg.updates[-1]["database_type"] == "firebase"
-        kw, quiet = env.mgr.updates[-1]
-        assert kw["database_type"] == "firebase" and kw["streamer_name"] == "mycelian" and quiet
-        a, k = env.notes[-1]
-        assert a == ("",) and k["title"] == "Database settings saved" and tab.dirty is False
+        assert env.mgr.checked[-1].database_type == "firebase"
+        assert env.cfg.data["database_type"] == "firebase"
+        # The open database stays: the settings in memory are its own, and would replace the other one's.
+        assert env.mgr.cfg.database_type == "sql" and env.mgr.inits == []
+        assert all(set(kw) == {"connection_timeout", "retry_attempts"} for kw, _ in env.mgr.updates)
+        kind, a, k = env.works[-1].events[-1]
+        assert kind == "done" and a[0] == "Database settings saved"
+        assert a[1] == ("Restart Mycelian to use the Firebase database. Until then, changes are saved to the local "
+                        "database.")
+        assert tab.dirty is False
 
-    def test_saved_same_type_new_location_needs_restart(self, tab, env, tmp_path):
+    def test_data_in_the_chosen_database_survives_the_switch(self, tab, env, tmp_path, monkeypatch):
+        """Real databases: what this session still saves must not land in the other one."""
+        def sql(name):
+            return DatabaseConfig(database_type="sql", sql_database_path=str(tmp_path / name))
+
+        other = dbm.SQLDatabase(sql("other.db"))
+        assert other.initialize() and other.set_data("AppSettings", {"theme": "theirs"})
+        manager = dbm.DatabaseManager()
+        assert manager.initialize(sql("mine.db"))
+        monkeypatch.setattr(dt, "database_manager", manager)
         tab._set("sql_database_path", str(tmp_path / "other.db"))
         tab.save()
-        assert env.notes[-1][0] == ("Restart Mycelian to use the new connection details.",)
+        assert env.cfg.data["sql_database_path"].endswith("other.db")
+        assert manager.set_data("AppSettings", {"theme": "mine"})
+        assert other.get_data("AppSettings") == {"theme": "theirs"}
+        assert manager.get_data("AppSettings") == {"theme": "mine"}
+        for db in (other, manager._database):
+            for conn in db._connection_pool:
+                conn.close()
+
+    def test_new_location_is_used_from_the_next_start(self, tab, env, tmp_path):
+        tab._set("sql_database_path", str(tmp_path / "other.db"))
+        tab.save()
+        assert env.cfg.data["sql_database_path"].endswith("other.db")
+        assert env.mgr.cfg.sql_database_path == str(env.live)
+        assert env.works[-1].events[-1][1][1].startswith("Restart Mycelian to use the new connection details.")
 
     def test_saved_timeout_only_no_restart(self, tab, env):
-        env.mgr.cfg = DatabaseConfig(**{k: v for k, v in env.cfg.data.items()})
         tab._set("connection_timeout", 45)
         tab.save()
-        assert env.notes[-1][0] == ("",)
-
-    def test_cannot_connect_reverts(self, tab, env):
-        before = dict(env.cfg.data)
-        env.mgr.update_result = False
-        env.mgr.last_init_error = "refused"
-        tab._set("database_type", "mongodb")
-        tab.save()
-        cfg, quiet = env.mgr.inits[-1]
-        assert cfg.database_type == "sql" and quiet
-        assert env.cfg.updates[-1] == before
         a, k = env.notes[-1]
-        assert k["title"] == "Couldn't connect to the MongoDB database" and k["type"] == "error"
-        assert a[0].startswith("Mycelian kept using the local database.") and k["details"] == "refused"
-        assert tab.dirty is True and tab.buffer.database_type == "mongodb"
+        assert a == ("",) and k["title"] == "Database settings saved" and tab.dirty is False
+        assert env.mgr.checked == [] and env.mgr.cfg.connection_timeout == 45
 
-    def test_cannot_connect_without_previous_file(self, tab, env):
-        env.cfg.data = {}
+    def test_cannot_connect_saves_nothing(self, tab, env):
+        before = dict(env.cfg.data)
+        env.mgr.check_result = (False, "refused")
         tab._set("database_type", "mongodb")
-        env.mgr.update_result = False
         tab.save()
-        assert len(env.cfg.updates) == 1  # only the attempted save, no restore
-        assert env.notes[-1][1]["details"] is None
+        assert env.cfg.data == before and env.cfg.updates == [] and env.mgr.updates == []
+        kind, a, k = env.works[-1].events[-1]
+        assert kind == "fail" and a[0] == "Couldn't connect to the MongoDB database"
+        assert "keeps using the local database" in a[1] and k["details"] == "refused"
+        assert tab.dirty is True and tab.buffer.database_type == "mongodb"
+        env.mgr.check_result = (True, "")
+        tab.save()  # can be tried again
+        assert env.cfg.data["database_type"] == "mongodb"
+
+    def test_error_while_checking(self, tab, env, monkeypatch):
+        monkeypatch.setattr(env.mgr, "check_config", lambda cfg: (_ for _ in ()).throw(RuntimeError("boom")))
+        tab._set("database_type", "mongodb")
+        tab.save()
+        assert env.works[-1].events[-1][2]["details"] == "boom" and not tab._checking
+
+    def test_edits_made_during_the_check_stay_unsaved(self, tab, env, monkeypatch):
+        def check(cfg):
+            tab._set("mongodb_database_name", "later")
+            return True, ""
+
+        monkeypatch.setattr(env.mgr, "check_config", check)
+        tab._set("database_type", "mongodb")
+        tab.save()
+        assert env.cfg.data["mongodb_database_name"] == "mdb" and tab.dirty is True
+
+    def test_waits_for_a_restore(self, tab, env, monkeypatch):
+        monkeypatch.setattr(dt, "restore_waiting", lambda: True)
+        tab._set("database_type", "firebase")
+        tab.save()
+        assert env.cfg.updates == [] and env.notes[-1][1]["title"] == "A backup is waiting to be restored"
+        tab._set("database_type", "sql")
+        tab._set("retry_attempts", 6)
+        tab.save()  # the same database: nothing to wait for
+        assert env.cfg.data["retry_attempts"] == 6
+
+    def test_page_says_when_a_restart_is_needed(self, env):
+        tab = dt.DatabaseTab()
+
+        async def check(user):
+            tab._render_restart_note()
+            assert not tab._restart_note.visible
+            env.cfg.data["database_type"] = "firebase"
+            tab._render_restart_note()
+            assert tab._restart_note.visible and "Restart Mycelian to use the Firebase database." in tab._restart_note.content
+            env.cfg.data["database_type"] = "sql"
+            tab._render_restart_note()
+            assert not tab._restart_note.visible
+
+        _built(tab, check)
 
     def test_load_from_config_defaults(self, env):
         env.cfg.data = {}

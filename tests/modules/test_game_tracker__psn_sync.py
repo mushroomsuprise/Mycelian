@@ -425,3 +425,70 @@ def test_unchanged_titles_skip_the_cache_and_store_work(db, cache, monkeypatch):
     monkeypatch.setattr(psn_sync, "_ensure_cache_doc", lambda game, docs: writes.append(game.game_id))
     assert psn_sync.sync_library(client, db, SETTINGS, full=True) == []
     assert writes == []
+
+
+# --------------------------------------------------------------------------- what counts as already known
+
+
+def platinum_client():
+    return FakeClient([title("NPWR00001_00", "ELDEN RING", ts(b=20, s=10, g=3, p=1), ts(b=20, s=10, g=3, p=1), 100)])
+
+
+def test_a_removed_game_comes_back_silently(db, cache):
+    client = platinum_client()
+    psn_sync.sync_library(client, db, SETTINGS)
+    psn_sync.remove_game(db, "NPWR00001_00")
+    assert psn_sync.sync_library(client, db, SETTINGS, full=True) == []
+    assert db.get_game(PSN, "NPWR00001_00").has_platinum
+
+
+def test_the_old_npwr_id_comes_back_silently(db, cache):
+    client = platinum_client()
+    psn_sync.sync_library(client, db, SETTINGS)
+    assert psn_sync.apply_edit(db, "NPWR00001_00", np_communication_id="NPWR00009_00")[1] == ""
+    assert psn_sync.sync_library(client, db, SETTINGS, full=True) == []
+    assert set(db.games_by_id(PSN)) == {"NPWR00001_00", "NPWR00009_00"}
+
+
+def test_a_game_an_older_version_removed_is_silent_on_the_first_start(db, cache):
+    client = platinum_client()
+    psn_sync.sync_library(client, db, SETTINGS)
+    db.delete_game(PSN, "NPWR00001_00")
+    db.delete_meta("seen:psn")  # older versions kept no list; their last full read was a moment ago
+    assert psn_sync.sync_library(client, db, SETTINGS) == []
+    client.titles.append(title("NPWR00003_00", "New", ts(b=1), ts(b=10), 5))
+    assert [e.kind for e in psn_sync.sync_library(client, db, SETTINGS)] == ["started", "unlock"]
+
+
+def test_an_edit_while_playstation_answers_stays(db, cache):
+    client = platinum_client()
+    psn_sync.sync_library(client, db, SETTINGS)
+    client.titles = [title("NPWR00001_00", "ELDEN RING", ts(b=20, s=10, g=3, p=1), ts(b=21, s=10, g=3, p=1), 99)]
+    listed = client.user_for
+
+    def edit_meanwhile(account_id):
+        psn_sync.apply_edit(db, "NPWR00001_00", title="My title", hidden=True)
+        return listed(account_id)
+
+    client.user_for = edit_meanwhile
+    psn_sync.sync_library(client, db, SETTINGS)
+    game = db.get_game(PSN, "NPWR00001_00")
+    assert (game.title_override, game.hidden, game.defined["bronze"]) == ("My title", True, 21)
+
+
+def test_clearing_the_title_brings_the_playstation_name_back(db, cache):
+    cache["NPWR00001_00"] = {"np_communication_id": "NPWR00001_00", "presence_name": "Elden Ring",
+                             "trophy_name": "ELDEN RING", "cover_art_url": "x"}
+    client = platinum_client()
+    psn_sync.sync_library(client, db, SETTINGS)
+    for own in ("My title", "Another title"):
+        assert psn_sync.apply_edit(db, "NPWR00001_00", title=own)[0].display_title == own
+        assert cache["NPWR00001_00"]["presence_name"] == own
+        psn_sync.sync_library(client, db, SETTINGS, full=True)
+    assert psn_sync.apply_edit(db, "NPWR00001_00", title="")[0].display_title == "Elden Ring"
+    assert cache["NPWR00001_00"]["presence_name"] == "Elden Ring"
+    # A title an older version saved over the name: the trophy list's name is what's left.
+    game = db.get_game(PSN, "NPWR00001_00")
+    game.title_override = game.extra["presence_name"] = "Old own title"
+    db.upsert_games([game])
+    assert psn_sync.apply_edit(db, "NPWR00001_00", title="")[0].display_title == "ELDEN RING"

@@ -85,6 +85,9 @@ def test_load_invalid_json_falls_back_to_defaults_and_notifies(mgr, notes):
     assert notes[0]["actions"]
     # The bad file is not overwritten by load
     assert mgr.config_path.read_text() == "{not json"
+    # Until the user saves, nothing else may overwrite it either.
+    assert mgr.load_failed
+    assert mgr.update_database_config(retry_attempts=4) and not mgr.load_failed
 
 
 def test_initialize_failure_notifies_and_returns_false(mgr, notes, monkeypatch):
@@ -220,6 +223,7 @@ def test_get_database_config(mgr):
     assert set(d) == {
         "database_type", "sql_database_path", "firebase_service_account_path", "firebase_database_url",
         "mongodb_connection_string", "mongodb_database_name", "connection_timeout", "retry_attempts",
+        "database_settings_migrated",
     }
     assert d["database_type"] == "sql"
 

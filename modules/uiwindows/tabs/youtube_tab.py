@@ -148,6 +148,8 @@ class YouTubeTab(ServicePageTab):
         live_name = oauth_title or ("Google account" if oauth_connected else "Not signed in")
         if live_status == "Live":
             live = ("ok", "Live chat: Live", live_name, "Live · reading chat", live_meta)
+        elif str(live_status).startswith("Live,"):  # youtube._LIVE_CHAT_OFF_TEXT
+            live = ("ok", "Live chat: turned off", live_name, "Live · chat is turned off for this stream", live_meta)
         elif live_status == "Offline":
             live = ("ok", "Live chat ready", live_name, "Offline · signed in, reads chat when you go live", live_meta)
         elif oauth_connected:
@@ -366,7 +368,7 @@ class YouTubeTab(ServicePageTab):
                 if oauth_result["status"] == "complete":
                     if oauth_result["success"]:
                         work.done("YouTube live chat connected")
-                        self._load_from_state()
+                        self._reload_keeping_edits()
                         if "oauth_client_id" in self.ui_elements:
                             self.ui_elements["oauth_client_id"].value = (
                                 self._creds.get("client_id", "")
@@ -423,7 +425,7 @@ class YouTubeTab(ServicePageTab):
             from ... import youtube
 
             youtube.disconnect_youtube_oauth()
-            self._load_from_state()
+            self._reload_keeping_edits()
             notify("", type="info", source="youtube", title="YouTube live chat disconnected")
             self._refresh_status()
         except Exception as e:
@@ -823,6 +825,18 @@ class YouTubeTab(ServicePageTab):
         ).strip():
             self._creds["client_secret"] = self.buffer.oauth_client_secret
         self.dirty = False
+
+    def _reload_keeping_edits(self) -> None:
+        """After signing in or out: the account as it is now, without losing what the user hasn't saved yet."""
+        edited, creds = self.buffer, dict(self._creds)
+        self._load_from_state()
+        if edited is None:
+            return
+        self.buffer.playlist_filter = list(edited.playlist_filter or [])  # compared to the saved list
+        for name in _TAB_FIELDS:
+            self._set(name, getattr(edited, name))
+        for name, value in creds.items():
+            self._set_cred(name, value)
 
     def _playlist_is_dirty(self) -> bool:
         """True when the playlist list or uncommitted playlist text differs from saved."""

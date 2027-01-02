@@ -356,6 +356,12 @@ def format_money(amount: Any, currency: Any = None) -> str:
     return f"{value:,.2f} {code}"
 
 
+def money_text(money: Mapping[str, float], *, short: bool = False) -> str:
+    """Totals per currency: "€5.00 + $2.50". ``short`` leaves out ".00"."""
+    parts = [format_money(amount, currency) for currency, amount in money.items()]
+    return " + ".join(part.replace(".00", "", 1) if short else part for part in parts)
+
+
 def _username(alert: Mapping[str, Any], kind: str) -> str:
     name = _pick(alert, "username", "user_name", "display_name")
     if name and str(name).strip() and str(name) not in ("Unknown", "Unknown User"):
@@ -736,9 +742,12 @@ def person_totals(items: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     acc: Dict[str, Dict[str, Any]] = {}
     for item in items:
         kind = item.get("kind") or "alert"
-        slot = acc.setdefault(kind, {"count": 0, "amount": 0.0, "max": 0, "tier": None})
+        slot = acc.setdefault(kind, {"count": 0, "amount": 0.0, "max": 0, "tier": None, "money": {}})
         slot["count"] += int(item.get("count") or 1)
-        slot["amount"] += float(item.get("amount") or 0)
+        amount = float(item.get("amount") or 0)
+        slot["amount"] += amount
+        for currency, value in (item.get("money") or ({"USD": amount} if amount else {})).items():
+            slot["money"][currency] = slot["money"].get(currency, 0.0) + value
         slot["max"] = max(slot["max"], int(item.get("max") or 0))
         if item.get("tier"):
             slot["tier"] = item.get("tier")
@@ -747,7 +756,7 @@ def person_totals(items: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
         if kind in ("bits", "powerup"):
             text = f"{int(slot['amount']):,} bits"
         elif kind in ("donation", "superchat", "supersticker"):
-            text = format_money(slot["amount"]) if slot["amount"] else str(slot["count"])
+            text = money_text(slot["money"]) if slot["amount"] else str(slot["count"])
         elif kind in ("giftsub", "giftmember"):
             n = int(slot["amount"]) or slot["count"]
             text = f"{n:,} gift" + ("s" if n != 1 else "")

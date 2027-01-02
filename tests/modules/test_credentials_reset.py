@@ -100,11 +100,40 @@ def test_spotify_blanks_the_running_client(env):
     data = SimpleNamespace(client_id="c", client_secret="s", access_token="a", refresh_token="r", token_expiry=1.0,
                            connection_status="Connected")
     client = SimpleNamespace(spotify_data=data, is_authenticated=True)
-    env.mp.setattr(spotify, "stop_spotify_service", lambda: env.calls.append("stop"))
+    env.mp.setattr(spotify, "stop_spotify_service", lambda **kw: env.calls.append("stop"))
     env.mp.setattr(spotify, "get_spotify_client", lambda: client)
     assert cr.clear("spotify")[0]
     assert data.access_token == "" and data.connection_status == "Not Configured" and client.is_authenticated is False
     assert env.state.cleared[0][0] == "spotify_data" and env.api == ["spotify"]
+
+
+def test_spotify_runs_again_after_clearing(env):
+    """Only the app's start starts it, so a sign-in afterwards would show a song that never changes."""
+    from modules import spotify
+
+    running = lambda: spotify.spotify_thread is not None and spotify.spotify_thread.is_alive()  # noqa: E731
+    client = spotify.SpotifyClient.__new__(spotify.SpotifyClient)
+    client.spotify_data = SimpleNamespace(client_id="c", client_secret="s", access_token="a", refresh_token="r")
+    client.is_authenticated = client.running = False
+    polls = []
+    env.mp.setattr(client, "start_monitoring", lambda: (polls.append(1), setattr(client, "running", True),
+                                                        client._interruptible_sleep(30)), raising=False)
+    for name, value in (("spotify_client", client), ("spotify_thread", None), ("is_running", False),
+                        ("_authenticate_with_retry", lambda c: False)):
+        env.mp.setattr(spotify, name, value)
+    spotify.start_spotify_service()
+    spotify._spotify_start_thread.join(5)
+    first = spotify.spotify_thread
+    try:
+        assert cr.clear("spotify") == (True, [])
+        spotify._spotify_start_thread.join(5)
+        assert not first.is_alive() and running() and spotify.is_running
+        assert client.spotify_data.refresh_token == ""
+    finally:
+        spotify.stop_spotify_service()
+    assert not running()
+    cr.clear("spotify")  # a service that wasn't running isn't started
+    assert not running() and len(polls) == 2
 
 
 def test_youtube(env):
@@ -112,7 +141,7 @@ def test_youtube(env):
 
     data = SimpleNamespace(api_key="k", oauth_client_id="i", oauth_client_secret="s", access_token="a",
                            refresh_token="r", token_expiry="t", oauth_channel_id="c", oauth_channel_title="n")
-    env.mp.setattr(youtube, "stop_youtube_service", lambda: env.calls.append("stop"))
+    env.mp.setattr(youtube, "stop_youtube_service", lambda **kw: env.calls.append("stop"))
     env.mp.setattr(youtube, "get_youtube_client", lambda: SimpleNamespace(youtube_data=data))
     assert cr.clear("youtube")[0]
     assert data.api_key == "" and data.refresh_token == "" and data.oauth_channel_title == ""

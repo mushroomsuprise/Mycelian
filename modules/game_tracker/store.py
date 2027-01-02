@@ -16,8 +16,9 @@ import logging
 import os
 import sqlite3
 import time
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Container, Dict, Iterable, List, Optional
 
+from .deltas import NEW_PLAY
 from .goals import GameGoal, sorted_goals
 from .speedrun import SpeedrunLink, sorted_links
 from .models import GameEvent, TrackedGame, TrackerSettings
@@ -31,6 +32,8 @@ EVENT_LOG_MAX = 20000  # newest change events kept
 
 _SETTINGS_KEY = "settings"
 _BASELINE_KEY = "baseline:{platform}"
+# {"removed": [game IDs taken out of the tracker], "swept": the whole library was read since this list exists}
+_SEEN_KEY = "seen:{platform}"
 
 
 class GameTrackerStore:
@@ -193,7 +196,23 @@ class GameTrackerStore:
                 for platform, game_id, raw, _ts in rows:
                     self._games[(platform, game_id)] = raw
             self.version += 1
+            for platform in {r[0] for r in rows}:
+                self._forget_removed(platform, {r[1] for r in rows if r[0] == platform})
         return len(rows)
+
+    def save_readings(self, games: Iterable[TrackedGame], had: Container[str] = ()) -> int:
+        """Write games a sync has read. What the user did meanwhile wins: a changed title or hidden
+        state stays, and a game from ``had`` (the IDs the sync started with) that was removed isn't put back."""
+        with self._lock:
+            keep = []
+            for g in games:
+                current = self.get_game(g.platform, g.game_id)
+                if current is not None:
+                    g.title_override, g.hidden = current.title_override, current.hidden
+                elif g.game_id in had:
+                    continue
+                keep.append(g)
+            return self.upsert_games(keep)
 
     def delete_game(self, platform: str, game_id: str, *, keep_goals: bool = False) -> bool:
         with self._lock:
@@ -212,7 +231,40 @@ class GameTrackerStore:
                 for link_id in [i for i, (p, g, _r) in self._speedruns.items() if p == platform and g == str(game_id)]:
                     del self._speedruns[link_id]
             self.version += 1
+            if cur.rowcount > 0:
+                seen = self._seen(platform)
+                seen["removed"] = sorted({*seen["removed"], str(game_id)})
+                self.set_meta(_SEEN_KEY.format(platform=platform), seen)
             return cur.rowcount > 0
+
+    # ----- games the tracker had before (see ``deltas``) -----
+
+    def _seen(self, platform: str) -> Dict[str, Any]:
+        raw = self.get_meta(_SEEN_KEY.format(platform=platform))
+        raw = raw if isinstance(raw, dict) else {}
+        return {"removed": [str(x) for x in raw.get("removed") or []], "swept": bool(raw.get("swept"))}
+
+    def _forget_removed(self, platform: str, game_ids: set) -> None:
+        seen = self._seen(platform)
+        if game_ids.intersection(seen["removed"]):
+            seen["removed"] = [x for x in seen["removed"] if x not in game_ids]
+            self.set_meta(_SEEN_KEY.format(platform=platform), seen)
+
+    def seen_before(self, platform: str, game_id: str) -> bool:
+        """True when a game that isn't in the tracker now isn't new play: it was removed or its ID was
+        corrected. Older versions kept no list, so until the first whole sweep every unknown game counts."""
+        seen = self._seen(platform)
+        return not seen["swept"] or str(game_id) in seen["removed"]
+
+    def library_swept(self, platform: str) -> bool:
+        return self._seen(platform)["swept"]
+
+    def set_library_swept(self, platform: str) -> None:
+        """The whole library was read: from now on an unknown game is new play."""
+        with self._lock:
+            seen = self._seen(platform)
+            if not seen["swept"]:
+                self.set_meta(_SEEN_KEY.format(platform=platform), {**seen, "swept": True})
 
     def rekey_game(self, platform: str, old_id: str, new_id: str) -> Optional[TrackedGame]:
         """Move a game to a new ID (a corrected NPWR ID). Returns the moved game."""
@@ -257,6 +309,7 @@ class GameTrackerStore:
                 for key in [k for k in self._games if k[0] == platform]:
                     del self._games[key]
             self.version += 1
+            self.delete_meta(_SEEN_KEY.format(platform=platform))
 
     # ----- goals -----
 
@@ -589,12 +642,14 @@ class GameTrackerStore:
 
     def set_baseline(self, platform: str, account: str) -> None:
         self.set_meta(_BASELINE_KEY.format(platform=platform), {"account": str(account), "at": time.time()})
+        self.set_library_swept(platform)
 
     def reset_baseline(self, platform: str) -> None:
         """Treat current progress as the starting point: games are re-read silently on the next sync."""
         games = self.list_games(platform)
         for g in games:
             g.baselined = False
+            g.extra.pop(NEW_PLAY, None)
         self.upsert_games(games)
 
 

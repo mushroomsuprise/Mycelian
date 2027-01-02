@@ -162,6 +162,7 @@
 
         var animationTimeout = null;
         var hideTimeout = null;
+        var autoHidden = false; // Auto Hide took the icon away during this pause
         var resumeAnimGeneration = 0;
         var resumeAnimTimeouts = [];
 
@@ -216,6 +217,7 @@
                 pauseData.isPaused = isPaused;
                 pauseData.lastUpdate = Date.now();
                 
+                autoHidden = false;
                 if (isPaused) {
                     showPauseIcon();
                 } else {
@@ -268,6 +270,13 @@
                     }
                 }, {{FadeAnimationDuration|tojson}} * 1000);
             }
+            
+            if (settings.autoHide && settings.hideDelay > 0) {
+                hideTimeout = setTimeout(function() {
+                    hidePauseIconImmediate();
+                    autoHidden = true;
+                }, settings.hideDelay);
+            }
         }
 
         // Hide pause icon (with resume animation for state transitions)
@@ -279,6 +288,11 @@
             if (animationTimeout) {
                 clearTimeout(animationTimeout);
                 animationTimeout = null;
+            }
+            
+            if (hideTimeout) {
+                clearTimeout(hideTimeout);
+                hideTimeout = null;
             }
             
             // Show resume animation instead of immediately hiding
@@ -336,6 +350,7 @@
                 icon.classList.add('fade-out');
                 
                 later(function() {
+                    container.style.setProperty('--Displayimg', 'block'); // Auto Hide may have hidden it
                     icon.src = 'assets/pausedalerts/PlayBtnDM.png';
                     icon.alt = 'Alerts Resumed';
                     icon.classList.remove('fade-out');
@@ -372,7 +387,7 @@
         // Update display (for initialization and refresh)
         function updateDisplay() {
             if (pauseData.isPaused) {
-                showPauseIcon();
+                if (!autoHidden) { showPauseIcon(); }
             } else {
                 hidePauseIconImmediate(); // Use immediate hide for initialization
             }
@@ -533,6 +548,7 @@
             }
 
             // Update display with new settings
+            autoHidden = false;
             updateDisplay();
         }
 

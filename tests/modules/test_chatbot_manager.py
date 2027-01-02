@@ -909,7 +909,11 @@ def test_get_statistics(env):
     assert s["interval_events"] == {"total": 2, "enabled": 1, "running_tasks": 1, "deferred": 1}
 
 
-def test_message_may_call_api(env):
+def test_message_may_call_api(env, monkeypatch):
+    from modules import song_requests
+
+    monkeypatch.setattr(song_requests, "_instance", song_requests.SongRequests(spotify=lambda: None))
+    song_requests.get_song_requests().load()  # until it is read, any command could be a song request
     m = env.make()
     m.commands = {"w": _cmd("w", "weather", lookup={"id": "weather"}), "p": _cmd("p", "plain"),
                   "off": _cmd("off", "offline", lookup={"id": "x"}, enabled=False)}

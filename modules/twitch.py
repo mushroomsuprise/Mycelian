@@ -551,6 +551,15 @@ def _run_chatbot_in_order(fn) -> None:
     _chatbot_lane.submit(fn)
 
 
+def on_chatbot_lane() -> bool:
+    return _chatbot_lane.on_lane_thread()
+
+
+def run_on_chatbot_lane(fn) -> None:
+    """Run ``fn`` on the lane; later chatbot work from Twitch queues behind it."""
+    _chatbot_lane.submit(fn)
+
+
 async def wait_for_chatbot_lane() -> None:
     """Return once chatbot work queued so far has finished (no-op when idle)."""
     if _chatbot_lane.on_lane_thread() or not _chatbot_lane.busy():
@@ -740,8 +749,11 @@ _pending_single_gifts: list = []
 _pending_single_gifts_lock = HubSafeLock()
 
 # Recipients observed before the matching channel.subscription.gift event.
-# Each entry: {recipient, gifter_login, gifter_id, ts}
+# Each entry: {recipient, gifter_login, gifter_id, ts, confirmed}. Twitch reports a gifted sub
+# twice: in chat (with the gifter) and as channel.subscribe (without). "confirmed" = both seen.
 _recent_gift_recipients: list = []
+# Recipients already given to an alert, so that their second report isn't used for another gift.
+_attached_gift_recipients: list = []
 _recent_gift_recipients_lock = HubSafeLock()
 
 
@@ -752,8 +764,21 @@ def _normalize_gift_match_key(value: Optional[str]) -> str:
 def _prune_recent_gift_recipients(now: Optional[float] = None) -> None:
     """Drop expired recent-recipient entries. Caller must hold the lock."""
     cutoff = (now if now is not None else time.time()) - _RECENT_GIFT_RECIPIENT_TTL_SECONDS
-    while _recent_gift_recipients and _recent_gift_recipients[0]["ts"] < cutoff:
-        _recent_gift_recipients.pop(0)
+    for entries in (_recent_gift_recipients, _attached_gift_recipients):
+        while entries and entries[0]["ts"] < cutoff:
+            entries.pop(0)
+
+
+def _other_report_of_gift(entries: list, recipient: str, has_gifter: bool) -> Optional[dict]:
+    """The entry for the same gifted sub from Twitch's other report (one names the gifter, one doesn't)."""
+    for entry in entries:
+        if (
+            not entry.get("confirmed")
+            and _normalize_gift_match_key(entry.get("recipient")) == _normalize_gift_match_key(recipient)
+            and bool(entry.get("gifter_login") or entry.get("gifter_id")) != has_gifter
+        ):
+            return entry
+    return None
 
 
 def _gifter_keys_match(
@@ -778,6 +803,21 @@ def _gifter_keys_match(
     return False
 
 
+def _matching_gifts(entries: list, gifter_login: Optional[str], gifter_id: Optional[str]) -> list:
+    """Entries of this gifter; when none names them, those whose gifter is unknown."""
+    matches = [
+        entry
+        for entry in entries
+        if _gifter_keys_match(
+            gifter_login, gifter_id, entry.get("gifter_login"), entry.get("gifter_id")
+        )
+    ]
+    if gifter_login or gifter_id:
+        named = [e for e in matches if e.get("gifter_login") or e.get("gifter_id")]
+        return named or matches
+    return matches
+
+
 def _take_matching_recent_recipient(
     gifter_login: Optional[str] = None,
     gifter_id: Optional[str] = None,
@@ -785,19 +825,13 @@ def _take_matching_recent_recipient(
     """Pop and return the best matching recent recipient, or empty string."""
     with _recent_gift_recipients_lock:
         _prune_recent_gift_recipients()
-        matches = [
-            idx
-            for idx, entry in enumerate(_recent_gift_recipients)
-            if _gifter_keys_match(
-                gifter_login,
-                gifter_id,
-                entry.get("gifter_login"),
-                entry.get("gifter_id"),
-            )
-        ]
+        matches = _matching_gifts(_recent_gift_recipients, gifter_login, gifter_id)
         if len(matches) != 1:
             return ""
-        entry = _recent_gift_recipients.pop(matches[0])
+        entry = matches[0]
+        _recent_gift_recipients.remove(entry)
+        entry["ts"] = time.time()
+        _attached_gift_recipients.append(entry)
         return str(entry.get("recipient") or "").strip()
 
 
@@ -808,16 +842,7 @@ def _peek_matching_recent_recipient(
     """Recipient of a single gift seen just before the gift event (not removed)."""
     with _recent_gift_recipients_lock:
         _prune_recent_gift_recipients()
-        matches = [
-            entry
-            for entry in _recent_gift_recipients
-            if _gifter_keys_match(
-                gifter_login,
-                gifter_id,
-                entry.get("gifter_login"),
-                entry.get("gifter_id"),
-            )
-        ]
+        matches = _matching_gifts(_recent_gift_recipients, gifter_login, gifter_id)
         if len(matches) != 1:
             return ""
         return str(matches[0].get("recipient") or "").strip()
@@ -834,20 +859,12 @@ def _attach_recipient_to_pending_gift(
     if not recipient:
         return False
     with _pending_single_gifts_lock:
-        matches = []
-        for entry in _pending_single_gifts:
-            if entry.get("resolved"):
-                continue
-            if not _gifter_keys_match(
-                entry.get("gifter_login"),
-                entry.get("gifter_id"),
-                gifter_login,
-                gifter_id,
-            ):
-                continue
-            if entry.get("alert") is None:
-                continue
-            matches.append(entry)
+        waiting = [
+            entry
+            for entry in _pending_single_gifts
+            if not entry.get("resolved") and entry.get("alert") is not None
+        ]
+        matches = _matching_gifts(waiting, gifter_login, gifter_id)
         if len(matches) != 1:
             if len(matches) > 1:
                 logger.debug(
@@ -882,28 +899,45 @@ def note_gift_recipient(
     If a pending qty==1 giftsub is waiting, attach immediately and finalize.
     Otherwise buffer briefly so a later gift event can pick it up.
     Returns True if attached to a pending alert.
+
+    Called twice per gifted sub (chat notice and channel.subscribe, in any order); the second
+    report only adds the gifter's name when the first had none.
     """
     recipient = str(recipient or "").strip()
     if not recipient:
         return False
 
+    has_gifter = bool(gifter_login or gifter_id)
+    with _recent_gift_recipients_lock:
+        _prune_recent_gift_recipients()
+        used = _other_report_of_gift(_attached_gift_recipients, recipient, has_gifter)
+        if used is not None:
+            used["confirmed"] = True
+            return False
+        waiting = _other_report_of_gift(_recent_gift_recipients, recipient, has_gifter)
+        if waiting is not None:
+            _recent_gift_recipients.remove(waiting)  # back below, as one entry
+            if not has_gifter:
+                gifter_login, gifter_id = waiting.get("gifter_login"), waiting.get("gifter_id")
+    entry = {
+        "recipient": recipient,
+        "gifter_login": gifter_login,
+        "gifter_id": str(gifter_id) if gifter_id else None,
+        "ts": time.time(),
+        "confirmed": waiting is not None,
+    }
+
     if _attach_recipient_to_pending_gift(
         recipient, gifter_login=gifter_login, gifter_id=gifter_id
     ):
+        with _recent_gift_recipients_lock:
+            _attached_gift_recipients.append(entry)
         # Finalize any resolved pending gifts that cancelled their wait task.
         _finalize_resolved_pending_single_gifts()
         return True
 
     with _recent_gift_recipients_lock:
-        _prune_recent_gift_recipients()
-        _recent_gift_recipients.append(
-            {
-                "recipient": recipient,
-                "gifter_login": gifter_login,
-                "gifter_id": str(gifter_id) if gifter_id else None,
-                "ts": time.time(),
-            }
-        )
+        _recent_gift_recipients.append(entry)
     return False
 
 
@@ -1218,6 +1252,7 @@ def _clear_pending_single_gifts_for_tests() -> None:
         _pending_single_gifts.clear()
     with _recent_gift_recipients_lock:
         _recent_gift_recipients.clear()
+        _attached_gift_recipients.clear()
     with _gift_duration_lock:
         _gift_duration_notices.clear()
         _gift_duration_watchers.clear()
@@ -1566,8 +1601,15 @@ def is_alert_user_message(user_id: str, message_text: str) -> bool:
     return expiry is not None and expiry > time.time()
 
 
-def subscription_emotes_to_json(emotes) -> Optional[list]:
-    """Convert EventSub subscription message.emotes to JSON-serializable list."""
+def _utf16_length(text: str) -> int:
+    """Length as JavaScript counts it: an emoji is two. Overlays cut messages with these numbers."""
+    return len(text) + sum(1 for char in text if char > "\uffff")
+
+
+def subscription_emotes_to_json(emotes, text: str = "") -> Optional[list]:
+    """Convert EventSub subscription message.emotes to JSON-serializable list.
+
+    Twitch counts the positions in characters of ``text``; the result counts like JavaScript."""
     if not emotes:
         return None
     out = []
@@ -1582,7 +1624,10 @@ def subscription_emotes_to_json(emotes) -> Optional[list]:
             emote_id = getattr(emote, "id", None)
         if begin is None or end is None or emote_id is None:
             continue
-        out.append({"begin": int(begin), "end": int(end), "id": str(emote_id)})
+        begin, end = int(begin), int(end)
+        shift = _utf16_length(text[:begin]) - len(text[:begin])
+        inside = _utf16_length(text[begin:end + 1]) - len(text[begin:end + 1])
+        out.append({"begin": begin + shift, "end": end + shift + inside, "id": str(emote_id)})
     return out if out else None
 
 
@@ -1695,14 +1740,16 @@ def serialize_bits_message_fragments(fragments) -> list:
 def extract_emotes_positions_from_fragments(
     message_text: str, fragments
 ) -> Optional[list]:
-    """Build subscription-style emote position list from bits message fragments."""
+    """Build subscription-style emote position list from bits message fragments.
+
+    Positions count like JavaScript, for the overlays (see ``_utf16_length``)."""
     if not fragments or not message_text:
         return None
     emotes = []
     char_pos = 0
     for fragment in fragments:
         text = getattr(fragment, "text", "") or ""
-        length = len(text)
+        length = _utf16_length(text)
         frag_type = getattr(fragment, "type", None) or "text"
         if frag_type == "emote" or (hasattr(fragment, "emote") and fragment.emote):
             em = fragment.emote
@@ -1755,7 +1802,7 @@ def _pop_cheer_bits_message(user_id: str, bits: int) -> Optional[dict]:
 def _subscription_message_emotes(message) -> Optional[list]:
     if not message:
         return None
-    return subscription_emotes_to_json(getattr(message, "emotes", None))
+    return subscription_emotes_to_json(getattr(message, "emotes", None), getattr(message, "text", None) or "")
 
 
 def _apply_bits_message_to_alert(alert, message_obj) -> None:
@@ -1868,7 +1915,7 @@ def _apply_gigantified_emote_to_alert(alert, power_up) -> None:
     alert.emotes = [
         {
             "begin": 0,
-            "end": max(len(display_name) - 1, 0),
+            "end": max(_utf16_length(display_name) - 1, 0),
             "id": emote_id,
         }
     ]
@@ -1968,6 +2015,8 @@ class Twitch_API:
         # don't spawn overlapping init threads.
         self._reconnect_lock = HubSafeLock()
         self._reconnect_in_progress = False
+        # True while the sign-in page that the user opened themselves (Connect) is open.
+        self._oauth_signin_active = False
         self._eventsub_reconnecting_since: Optional[float] = None
         self._eventsub_gave_up_logged = False
         # Subscriptions made when the session was built, and how many health checks in a row
@@ -2347,33 +2396,38 @@ class Twitch_API:
         try:
             logger.debug("Starting OAuth authentication flow")
 
-            self.twitch = await create_twitch_client(self.client_id, self.client_secret)
+            # Local names until the sign-in is complete: while the browser page is open, a
+            # reconnect with the old sign-in may replace self.twitch and the tokens.
+            twitch = await create_twitch_client(self.client_id, self.client_secret)
+            self.twitch = twitch
             self._wire_twitch_refresh_callback()
 
             # Create authenticator
-            self.authenticator = UserAuthenticator(
-                self.twitch, self.authscope, force_verify=False
+            authenticator = UserAuthenticator(
+                twitch, self.authscope, force_verify=False
             )
+            self.authenticator = authenticator
 
             # Get tokens through OAuth (serialized app-wide on port 17563)
-            (
-                self.auth_token,
-                self.refresh_token,
-            ) = await run_user_authentication(self.authenticator)
+            auth_token, refresh_token = await run_user_authentication(authenticator)
 
             # Set user authentication with the tokens we just received
             await apply_user_authentication(
-                self.twitch, self.auth_token, self.refresh_token, self.authscope
+                twitch, auth_token, refresh_token, self.authscope
             )
 
             # Now get user info
-            self.user = await first(self.twitch.get_users())
-            self.user_id = self.user.id
+            user = await first(twitch.get_users())
+            token_expiry = await compute_token_expiry(auth_token)
 
-            self.token_expiry = await compute_token_expiry(self.auth_token)
+            self.twitch = twitch
+            self.auth_token, self.refresh_token = auth_token, refresh_token
+            self.user, self.user_id = user, user.id
+            self.token_expiry = token_expiry
 
             # Save new tokens to Firebase
             self.save_auth_data()
+            forget_channel_points_access()
 
             logger.debug(
                 f"Successfully authenticated as user: {self.user.display_name}"
@@ -2382,6 +2436,15 @@ class Twitch_API:
         except Exception as e:
             logger.error(f"Failed to authenticate with OAuth: {str(e)}", exc_info=True)
             return False
+
+    async def _sign_in_from_staging(self, reason: str) -> bool:
+        """Open Twitch's sign-in page because the stored sign-in doesn't work (*reason*: see
+        ``notify_twitch_connect_failed``). Not while the user already has that page open."""
+        if self._oauth_signin_active:
+            logger.info("Twitch sign-in is already open in the browser; not opening it again")
+            return False
+        notify_twitch_connect_failed(reason)
+        return await self.authenticate_with_oauth()
 
     async def _ensure_user_authenticated(self, *, allow_oauth: bool = False) -> bool:
         """Verify the live Twitch client has working user authentication."""
@@ -2493,8 +2556,7 @@ class Twitch_API:
             # If we don't have valid auth data, trigger OAuth flow
             if not auth_data_loaded or not self.auth_token or not self.refresh_token:
                 logger.info("No valid authentication data, starting OAuth flow")
-                notify_twitch_connect_failed("signin_needed")
-                oauth_success = await self.authenticate_with_oauth()
+                oauth_success = await self._sign_in_from_staging("signin_needed")
                 if not oauth_success:
                     logger.error("Failed to authenticate with OAuth")
                     return False  # Return False instead of raising exception
@@ -2504,8 +2566,7 @@ class Twitch_API:
                 )
                 if token_check.outcome == "client_id_mismatch":
                     logger.warning("Twitch auth: %s", token_check.message)
-                    notify_twitch_connect_failed("client_id_changed")
-                    oauth_success = await self.authenticate_with_oauth()
+                    oauth_success = await self._sign_in_from_staging("client_id_changed")
                     if not oauth_success:
                         logger.error(
                             "Failed to authenticate with OAuth after client id mismatch"
@@ -2574,8 +2635,7 @@ class Twitch_API:
                             logger.warning("Twitch unreachable while refreshing the token; will retry")
                             return False
                         if not refresh_success:
-                            notify_twitch_connect_failed("signin_needed")
-                            oauth_success = await self.authenticate_with_oauth()
+                            oauth_success = await self._sign_in_from_staging("signin_needed")
                             if not oauth_success:
                                 logger.error(
                                     "Failed to authenticate with OAuth after token validation failure"
@@ -2626,7 +2686,7 @@ class Twitch_API:
 
             for fragment in fragments:
                 fragment_text = fragment.text if hasattr(fragment, "text") else ""
-                fragment_length = len(fragment_text)
+                fragment_length = _utf16_length(fragment_text)
 
                 # Check if this fragment contains an emote
                 if (
@@ -4565,7 +4625,7 @@ class Twitch_API:
         # Send shoutout to the raider
         try:
             shoutout_game = game_name or "Unknown"
-            shoutout_message = f"HEY CHAT! Check out @{data.event.from_broadcaster_user_name} 's channel: https://twitch.tv/{data.event.from_broadcaster_user_name} . How was {shoutout_game}?"
+            shoutout_message = f"HEY CHAT! Check out @{data.event.from_broadcaster_user_name} 's channel: https://twitch.tv/{data.event.from_broadcaster_user_login or data.event.from_broadcaster_user_name} . How was {shoutout_game}?"
             if self._raid_shoutout_enabled("helix"):
                 await self.send_shoutout(
                     data.event.from_broadcaster_user_id,
@@ -5239,7 +5299,8 @@ class Twitch_API:
             await eventsub.listen_goal_progress(uid, self.on_goal_progress)
             await eventsub.listen_goal_end(uid, self.on_goal_end)
 
-        await listen("prediction", twitch_predictions.PREDICTION_SCOPE, predictions, twitch_predictions.notify_scope_missing)
+        has_predictions = await listen("prediction", twitch_predictions.PREDICTION_SCOPE, predictions,
+                                       twitch_predictions.notify_scope_missing)
         if await listen("goal", twitch_goals.GOAL_SCOPE, goals, twitch_goals.notify_scope_missing):
             await asyncio.to_thread(twitch_goals.refresh_from_twitch)
         await listen("ad break", "channel:read:ads",
@@ -5272,6 +5333,18 @@ class Twitch_API:
         await listen("ban", "channel:moderate", bans)
         await listen("VIP", "channel:read:vips", vips)
         await listen("moderator", "moderation:read", mods)
+        if has_predictions:  # last: Twitch gives a new connection little time to subscribe
+            await asyncio.to_thread(self._catch_up_prediction)
+
+    @staticmethod
+    def _catch_up_prediction() -> None:
+        """Show a prediction that began, or close one that ended, while Mycelian wasn't connected."""
+        try:
+            from .prediction_manager import get_prediction_manager
+
+            get_prediction_manager().sync_from_twitch()
+        except Exception:
+            logger.warning("Couldn't look up the running Twitch prediction", exc_info=True)
 
     async def _on_prediction(self, kind: str, data) -> None:
         self._note_event_received()
@@ -6016,6 +6089,13 @@ class Twitch_API:
                 "Refusing EventSub stop on the websocket loop (would deadlock)"
             )
             return
+        self._stop_session(eventsub)
+        if self.eventsub is eventsub:
+            self.eventsub = None
+
+    @staticmethod
+    def _stop_session(eventsub) -> None:
+        """Stop one EventSub session. Never raises, waits at most ``_EVENTSUB_STOP_TIMEOUT``."""
         try:
             # Always bounded: stop() waits on the socket loop with no timeout,
             # and a wedged loop used to leave reconnect stuck forever (TH-09).
@@ -6039,9 +6119,6 @@ class Twitch_API:
                 logger.debug("EventSub stop RuntimeError: %s", e)
         except Exception as e:
             logger.debug("EventSub stop error (ignored): %s", e)
-        finally:
-            if self.eventsub is eventsub:
-                self.eventsub = None
 
     def _note_event_received(self) -> None:
         """Record that a Twitch EventSub event arrived (liveness signal)."""
@@ -6193,6 +6270,9 @@ class Twitch_API:
                 twitch_connected = False
                 return False
 
+            if self._connection_epoch != epoch:
+                return False  # a newer connect took over; don't replace its session
+
             # Initialize the EventSub websocket with a revocation handler so a
             # token-expiry revocation triggers a refresh + re-subscribe instead
             # of silently leaving an open-but-empty session.
@@ -6242,6 +6322,8 @@ class Twitch_API:
                     self._stop_eventsub_safely()
                     self.is_connected = False
                     twitch_connected = False
+                else:  # replaced while connecting: it would keep sending every event a second time
+                    self._stop_session(eventsub)
                 return False
 
             # Register event handlers immediately (Twitch unused-connection window)
@@ -6398,6 +6480,8 @@ class Twitch_API:
                 if self.eventsub is eventsub:
                     self._stop_eventsub_safely()
                     self._connection_epoch += 1
+                else:
+                    self._stop_session(eventsub)
                 notify_twitch_connect_failed("eventsub", f"{type(e).__name__}: {e}")
                 return False  # Return False instead of raising exception
 
@@ -6407,6 +6491,8 @@ class Twitch_API:
                     self._stop_eventsub_safely()
                     self.is_connected = False
                     twitch_connected = False
+                else:  # replaced while connecting: it would keep sending every event a second time
+                    self._stop_session(eventsub)
                 return False
 
             self._eventsub_expected_subs = len(getattr(eventsub, "_active_subscriptions", None) or {})
@@ -6441,7 +6527,7 @@ class Twitch_API:
                     await asyncio.sleep(0.25)
                 else:
                     logger.debug(
-                        "Moderator cache refresh deferred: Twitch HTTP session not ready"
+                        "Moderator cache refresh deferred: Twitch not ready"
                     )
             except Exception as mod_err:
                 logger.debug("Moderator cache refresh on connect: %s", mod_err)
@@ -6809,8 +6895,23 @@ class Twitch_API:
             logger.error(f"Error stopping Twitch connection: {str(e)}", exc_info=True)
             return False
 
+    async def _claim_reconnect(self, timeout: float = 30.0) -> None:
+        """Wait for a running reconnect to end, then count as the one in progress."""
+        deadline = time.monotonic() + timeout
+        while True:
+            with self._reconnect_lock:
+                if not self._reconnect_in_progress or time.monotonic() >= deadline:
+                    self._reconnect_in_progress = True
+                    return
+            await asyncio.sleep(0.1)
+
     async def reconnect_with_oauth(self):
-        """Stop current connection and reconnect using OAuth flow"""
+        """Stop current connection and reconnect using OAuth flow.
+
+        The browser page can stay open for minutes, or be closed without an answer. Meanwhile the
+        connection monitor may connect with the old sign-in, so events keep coming. That session
+        is stopped here before the new one starts: with two, every event counts twice.
+        """
         try:
             logger.debug("Starting reconnect with OAuth flow")
 
@@ -6833,15 +6934,32 @@ class Twitch_API:
             self.token_expiry = None
 
             # Force OAuth authentication
-            oauth_success = await self.authenticate_with_oauth()
+            self._oauth_signin_active = True
+            try:
+                oauth_success = await self.authenticate_with_oauth()
+            finally:
+                self._oauth_signin_active = False
             if not oauth_success:
                 logger.error("OAuth authentication failed during reconnect")
                 notify_twitch_connect_failed("signin_failed")
                 return False
 
-            # Initialize the connection with new credentials
-            if not await self.intialize_twitch_api():
-                return False
+            new_sign_in = (self.auth_token, self.refresh_token, self.token_expiry)
+            self._connection_epoch += 1  # a reconnect that is still connecting gives up
+            await self._claim_reconnect()
+            try:
+                if (self.auth_token, self.refresh_token) != new_sign_in[:2]:
+                    # That reconnect refreshed or cleared the old tokens in the meantime.
+                    self.auth_token, self.refresh_token, self.token_expiry = new_sign_in
+                    self.save_auth_data()
+                if self.eventsub:
+                    self._stop_eventsub_safely()
+
+                # Initialize the connection with new credentials
+                if not await self.intialize_twitch_api():
+                    return False
+            finally:
+                self._reconnect_in_progress = False
 
             logger.debug("Reconnect with OAuth completed successfully")
             return True
@@ -7365,6 +7483,17 @@ _MANAGEABLE_REWARDS_RETRY_SEC = 600.0
 _manageable_rewards_fetched_at = 0.0
 
 
+def forget_channel_points_access() -> None:
+    """Ask Twitch again whether Channel Points are available and which rewards Mycelian may manage.
+
+    For a new sign-in (another account or app) and for the user's own Refresh."""
+    global _channel_points_unlocked, _manageable_reward_ids, _manageable_rewards_fetched_at
+    _channel_points_unlocked = None
+    _manageable_reward_ids = None
+    _manageable_rewards_fetched_at = 0.0
+    _unmanageable_reward_ids.clear()
+
+
 def _get_manageable_reward_ids() -> Optional[set[str]]:
     """Reward ids this Twitch client created (the only ones it may complete).
 
@@ -7507,7 +7636,11 @@ def delete_point_reward(reward_id: str):
 
 
 def _convert_ui_to_api_format(ui_data: dict) -> dict:
-    """Convert UI data format to Twitch API format for point rewards"""
+    """Convert UI data format to Twitch API format for point rewards.
+
+    Twitch takes each limit as a pair of flat fields; it answers with ``*_setting`` objects.
+    https://dev.twitch.tv/docs/api/reference/channel-points
+    """
     api_data = {
         "title": ui_data.get("title", ""),
         "cost": int(ui_data.get("cost", 100)),
@@ -7525,34 +7658,26 @@ def _convert_ui_to_api_format(ui_data: dict) -> dict:
     # Handle max per stream
     max_per_stream = ui_data.get("max_per_stream")
     if max_per_stream and max_per_stream.get("is_enabled"):
-        api_data["max_per_stream_setting"] = {
-            "is_enabled": True,
-            "max_per_stream": max_per_stream.get("max_per_stream", 1),
-        }
+        api_data["is_max_per_stream_enabled"] = True
+        api_data["max_per_stream"] = max_per_stream.get("max_per_stream", 1)
     else:
-        api_data["max_per_stream_setting"] = {"is_enabled": False}
+        api_data["is_max_per_stream_enabled"] = False
 
     # Handle max per user per stream
     max_per_user = ui_data.get("max_per_user_per_stream")
     if max_per_user and max_per_user.get("is_enabled"):
-        api_data["max_per_user_per_stream_setting"] = {
-            "is_enabled": True,
-            "max_per_user_per_stream": max_per_user.get("max_per_user_per_stream", 1),
-        }
+        api_data["is_max_per_user_per_stream_enabled"] = True
+        api_data["max_per_user_per_stream"] = max_per_user.get("max_per_user_per_stream", 1)
     else:
-        api_data["max_per_user_per_stream_setting"] = {"is_enabled": False}
+        api_data["is_max_per_user_per_stream_enabled"] = False
 
     # Handle global cooldown
     global_cooldown = ui_data.get("global_cooldown")
     if global_cooldown and global_cooldown.get("is_enabled"):
-        api_data["global_cooldown_setting"] = {
-            "is_enabled": True,
-            "global_cooldown_seconds": global_cooldown.get(
-                "global_cooldown_seconds", 60
-            ),
-        }
+        api_data["is_global_cooldown_enabled"] = True
+        api_data["global_cooldown_seconds"] = global_cooldown.get("global_cooldown_seconds", 60)
     else:
-        api_data["global_cooldown_setting"] = {"is_enabled": False}
+        api_data["is_global_cooldown_enabled"] = False
 
     return api_data
 
@@ -7641,14 +7766,9 @@ def get_twitch_api():
 
 
 def is_twitch_api_ready() -> bool:
-    """True when the Twitch library client has a live HTTP session (EventSub, etc.)."""
+    """True when Twitch is connected and calls through the library client can run."""
     api = twitch_api
-    if api is None:
-        return False
-    if not api.is_connected or not api.twitch:
-        return False
-    session = getattr(api.twitch, "_Twitch__session", None)
-    return session is not None
+    return bool(api is not None and api.is_connected and api.twitch)
 
 
 def can_proxy_helix_api_requests() -> bool:

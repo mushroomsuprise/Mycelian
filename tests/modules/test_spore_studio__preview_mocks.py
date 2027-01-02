@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -326,3 +327,28 @@ def test_derive_preview_mocks():
 
 def test_supported_events_matches_builders():
     assert pm.supported_events() == tuple(pm._BUILDERS)
+
+
+def test_every_registry_event_has_sample_data_with_its_fields():
+    """A rule can use any of these events, and each gets a test button in the preview."""
+    def has(data, path):
+        if path in data:
+            return True
+        for part in path.split("."):
+            if not isinstance(data, dict) or part not in data:
+                return False
+            data = data[part]
+        return True
+
+    complete = {"spotify_data_update", "steam_data_update", "steam_achievement_unlocked", "game_tracker_game",
+                "game_tracker_games", "game_tracker_update", "twitch_goal_begin", "twitch_goal_progress", "twitch_goal_end"}
+    for row in event_registry.get_event_registry()["events"]:
+        mock = pm.build_mock_payload(row["event"])
+        assert mock is not None, row["event"]
+        json.dumps(mock[1])
+        if row["event"] in complete:
+            missing = [p["key"] for p in row["payload"] if not has(mock[1], p["key"])]
+            assert not missing, (row["event"], missing)
+    event = pm.build_mock_payload("game_tracker_event")[1]
+    assert (event["kind"], event["unlock_name"], event["goals_total"]) == ("unlock", "Into the Undergrowth", 2)
+    assert pm.build_mock_payload("twitch_goal_end")[1]["status"] == "ended"

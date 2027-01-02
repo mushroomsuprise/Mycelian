@@ -2025,10 +2025,11 @@
      * ------------------------------------------------------------------ */
     var UI_PREFS_URL = "/api/spore-studio/ui-prefs";
     var LAST_TEMPLATE_KEY = "mycelian-spore-last-template";
+    var LINK_NOTICES_KEY = "mycelian-spore-link-notices";
     var UI_PREF_KEYS = ["spore-studio-inspector-width", "mycelian-spore-blocks-collapsed",
         "mycelian-spore-canvas-zoom", "mycelian-spore-canvas-outlines", "mycelian-spore-canvas-snap", LAST_TEMPLATE_KEY,
         "mycelian-container-placeholders", "mycelian-spore-shell-panel", "mycelian-spore-shell-collapsed",
-        "mycelian-spore-cmdk-recent", "mycelian-spore-guide", "mycelian-spore-guides-done"];
+        "mycelian-spore-cmdk-recent", "mycelian-spore-guide", "mycelian-spore-guides-done", LINK_NOTICES_KEY];
     var uiPrefMemory = {};
     var uiPrefPending = null;
     var uiPrefTimer = null;
@@ -2634,6 +2635,10 @@
         state.future.push(current);
         // A hide / lock step only flips its flag back: the model (and "Unsaved changes") stay.
         if (popped && popped.layer) { applyLayerFlagStep(popped.layer, true); updateHistoryButtons(); return; }
+        if (popped && popped.rename) {
+            current.rename = popped.rename;
+            renameLayerFlags(popped.rename.to, popped.rename.from);
+        }
         restoreHistoryEntry(state.history[state.history.length - 1], current);
     }
 
@@ -2644,6 +2649,7 @@
         var entry = state.future.pop();
         state.history.push(entry);
         if (entry.layer) { applyLayerFlagStep(entry.layer, false); updateHistoryButtons(); return; }
+        if (entry.rename) { renameLayerFlags(entry.rename.from, entry.rename.to); }
         restoreHistoryEntry(entry);
     }
 
@@ -3379,6 +3385,95 @@
             .replace("{max}", maxBound != null && maxBound !== "" ? String(maxBound) : "");
     }
 
+    /* A counter id for ``el`` that no other counter in the template uses: two counters with one
+       id share their value. ``reserved``: more ids to keep clear of ({id: true}). */
+    function freeCounterId(el, reserved) {
+        var taken = Object.assign({}, reserved);
+        ((state.model && state.model.elements) || []).forEach(function (e) {
+            if (e === el || !e.counter) { return; }
+            var used = e.counter.counter_id || (isCounterElement(e) ? slugifyCounterId(e.id) : "");
+            if (used) { taken[used] = true; }
+        });
+        var base = slugifyCounterId(el.id || "counter");
+        var cid = base;
+        for (var n = 2; taken[cid]; n++) { cid = base + "_" + n; }
+        return cid;
+    }
+
+    function counterIdOf(el) { return (el.counter && el.counter.counter_id) || slugifyCounterId(el.id); }
+
+    /* The other counter blocks that show and change the same count as ``el``. */
+    function countersSharedWith(el) {
+        return ((state.model && state.model.elements) || []).filter(function (e) {
+            return e !== el && isCounterElement(e) && counterIdOf(e) === counterIdOf(el);
+        });
+    }
+
+    function renderSharedCounterNote(host, el) {
+        var others = countersSharedWith(el);
+        if (!others.length) { return; }
+        var note = document.createElement("p");
+        note.className = "ss-form-row__note";
+        note.textContent = "Shares its count with " + others.map(function (e) { return "“" + (e.label || e.id) + "”"; }).join(", ") +
+            ": when one changes, all change.";
+        var split = document.createElement("button");
+        split.type = "button";
+        split.className = "ss-btn ss-btn--sm";
+        split.textContent = "Give it its own count";
+        bindTip(split, "It then starts at its Initial value. Progress bars, rules and buttons stay with the other counter.");
+        split.addEventListener("click", function () {
+            var c = el.counter, old = counterIdOf(el);
+            c.counter_id = freeCounterId(el);
+            if (!c.database_key || c.database_key === old) { c.database_key = c.counter_id; }
+            pushHistory();
+            modelTouch();
+            renderAll();
+        });
+        host.appendChild(note);
+        host.appendChild(split);
+    }
+
+    /* Links an earlier version broke: counters that came to share a count, and Hype Cup rewards that
+       run a modifier which was renamed. Only the user knows what was meant, so they are told, once. */
+    function brokenLinks() {
+        var found = [], seen = {}, cups = window.SporeHypeCupEditor;
+        state.model.elements.forEach(function (el) {
+            var name = "“" + (el.label || el.id) + "”";
+            if (isCounterElement(el) && !seen[counterIdOf(el)]) {
+                var others = countersSharedWith(el);
+                seen[counterIdOf(el)] = true;
+                if (others.length) {
+                    found.push("The counters " + [name].concat(others.map(function (e) { return "“" + (e.label || e.id) + "”"; })).join(", ") +
+                        " share one count. If they shouldn't, select one and click “Give it its own count”.");
+                }
+            }
+            (el.type === "hype_cup" && cups ? cups.lostModifiers(el.props) : []).forEach(function (lost) {
+                found.push("In " + name + ", the reward “" + lost.reward + "” runs the modifier “" + lost.modifier +
+                    "”, which doesn't exist. Pick it again under Channel point rewards.");
+            });
+        });
+        return found;
+    }
+
+    function tellBrokenLinks() {
+        if (!state.model || isLegacyModel()) { return; }
+        var found = brokenLinks(), name = state.model.template_name, told = [];
+        if (!found.length) { return; }
+        try { told = JSON.parse(uiPrefGet(LINK_NOTICES_KEY) || "[]"); } catch (e) { told = []; }
+        if (!Array.isArray(told)) { told = []; }
+        var key = name + ":" + hashText(found.join("\n"));
+        if (told.indexOf(key) >= 0) { return; }
+        uiPrefSet(LINK_NOTICES_KEY, JSON.stringify(told.concat(key).slice(-40)));
+        notify({ type: "warning", title: "Check “" + name + "”", message: found.slice(0, 3).join(" ") +
+            (found.length > 3 ? " And " + (found.length - 3) + " more." : ""), dedupe: "links:" + name });
+    }
+
+    function hashText(text) {
+        var h = 0;
+        for (var i = 0; i < text.length; i++) { h = (h * 31 + text.charCodeAt(i)) >>> 0; }
+        return h.toString(36);
+    }
+
     function ensureCounterDefaults(el) {
         if (!el || el.type !== "counter") { return; }
         el.counter = el.counter || {};
@@ -3567,6 +3662,12 @@
         if (el.props.timezone_offset_minutes == null) {
             el.props.timezone_offset_minutes = 0;
         }
+    }
+
+    /* A default for one block to keep. Lists (color stops) are edited in place, so sharing one
+       would change every block that has it. */
+    function ownCopy(value) {
+        return value && typeof value === "object" ? JSON.parse(JSON.stringify(value)) : value;
     }
 
     function ensureGradientDefaults(el) {
@@ -5782,7 +5883,8 @@
         wrap.style.display = "flex";
         wrap.style.flexDirection = "column";
         wrap.style.gap = "6px";
-        delta = delta || { kind: "fixed", value: 1 };
+        // Edited as a copy: drawing fills in details, and only looking at it must not change the template.
+        delta = delta ? JSON.parse(JSON.stringify(delta)) : { kind: "fixed", value: 1 };
         var kindSel = document.createElement("select");
         var kindText = { fixed: "A set number", random_int: "A random whole number",
             random_float: "A random number with decimals", data_source: "A live value" };
@@ -5794,7 +5896,7 @@
             kindSel.appendChild(op);
         });
         var fields = document.createElement("div");
-        function redraw() {
+        function draw() {
             fields.innerHTML = "";
             var k = kindSel.value;
             delta.kind = k;
@@ -5844,6 +5946,9 @@
                     : "Value used when the data source has no value"
                 ));
             }
+        }
+        function redraw() {
+            draw();
             onChange(delta);
         }
         kindSel.addEventListener("change", redraw);
@@ -5852,7 +5957,7 @@
             "A set number, a random one between min and max, or a live value (delta kind: fixed, random_int, random_float, data_source)."
         ));
         wrap.appendChild(fields);
-        redraw();
+        draw();
         return wrap;
     }
 
@@ -5964,10 +6069,7 @@
                 // A custom database key stays; one that just followed the id keeps following it.
                 if (!c.database_key || c.database_key === oldCid) { c.database_key = newCid; }
                 // Progress bars, images, feeds and controls that read this counter follow it.
-                rewriteModelRefs(
-                    { counter_id: 1, max_counter_id: 1, source_id: 1, target_counter_id: 1 },
-                    oldCid, c.counter_id, c
-                );
+                rewriteModelRefs(isCounterRef, oldCid, c.counter_id, c);
                 pushHistory();
                 modelTouch();
                 // Other panels list counters by id; redraw them once the click that ended the edit has landed.
@@ -5975,6 +6077,7 @@
             });
             host.appendChild(formRow("Counter name (used in code)", cidInput,
                 "The name progress bars and rules use to read or change this counter. Letters, numbers and _ only."));
+            renderSharedCounterNote(host, el);
             host.appendChild(formRow("Initial value", numberEl(c.initial_value, function (v) {
                 c.initial_value = Number(v) || 0;
                 renderStage();
@@ -16037,12 +16140,43 @@
     function passPressToVisibleBlock(node, ev) {
         var hit = pressTargetUnder(node, ev);
         if (!hit) { return false; }
-        hit.dispatchEvent(new MouseEvent("mousedown", {
+        repeatPress(hit, ev);
+        return true;
+    }
+
+    /* The same press again, on another node. */
+    function repeatPress(target, ev) {
+        target.dispatchEvent(new MouseEvent("mousedown", {
             bubbles: true, cancelable: true, view: window, button: ev.button || 0, buttons: ev.buttons,
             clientX: ev.clientX, clientY: ev.clientY, shiftKey: ev.shiftKey,
             altKey: ev.altKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey
         }));
-        return true;
+    }
+
+    /*
+     * A press on the canvas, before anything acts on it (capture phase): what is being typed in
+     * the inspector or the floating toolbar is saved to the block it was typed for. The press
+     * selects another block and redraws the inspector before focus moves, and the Mac app's
+     * browser (WebKit) drops a typed value with the field instead of firing "change".
+     */
+    function commitFieldBeforeCanvasPress(ev) {
+        var wrap = $("#ss-canvas-wrap");
+        var active = document.activeElement;
+        if (!state.model || !wrap || !typingTarget(active) || wrap.contains(active)) { return; }
+        commitFocusedField();
+        var t = ev.target;
+        if (ev.defaultPrevented || !t || t.isConnected || !t.closest) { return; }
+        // Saving it redrew the canvas: the press goes on with the redrawn block (or its handle).
+        var old = t.closest(".ss-element");
+        var fresh = old ? domNodeForCanvasElement($("#ss-stage"), old.dataset.sporeId) : null;
+        if (!fresh) { return; }
+        var dir = t.classList.contains("ss-element__handle") ? t.dataset.handle : "";
+        var handle = dir ? Array.prototype.filter.call(fresh.children, function (n) {
+            return n.classList.contains("ss-element__handle") && n.dataset.handle === dir;
+        })[0] : null;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        repeatPress(handle || fresh, ev);
     }
 
     /* The selected block's handles come first: a block with its own opacity, filter or rotation
@@ -16056,11 +16190,7 @@
             if (!h || !h.classList || !h.classList.contains("ss-element__handle")) { continue; }
             var owner = h.parentElement;
             if (!owner || !owner.classList.contains("selected") || owner === node) { continue; }
-            h.dispatchEvent(new MouseEvent("mousedown", {
-                bubbles: true, cancelable: true, view: window, button: 0, buttons: ev.buttons,
-                clientX: ev.clientX, clientY: ev.clientY, shiftKey: ev.shiftKey,
-                altKey: ev.altKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey
-            }));
+            repeatPress(h, ev);
             return true;
         }
         return false;
@@ -18507,6 +18637,8 @@
 
     function renderProperties() {
         var host = $("#ss-properties-host");
+        commitFieldIn(host);
+        commitFieldIn($("#ss-motion-host"));
         var snap = snapshotPropertiesPanel(host);
         var prevId = lastPropertiesElementId;
         host.innerHTML = "";
@@ -20158,6 +20290,7 @@
     function renderBindingsNow() {
         var host = $("#ss-bindings-host");
         if (!host) { return; }
+        commitFieldIn(host);
         host.innerHTML = "";
         var el = selectedElement();
         if (!el) {
@@ -20500,6 +20633,7 @@
             var box = fitNewElementBox(type, x, y, area, !!(opts && opts.centered));
             var id = uniqueElementId(type);
             var props = Object.assign({}, DEFAULT_PROPS[type] || {}, propsOverride || {});
+            Object.keys(props).forEach(function (k) { props[k] = ownCopy(props[k]); });
             var el = {
                 id: id,
                 type: type,
@@ -20515,7 +20649,10 @@
             ensureElementExposeDefaults(el);
             ensureElementAnimations(el);
             if (type === "text" || type === "marquee") { ensureTextModeDefaults(el); }
-            if (type === "counter") { ensureCounterDefaults(el); }
+            if (type === "counter") {
+                el.counter = { counter_id: freeCounterId(el) };
+                ensureCounterDefaults(el);
+            }
             if (type === "data_display") { ensureDataDisplayDefaults(el); }
             if (type === "image") { ensureImageSrcDefaults(el); }
             if (type === "progress_bar") { ensureProgressBarDefaults(el); }
@@ -20739,15 +20876,22 @@
         });
     }
 
-    /* Replace values equal to oldValue under the given keys, anywhere in the model. */
+    /* Is node[key] the id of a counter? source_id also names statistics and settings: only with a counter source. */
+    function isCounterRef(node, key) {
+        if (key === "source_id") { return sourceDetailKind(node.source) === "counter"; }
+        return key === "counter_id" || key === "max_counter_id" || key === "target_counter_id";
+    }
+
+    /* Replace values equal to oldValue under the given keys (a map, or a test (node, key)), anywhere in the model. */
     function rewriteModelRefs(keys, oldValue, newValue, skip) {
         if (!state.model || !oldValue || oldValue === newValue) { return; }
+        var matches = typeof keys === "function" ? keys : function (node, key) { return keys[key]; };
         (function walk(node) {
             if (!node || typeof node !== "object" || node === skip) { return; }
             if (Array.isArray(node)) { node.forEach(walk); return; }
             Object.keys(node).forEach(function (key) {
                 var value = node[key];
-                if (keys[key] && value === oldValue) {
+                if (value === oldValue && matches(node, key)) {
                     node[key] = newValue;
                 } else if (value && typeof value === "object") {
                     walk(value);
@@ -21129,6 +21273,7 @@
                     updateTemplateInUrl(state.model.template_name);
                 }
                 showModelLoadState();
+                tellBrokenLinks();
             })
             .catch(function (err) {
                 if (loadSeq !== state.loadSeq) { return; }
@@ -21182,14 +21327,14 @@
             // them and they only appear in the Outline panel.
             if (el.position === undefined) { el.position = { x: 0, y: 0 }; }
             if (el.size === undefined) {
-                el.size = DEFAULT_SIZE[el.type] || { w: 100, h: 30 };
+                el.size = ownCopy(DEFAULT_SIZE[el.type]) || { w: 100, h: 30 };
             }
             el.props = el.props || {};
             var defsMerge = DEFAULT_PROPS[el.type];
             if (defsMerge) {
                 Object.keys(defsMerge).forEach(function (k) {
                     if (el.props[k] === undefined) {
-                        el.props[k] = defsMerge[k];
+                        el.props[k] = ownCopy(defsMerge[k]);
                     }
                 });
             }
@@ -21285,6 +21430,13 @@
         }
     }
 
+    /* A panel about to be redrawn: save what is being typed in it first. Chromium fires "change"
+       when the field is taken off the page, WebKit (the Mac app) drops the value. */
+    function commitFieldIn(host) {
+        var active = document.activeElement;
+        if (host && active && host.contains(active) && typingTarget(active)) { active.blur(); }
+    }
+
     // A syntax error in Advanced JS stops the template's whole script; say so after saving.
     function warnAdvancedJsProblems(name) {
         var check = window.SporeJsEditor && window.SporeJsEditor.check ? window.SporeJsEditor.check() : null;
@@ -21317,6 +21469,7 @@
         var name = state.model.template_name;
         var sentRevision = state.revision || 0;
         var sentSignature = modelSignature(state.model);
+        var sentInfo = { template_name: name, design: Object.assign({}, state.model.design), alert_system: state.model.alert_system };
         state.saving = true;
         updateToolbarState();
         return fetchJson("/api/spore-studio/save", {
@@ -21334,6 +21487,8 @@
                     markSavedState(sentSignature);
                     if ((state.revision || 0) === sentRevision) { setDirty(false); }
                 }
+                var scenes = window.MycelianContainerEditor;
+                if (scenes && scenes.templateSaved) { scenes.templateSaved(sentInfo); }
                 notify({ type: "success", title: "Saved “" + name + "”" });
                 warnAdvancedJsProblems(name);
                 refreshPreview(true);
@@ -23488,6 +23643,8 @@
         /* Same element under a new name: keep open sections and scroll. */
         if (lastPropertiesElementId === renameFrom) { lastPropertiesElementId = newId; }
         pushHistory();
+        // Undo / Redo take its hide / lock flags along too (they are kept by name, outside the model).
+        state.history[state.history.length - 1].rename = { from: renameFrom, to: newId };
         // Redrawn once the key or click that ended the edit has landed, then focus goes back to the
         // same field (Enter) or the one Tab moved to, instead of dropping to the page.
         runAfterPointer(renderAllKeepingFocus);
@@ -25043,7 +25200,18 @@
             copy.placement.offset_x = (parseInt(copy.placement.offset_x, 10) || 0) + 16;
             copy.placement.offset_y = (parseInt(copy.placement.offset_y, 10) || 0) + 16;
         }
-        // Inside the copied subtree, links (parents, timer controls, actions) point at the copies.
+        // A copied counter counts on its own; sharing the id would merge the two counters.
+        var counterMap = {};
+        var newCounterIds = {};
+        var counterCopies = copies.filter(function (c) { return !!(c.counter && c.counter.counter_id); });
+        var counterIds = counterCopies.map(function (c) {
+            var oldCid = c.counter.counter_id;
+            var cid = freeCounterId(c, newCounterIds);
+            newCounterIds[cid] = true;
+            if (isCounterElement(c) && !counterMap.hasOwnProperty(oldCid)) { counterMap[oldCid] = cid; }
+            return cid;
+        });
+        // Inside the copied subtree, links (parents, timer controls, actions, counters) point at the copies.
         var refKeys = { parent_id: 1, target_timer_id: 1, element_id: 1, target_element_id: 1 };
         copies.forEach(function (c) {
             (function walk(n) {
@@ -25053,25 +25221,17 @@
                     var v = n[k];
                     if (refKeys[k] && typeof v === "string" && idMap.hasOwnProperty(v)) {
                         n[k] = idMap[v];
+                    } else if (isCounterRef(n, k) && typeof v === "string" && counterMap.hasOwnProperty(v)) {
+                        n[k] = counterMap[v];
                     } else if (v && typeof v === "object") {
                         walk(v);
                     }
                 });
             })(c);
         });
-        copies.forEach(function (c) {
-            if (!c.counter || !c.counter.counter_id) { return; }
-            // A copy counts on its own; sharing the id would merge the two counters.
-            var taken = {};
-            state.model.elements.forEach(function (e) {
-                if (e !== c && e.counter && e.counter.counter_id) { taken[e.counter.counter_id] = true; }
-            });
-            var base = slugifyCounterId(c.id);
-            var cid = base;
-            var n = 2;
-            while (taken[cid]) { cid = base + "_" + n; n += 1; }
-            c.counter.counter_id = cid;
-            c.counter.database_key = cid;
+        counterCopies.forEach(function (c, i) {
+            c.counter.counter_id = counterIds[i];
+            c.counter.database_key = counterIds[i];
         });
         if (copies.length > 1) { normalizeParentLinksAndReorderLive(); }
         copies.forEach(function (c) {
@@ -25403,6 +25563,7 @@
         // The grey area around the canvas clears the selection too (not its scrollbars).
         var canvasWrap = $("#ss-canvas-wrap");
         if (canvasWrap) {
+            canvasWrap.addEventListener("mousedown", commitFieldBeforeCanvasPress, true);
             canvasWrap.addEventListener("mousedown", function (ev) {
                 // Not a pan (Space + drag), which has taken this press already.
                 if (ev.button || ev.defaultPrevented) { return; }
@@ -25813,6 +25974,7 @@
         duplicateSelected: function () { duplicateSelected(); },
         deleteSelected: deleteSelectedFromStudio,
         focusCanvas: function () { focusCanvas(); },
+        commitField: function () { commitFocusedField(); },
         addBlock: function (type, opts) { return addBlockForApi(type, opts); },
         blockCatalog: function () { return blockCatalog(); },
         searchBlocks: function (query) { return searchBlocks(query); },

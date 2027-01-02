@@ -103,6 +103,17 @@ def test_a_failure_halfway_can_still_be_put_back(env, monkeypatch):
     assert sp.switch(sp.DEFAULT)[0] and env.connectors["c1"].enabled
 
 
+def test_things_that_are_not_loaded_right_now_can_still_be_put_back(env):
+    calm = sp.store().save({"name": "Calm", "off": ["connector:c1", "command:m1"]})
+    chatty = sp.store().save({"name": "Chatty"})
+    sp.switch(calm["id"])
+    loaded, env.connectors = env.connectors, {}  # the connectors couldn't be read
+    assert sp.switch(chatty["id"])[0] and env.commands["m1"].enabled
+    env.connectors = loaded
+    assert sp.switch(sp.DEFAULT)[0]
+    assert env.connectors["c1"].enabled and env.db[sp.ACTIVE_PATH]["base"] == []
+
+
 def test_title_preset(env):
     preset = stream_presets.store().save({"name": "Chess", "title": "Hi", "category": "Chess"})
     p = sp.store().save({"name": "A", "preset": preset["id"]})

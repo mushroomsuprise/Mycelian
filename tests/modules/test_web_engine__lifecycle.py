@@ -304,3 +304,19 @@ def test_twitch_requests_made_while_the_worker_stops_are_answered(engine):
         engine._submit_twitch_api_coro(job(number))
     wait_until(lambda: len(ran) == 13, what="all requests")
     engine._stop_twitch_api_worker()
+
+
+def test_saving_a_control_keeps_the_stream_deck_keys(engine):
+    path = _controls(engine, "deck", "ab")
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    config["streamdeck_options"] = {"description": "", "actions": {"go": {"name": "Go", "event": "deck_go"}}}
+    config["connector_actions"] = {"go": {"label": "Go"}}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(config, f)
+    engine.persist_template_control_change("deck", "set_a", {"value": 5})
+    with open(path, encoding="utf-8") as f:
+        saved = json.load(f)
+    assert saved["elements"][0]["value"] == 5
+    assert set(saved) == set(config)
+    assert all(saved[k] == config[k] for k in ("streamdeck_options", "connector_actions"))

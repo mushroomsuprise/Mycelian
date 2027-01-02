@@ -24,11 +24,12 @@ SOFTWARE.
 """
 
 import asyncio
+import contextvars
 import json
 import logging
 import threading
 import time
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from . import database_manager
 from .connector_actions import create_action
@@ -44,16 +45,24 @@ logger = logging.getLogger(__name__)
 
 # Actions that can take seconds or minutes (waiting, web requests, programs).
 _LONG_ACTION_TYPES = frozenset({ActionType.WAIT_UNTIL, ActionType.API_CALL, ActionType.EXECUTE_COMMAND})
+# Pressing keys for longer than this (a hold, a repeat, a macro with waits) doesn't hold up the queue either.
+LONG_KEYS_S = 1.0
+# The run beside the queue this code belongs to, also in threads it waits for.
+_current_run: "contextvars.ContextVar[Optional[asyncio.Task]]" = contextvars.ContextVar("connector_current_run", default=None)
 # Most events a backed-up queue holds before the oldest are dropped.
 MAX_QUEUED_EVENTS = 1000
 
 
 def _runs_long(connector: Connector) -> bool:
-    """True when the connector may take a while: a delay, Wait until, web request or command.
+    """True when the connector may take a while: a delay, Wait until, web request, command or long key press.
 
     Such connectors run beside the event queue so other connectors (and later
     events) don't wait for them.
     """
+    return _waits(connector) or _key_seconds(connector) > LONG_KEYS_S
+
+
+def _waits(connector: Connector) -> bool:
     for a in getattr(connector, "actions", None) or []:
         if not getattr(a, "enabled", False):
             continue
@@ -67,8 +76,23 @@ def _runs_long(connector: Connector) -> bool:
     return False
 
 
-# Kept for callers/tests that still use the old name.
-_waits = _runs_long
+def _key_presses(connector: Connector) -> List[Any]:
+    return [a for a in getattr(connector, "actions", None) or []
+            if getattr(a, "enabled", False) and getattr(a, "action_type", None) == ActionType.KEY_PRESS]
+
+
+def _key_seconds(connector: Connector) -> float:
+    return sum(a.seconds() for a in _key_presses(connector))
+
+
+def _key_lane(connector: Connector) -> Optional[str]:
+    """Runs in the same lane go one after the other, so their keys don't mix: the runs of one connector with
+    long key presses, and all macros. None: this connector's runs don't wait for each other."""
+    if _waits(connector) or _key_seconds(connector) <= LONG_KEYS_S:
+        return None
+    macro = any(a.input_type == "macro" for a in _key_presses(connector))
+    return "macros" if macro else f"connector:{connector.connector_id}"
+
 
 _TEST_REASON_TEXT = {
     "conditions": "The sample event didn't pass the conditions, so nothing ran.",
@@ -216,9 +240,9 @@ class ConnectorManager:
         self.hotkey_listener = get_listener()
         self._loop_mismatch_errors = 0
         self._loop_mismatch_rebuild_at = 0.0
-        # Set when the stored connectors could not be read (a failed read looks
+        # True until the stored connectors have been read (a failed read looks
         # like no connectors). They are re-read before the next save.
-        self._load_failed = False
+        self._load_failed = True
         self._save_blocked = False
         self.last_save_ok = True  # result of the last save_connectors()
         # Stored connectors that couldn't be read (unknown trigger, damaged data,
@@ -231,6 +255,7 @@ class ConnectorManager:
         # in progress (a timer doesn't start a new run while one is going).
         self._detached_runs: Dict[str, set] = {}
         self._running: Dict[str, int] = {}
+        self._key_lanes: Dict[str, "asyncio.Task[None]"] = {}  # the last run of each _key_lane
         # Scheduler memory survives a pipeline rebuild, so a schedule doesn't
         # fire twice in one minute and timers keep their rhythm.
         self._last_schedule_fire: Dict[str, str] = {}
@@ -286,8 +311,6 @@ class ConnectorManager:
         connector buttons, and OBS-driven triggers come back without the user
         having to restart the whole app.
         """
-        import threading
-
         def run_connector_loop():
             """Run the connector event processing, restarting on unexpected exit."""
             from .shutdown import is_shutdown_in_progress
@@ -462,6 +485,11 @@ class ConnectorManager:
         self._scheduler_task = None
         self.event_queue = None
         self.cancel_detached_runs()
+        # The loop stops after this: give the runs the moment they need to let go of held keys.
+        here = asyncio.get_running_loop()
+        ending = [t for group in self._detached_runs.values() for t in group if not t.done() and t.get_loop() is here]
+        if ending:
+            await asyncio.wait(ending, timeout=1.0)
 
         # Cancel any active audio restoration tasks and clean up registry
         try:
@@ -592,8 +620,20 @@ class ConnectorManager:
             logger.error(f"Error tracking connector trigger statistics: {e}")
 
     def _run_detached(self, connector: Connector, event_data: Dict[str, Any]) -> None:
+        loop = asyncio.get_running_loop()
+        lane = _key_lane(connector)
+        earlier = self._key_lanes.get(lane) if lane else None
+        if earlier is not None and (earlier.done() or earlier.get_loop() is not loop):
+            earlier = None
+        if earlier is not None and len(self._detached_runs.get(connector.connector_id, ())) >= MAX_QUEUED_EVENTS:
+            logger.warning("Connector '%s' is too far behind; dropped %s", connector.name, event_data.get("event_type", "unknown"))
+            return
+
         async def run() -> None:
+            _current_run.set(asyncio.current_task())
             try:
+                if earlier is not None:
+                    await asyncio.wait([earlier])
                 if await self._run_connector(connector, event_data):
                     self._track_connector_trigger(connector.name, event_data)
             except asyncio.CancelledError:
@@ -603,10 +643,14 @@ class ConnectorManager:
                 self.stats["errors"] += 1
 
         tasks = self._detached_runs.setdefault(connector.connector_id, set())
-        task = asyncio.get_running_loop().create_task(run())
+        task = loop.create_task(run())
         tasks.add(task)
+        if lane:
+            self._key_lanes[lane] = task
 
         def _done(t: "asyncio.Task[None]", cid: str = connector.connector_id) -> None:
+            if lane and self._key_lanes.get(lane) is t:
+                self._key_lanes.pop(lane, None)
             group = self._detached_runs.get(cid)
             if group is not None:
                 group.discard(t)
@@ -616,13 +660,17 @@ class ConnectorManager:
         task.add_done_callback(_done)
 
     def cancel_detached_runs(self, connector_id: Optional[str] = None) -> int:
-        """Stop runs going on beside the queue (all, or one connector's). Thread-safe."""
+        """Stop runs going on beside the queue (all, or one connector's). Thread-safe.
+
+        The run that asks for it goes on: a connector that turns itself off finishes its actions.
+        """
         groups = (
             [self._detached_runs.get(connector_id, set())]
             if connector_id is not None
             else list(self._detached_runs.values())
         )
-        tasks = [t for group in groups for t in list(group) if not t.done()]
+        own = _current_run.get()
+        tasks = [t for group in groups for t in list(group) if not t.done() and t is not own]
         if not tasks:
             return 0
         loop = self.connector_loop
@@ -997,6 +1045,34 @@ class ConnectorManager:
             logger.error(f"Error updating connector: {e}", exc_info=True)
             return False
 
+    def rename_overlay(self, old: str, new: str, events: Mapping[str, str]) -> bool:
+        """Point triggers, conditions and actions at an overlay's new name (``events``: old event -> new).
+
+        False when the connectors couldn't be read or saved.
+        """
+        def is_old(value: Any) -> bool:  # names are compared like this when an event comes in
+            return isinstance(value, str) and value.strip().casefold() == old.strip().casefold()
+
+        if self._load_failed and not self._recover_after_failed_load():
+            return False
+        with self._lock:
+            changed = False
+            for connector in self.connectors.values():
+                for item in (connector.trigger, *(connector.actions or [])):
+                    for key in ("template", "template_name"):
+                        if is_old(getattr(item, key, None)):
+                            setattr(item, key, new)
+                            changed = True
+                    event = getattr(item, "event_name", None)
+                    if isinstance(event, str) and event in events:
+                        item.event_name = events[event]
+                        changed = True
+                for condition in getattr(connector.trigger, "conditions", None) or []:
+                    if condition.field == "template" and is_old(condition.value):
+                        condition.value = new
+                        changed = True
+            return self.save_connectors() if changed else True
+
     def remove_connector(self, connector_id: str) -> bool:
         """Remove a connector"""
         try:
@@ -1031,6 +1107,16 @@ class ConnectorManager:
         """Get a connector by ID"""
         with self._lock:
             return self.connectors.get(connector_id)
+
+    @property
+    def connectors_loaded(self) -> bool:
+        """False before the stored connectors were read, and after a failed read."""
+        return not self._load_failed
+
+    def stored_connector_ids(self) -> set:
+        """Ids of all connectors, also the ones this version can't read."""
+        with self._lock:
+            return set(self.connectors) | set(self._unreadable_raw)
 
     def get_all_connectors(self) -> Dict[str, Connector]:
         """Get all connectors"""

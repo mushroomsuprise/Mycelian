@@ -411,6 +411,7 @@ function toggle(fetchRoutes) {
     const r = load("actions/toggle-alerts", { fetch: makeFetch(fetchRoutes || []) });
     return { ...r, action: new r.exports.ToggleAlerts() };
 }
+const status = (action, key) => action.keys.get(key.id)?.status;
 
 test("toggle: appearing fetches the status, shows it and starts polling", { skip }, async () => {
     const { action, fetch, clock } = toggle([["get_pause_status", { paused: true, success: true }]]);
@@ -418,8 +419,8 @@ test("toggle: appearing fetches the status, shows it and starts polling", { skip
     await action.onWillAppear(ev(a, { serverUrl: "h:7" }));
     assert.deepEqual(a.titles, ["TGL ALERTS\nPAUSED"]);
     assert.equal(fetch.calls[0].url, "http://h:7/api/streamdeck/get_pause_status");
-    assert.equal(action.lastKnownStatus, "PAUSED");
-    assert.ok(action.pollingTimer);
+    assert.equal(status(action, a), "PAUSED");
+    assert.ok(action.keys.get(a.id).timer);
     assert.equal(clock.pending(), 1);
     // polling with an unchanged status does not retitle
     clock.tick(12000);
@@ -446,7 +447,7 @@ test("toggle: a failed first status shows ERROR and polling keeps ERROR until th
     const a = fakeAction();
     await action.onWillAppear(ev(a, {}));
     assert.deepEqual(a.titles, ["TGL ALERTS\nERROR"]);
-    assert.equal(action.lastKnownStatus, "ERROR");
+    assert.equal(status(action, a), "ERROR");
     clock.tick(12000);
     await flush();
     assert.deepEqual(a.titles, ["TGL ALERTS\nERROR", "TGL ALERTS\nERROR"]);
@@ -463,7 +464,7 @@ test("toggle: polling error before any status sets ERROR and ignores setTitle fa
     const a = fakeAction();
     a.setTitle = () => Promise.reject(new Error("deck gone"));
     await action.pollStatus({ host: "h", port: 1 }, a);
-    assert.equal(action.lastKnownStatus, "ERROR");
+    assert.equal(status(action, a), "ERROR");
     assert.ok(logs.some(([k]) => k === "warn"));
 });
 
@@ -489,11 +490,11 @@ test("toggle: key press posts a toggle, shows the new status and restarts pollin
     assert.equal(post.url, "http://h:9/api/streamdeck/toggle_alerts");
     assert.equal(post.method, "POST");
     assert.deepEqual(a.titles, ["TGL ALERTS\nPAUSED"]);
-    assert.equal(action.lastKnownStatus, "PAUSED");
+    assert.equal(status(action, a), "PAUSED");
     assert.equal(clock.pending(), 1);
-    const first = action.pollingTimer;
+    const first = action.keys.get(a.id).timer;
     await action.onKeyDown(ev(a, {}));
-    assert.notEqual(action.pollingTimer, first, "polling restarted");
+    assert.notEqual(action.keys.get(a.id).timer, first, "polling restarted");
     assert.equal(clock.pending(), 1, "old timer cleared");
 });
 
@@ -504,13 +505,42 @@ test("toggle: failed key press shows ERROR", { skip }, async () => {
     assert.deepEqual(a.titles, ["TGL ALERTS\nERROR"]);
 });
 
+test("toggle: after a failed press the next poll that works puts the status back", { skip }, async () => {
+    const { action, clock } = toggle([["toggle_alerts", new Error("restarting")], ["get_pause_status", { paused: false }]]);
+    const a = fakeAction();
+    await action.onWillAppear(ev(a, {}));
+    await action.onKeyDown(ev(a, {}));
+    assert.equal(a.titles.at(-1), "TGL ALERTS\nERROR");
+    clock.tick(12000);
+    await flush();
+    assert.equal(a.titles.at(-1), "TGL ALERTS\nACTIVE");
+});
+
+test("toggle: every visible key is kept up to date, each from its own server", { skip }, async () => {
+    const paused = { one: false, two: false };
+    const { action, clock } = toggle([["get_pause_status", (url) => ({ paused: url.includes("//one:") ? paused.one : paused.two })]]);
+    const a = Object.assign(fakeAction(), { id: "a" });
+    const b = Object.assign(fakeAction(), { id: "b" });
+    await action.onWillAppear(ev(a, { serverUrl: "one:1" }));
+    await action.onWillAppear(ev(b, { serverUrl: "two:2" }));
+    paused.one = true;
+    clock.tick(12000);
+    await flush();
+    assert.deepEqual([a.titles.at(-1), b.titles.at(-1)], ["TGL ALERTS\nPAUSED", "TGL ALERTS\nACTIVE"]);
+    await action.onWillDisappear(ev(b, {}));
+    paused.one = false;
+    clock.tick(12000);
+    await flush();
+    assert.equal(a.titles.at(-1), "TGL ALERTS\nACTIVE", "the other key going away changes nothing");
+    assert.equal(clock.pending(), 1);
+});
+
 test("toggle: disappearing stops polling; stopping twice is harmless", { skip }, async () => {
     const { action, clock, logs } = toggle([["get_pause_status", { paused: false }]]);
     await action.onWillAppear(ev(fakeAction(), {}));
     assert.equal(clock.pending(), 1);
     await action.onWillDisappear(ev(fakeAction(), {}));
     assert.equal(clock.pending(), 0);
-    assert.equal(action.pollingTimer, null);
     action.stopPolling();
     assert.equal(logs.filter(([, m]) => m === "Stopped status polling").length, 1);
 });
@@ -555,6 +585,144 @@ test("built bin/plugin.js bundles every action UUID from the sources", () => {
         assert.match(bundle, /^import /, "ES module bundle (bin/package.json says type: module)");
         assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "bin", "package.json"), "utf8")).type, "module");
     }
+});
+
+/* ---------------------------------------------------------------- settings pages */
+
+// Runs a settings page's own scripts and mycelian-pi.js. The sdpi fields work like those of
+// sdpi-components v4: empty until Stream Deck has sent the settings, they fire "valuechange" (never
+// "change"), and each changed field saves the settings as a whole. There is no $SD.
+async function openPage(page, saved, answers) {
+    const ui = path.join(PLUGIN, "com.mushroomsuprise.mycelian.sdPlugin", "ui");
+    const src = fs.readFileSync(path.join(ui, page), "utf8");
+    const clock = new FakeClock();
+    const out = { clock, saves: [], requests: [], byId: {}, fields: {} };
+    const subs = { settings: [], messages: [] };
+    let store = null;
+    const el = (tag) => ({
+        tag, style: {}, dataset: {}, options: [], children: [], listeners: {}, _value: "",
+        classList: { add() {}, remove() {} },
+        addEventListener(t, f) { (this.listeners[t] ||= []).push(f); },
+        fire(t) { for (const f of this.listeners[t] || []) { f.call(this); } },
+        appendChild(c) { this.children.push(c); if (c.tag === "option") { this.options.push(c); } },
+        set innerHTML(v) { this.children = []; this.options = []; this._value = ""; },
+        set value(v) { this._value = this.tag === "select" && !this.options.some((o) => o.value === v) ? "" : v; },
+        get value() { return this._value; },
+        get selectedIndex() { return this.options.findIndex((o) => o.value === this._value); },
+    });
+    const sdpiField = (setting) => {
+        const f = el("sdpi-textfield");
+        Object.defineProperty(f, "value", {
+            get() { return f._value; },
+            set(v) {
+                if (v === f._value) { return; }
+                f._value = v;
+                f.fire("valuechange");
+                if (store && store[setting] !== v) { store[setting] = v; out.saves.push(structuredClone({ ...store })); }
+            },
+        });
+        f._value = undefined;
+        out.fields[setting] = f;
+        return f;
+    };
+    for (const [tag, name] of [...src.matchAll(/<([\w-]+)[^>]*>/g)]) {
+        const attr = (a) => (new RegExp("\\b" + a + '="([^"]*)"').exec(tag) || [])[1];
+        const node = name === "sdpi-textfield" && !/ global/.test(tag) ? sdpiField(attr("setting")) : el(name);
+        if (attr("id")) { out.byId[attr("id")] = node; }
+    }
+    let ready;
+    const document = {
+        getElementById: (id) => out.byId[id] || null,
+        querySelector: (q) => out.fields[/setting="(\w+)"/.exec(q)[1]] || null,
+        createElement: el, head: el("head"),
+        addEventListener: (t, f) => { ready = f; },
+    };
+    const client = {
+        getSettings() { return opened.then(() => ({ settings: structuredClone(saved) })); },
+        setSettings(s) { out.saves.push(JSON.parse(JSON.stringify(s))); },
+        didReceiveSettings: { subscribe: (f) => subs.settings.push(f) },
+        sendToPropertyInspector: { subscribe: (f) => subs.messages.push(f) },
+        send(_event, msg) {
+            out.requests.push(msg.serverUrl + msg.path);
+            const data = Object.entries(answers).find(([p]) => msg.path.includes(p))?.[1] || { success: true };
+            for (const f of subs.messages) { f({ payload: { event: "mycelianFetchResult", id: msg.id, ok: true, status: 200, data } }); }
+        },
+    };
+    let connect;
+    const opened = new Promise((resolve) => { connect = resolve; });
+    const ctx = { document, console, Event: class {}, SDPIComponents: { streamDeckClient: client },
+        setTimeout: (f, ms) => clock.setTimeout(f, ms), clearTimeout: (id) => clock.clear(id) };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(ui, "mycelian-pi.js"), "utf8"), ctx);
+    for (const m of src.matchAll(/<script>([\s\S]*?)<\/script>/g)) { vm.runInContext(m[1], ctx); }
+    ready();
+    await flush();
+    store = structuredClone(saved);  // Stream Deck connects: the library fills its fields
+    for (const [k, f] of Object.entries(out.fields)) { f.value = store[k]; }
+    connect();
+    await flush();
+    clock.tick(5000);
+    await flush();
+    return out;
+}
+
+const TEMPLATE_KEY = { serverUrl: "192.168.1.5:5000", selectedTemplate: "counter", selectedAction: "add", resolvedEvent: "counter_add" };
+const TEMPLATES = { get_template_actions: { success: true, actions: [
+    { template_name: "counter", action_key: "add", action_name: "Add", event: "counter_add", default_data: { amount: 1 } },
+    { template_name: "poll", action_key: "show", action_name: "Show", event: "poll_show", default_data: {} }] } };
+const shownParams = (p) => p.byId["action-config"].children.map((row) => row.children[1].value);
+
+for (const actionData of [{ amount: 5 }, '{"amount": 5}']) {
+    test(`template action page shows the saved key and changes nothing (parameters as ${typeof actionData})`, async () => {
+        const p = await openPage("template-action.html", { ...TEMPLATE_KEY, actionData }, TEMPLATES);
+        assert.equal(p.byId["template-select"].value, "counter");
+        assert.equal(p.byId["action-select"].value, "add");
+        assert.deepEqual(shownParams(p), [5]);
+        assert.equal(p.fields.serverUrl.value, "192.168.1.5:5000");
+        assert.ok(p.requests.length && p.requests.every((r) => r.startsWith("192.168.1.5:5000/")), p.requests.join());
+        assert.deepEqual(p.saves, []);
+    });
+}
+
+test("template action page saves a changed parameter next to the server address", async () => {
+    const p = await openPage("template-action.html", { ...TEMPLATE_KEY, actionData: { amount: 5 } }, TEMPLATES);
+    const input = p.byId["action-config"].children[0].children[1];
+    input.value = "7";
+    input.fire("input");
+    assert.deepEqual(p.saves.at(-1), { ...TEMPLATE_KEY, actionData: { amount: 7 } });
+});
+
+test("template action page uses a newly typed server address", async () => {
+    const p = await openPage("template-action.html", { ...TEMPLATE_KEY, actionData: { amount: 5 } }, TEMPLATES);
+    p.requests.length = 0;
+    p.fields.serverUrl.value = "10.0.0.9:5000";
+    p.clock.tick(1000);
+    await flush();
+    assert.ok(p.requests.length && p.requests.every((r) => r.startsWith("10.0.0.9:5000/")), p.requests.join());
+    assert.deepEqual(p.saves.at(-1), { ...TEMPLATE_KEY, serverUrl: "10.0.0.9:5000", actionData: { amount: 5 } });
+});
+
+test("game goal page shows the saved game and goal", async () => {
+    const saved = { serverUrl: "192.168.1.5:5000", gameKey: "g1", gameTitle: "Game", goalId: "7", goalName: "Endings" };
+    const games = [{ key: "g1", title: "Game", platform_label: "PC", goals: [{ id: "7", name: "Endings", current: 2, target: 5 }] }];
+    const p = await openPage("game-goal.html", saved, { get_game_goals: { success: true, games } });
+    assert.equal(p.byId["game-select"].value, "g1");
+    assert.equal(p.byId["goal-select"].value, "7");
+    assert.deepEqual(p.requests, ["192.168.1.5:5000/api/streamdeck/get_game_goals"]);
+    assert.deepEqual(p.saves, []);
+});
+
+test("connector page tests and loads from a newly typed server address", async () => {
+    const saved = { serverUrl: "192.168.1.5:5000", connectorId: "c1", connectorName: "Scene" };
+    const p = await openPage("connector-action.html", saved, { get_connectors: { success: true, connectors: [{ connector_id: "c1", name: "Scene" }] } });
+    assert.equal(p.byId["connector-select"].value, "c1");
+    p.requests.length = 0;
+    p.fields.serverUrl.value = "10.0.0.9:5000";
+    p.byId["test-connection"].fire("click");
+    p.clock.tick(1000);
+    await flush();
+    assert.ok(p.requests.length >= 2 && p.requests.every((r) => r.startsWith("10.0.0.9:5000/")), p.requests.join());
 });
 
 /* ---------------------------------------------------------------- pairing */

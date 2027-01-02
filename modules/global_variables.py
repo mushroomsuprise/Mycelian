@@ -28,6 +28,8 @@ MAX_NAME = 64
 MAX_VALUE = 2000
 MAX_VARIABLES = 500
 SAVE_DELAY_S = 1.0
+# A variable that keeps changing is still saved about this often.
+MAX_SAVE_WAIT_S = 5.0
 # After a failed database read, wait this long before reading again.
 RETRY_READ_S = 30.0
 
@@ -87,7 +89,10 @@ class GlobalVariables:
         # set with just the new values.
         self._dirty: set = set()
         self._deleted: set = set()
+        # Counters changed while their stored value is unknown: how much to add to it.
+        self._unknown_steps: Dict[str, Number] = {}
         self._timer: Optional[threading.Timer] = None
+        self._waiting_since = 0.0
         self._flush_registered = False
 
     # -- storage ---------------------------------------------------------------------
@@ -121,12 +126,23 @@ class GlobalVariables:
         for name in self._dirty:
             if name in self._values:
                 stored[name] = self._values[name]
+        for name, step in self._unknown_steps.items():
+            stored[name] = _tidy((_number(stored.get(name)) or 0) + step)
         self._values = stored
+        changed = bool(self._dirty or self._deleted or self._unknown_steps)
         self._dirty.clear()
         self._deleted.clear()
+        self._unknown_steps.clear()
+        if changed:
+            self._schedule_save()
 
     def _schedule_save(self) -> None:
-        if self._timer is not None:
+        now = time.monotonic()
+        if self._timer is None:
+            self._waiting_since = now
+        elif now - self._waiting_since >= MAX_SAVE_WAIT_S - SAVE_DELAY_S:
+            return  # it has been put off long enough: let it run
+        else:
             self._timer.cancel()
         self._timer = threading.Timer(SAVE_DELAY_S, self.save_now)
         self._timer.daemon = True
@@ -151,8 +167,10 @@ class GlobalVariables:
 
     def save_now(self) -> None:
         with self._lock:
-            self._timer = None
             self._ensure_loaded()
+            if self._timer is not None:
+                self._timer.cancel()
+            self._timer = None
             loaded = self._loaded
             data = dict(self._values)
             dirty = {k: self._values[k] for k in self._dirty if k in self._values}
@@ -174,6 +192,7 @@ class GlobalVariables:
     def _mark_changed(self, key: str, deleted: bool = False) -> None:
         if self._loaded:
             return
+        self._unknown_steps.pop(key, None)
         if deleted:
             self._dirty.discard(key)
             self._deleted.add(key)
@@ -224,6 +243,10 @@ class GlobalVariables:
         step = 1 if step is None else step
         with self._lock:  # RLock: set() re-enters, so read and write happen together
             self._ensure_loaded()
+            unknown = not self._loaded and op != "reset" and key not in self._dirty | self._deleted
+            steps = self._unknown_steps.get(key, 0)
+            if unknown:  # set() below must not read the stored values halfway through
+                self._retry_at = max(self._retry_at, time.monotonic() + 1.0)
             current = _number(self._values.get(key)) or 0
             if op == "reset":
                 new: Number = 0
@@ -231,7 +254,12 @@ class GlobalVariables:
                 new = _tidy(current - step)
             else:
                 new = _tidy(current + step)
-            return self.set(key, new)
+            stored = self.set(key, new)
+            if unknown and stored is not None:
+                # Counts from 0 until the stored value can be read, then is added to it.
+                self._dirty.discard(key)
+                self._unknown_steps[key] = _tidy(steps + (-step if op == "subtract" else step))
+            return stored
 
     def delete(self, name: Any) -> bool:
         key = clean_name(name)

@@ -1056,7 +1056,7 @@ def test_game_trophies_empty_summary():
     assert c.psn_data.current_game_trophies["defined"]["total"] == 0
 
 
-def test_game_trophies_selected_group_progress():
+def test_game_trophies_count_every_group():
     api = FakeAPI()
     groups = [
         _group("default", dict(bronze=10, silver=0, gold=0, platinum=0), dict(bronze=5, silver=0, gold=0, platinum=0)),
@@ -1064,26 +1064,33 @@ def test_game_trophies_selected_group_progress():
     ]
     api.groups_summary = SimpleNamespace(trophy_groups=groups)
     c = make_client(api, username="pal")
-    out = c.get_game_trophies("NPWR1", "PS5", "001")
+    out = c.get_game_trophies("NPWR1", "PS5")
     assert out["trophy_groups_summary"] is api.groups_summary
     assert [g["trophy_group_id"] for g in out["trophy_groups"]] == ["default", "001"]
-    assert c.psn_data.current_game_progress == 100
-    assert c.psn_data.current_game_trophies["defined"]["silver"] == 4
-    assert c.psn_data.current_game_trophies_all["defined"]["total"] == 14
-    assert c.psn_data.current_game_trophies_all["earned"]["total"] == 9
+    assert c.psn_data.current_game_progress == 64
+    assert c.psn_data.current_game_trophies["defined"]["total"] == 14
+    assert c.psn_data.current_game_trophies["earned"]["total"] == 9
+    assert c.psn_data.current_game_trophies_all == c.psn_data.current_game_trophies
     assert c.psn_data.current_game_np_comm_id == "NPWR1"
 
 
-def test_game_trophies_missing_group_falls_back_to_first():
+def test_trophy_counts_stay_the_same_when_the_groups_are_read():
     api = FakeAPI()
-    api.groups_summary = SimpleNamespace(trophy_groups=[
-        _group("default", dict(bronze=4, silver=0, gold=0, platinum=0), dict(bronze=1, silver=0, gold=0, platinum=0))])
+    api.titles_for_title = [SimpleNamespace(np_communication_id="NPWR1", earned_trophies={"bronze": 50},
+                                            defined_trophies={"bronze": 60}, progress=81)]
+    api.groups_summary = SimpleNamespace(progress=81, trophy_groups=[
+        _group("default", dict(bronze=50, silver=0, gold=0, platinum=0), dict(bronze=40, silver=0, gold=0, platinum=0)),
+        _group("001", dict(bronze=10, silver=0, gold=0, platinum=0), dict(bronze=10, silver=0, gold=0, platinum=0))])
     c = make_client(api)
-    c.get_game_trophies("N", "PS5", "nope")
-    assert c.psn_data.current_game_progress == 25
+    seen = []
+    for read in (lambda: c.get_title_trophy_progress("PPSA1"), lambda: c.get_game_trophies("NPWR1", "PS5"),
+                 lambda: c.get_title_trophy_progress("PPSA1")):
+        read()
+        seen.append((c.psn_data.current_game_trophies, c.psn_data.current_game_progress))
+    assert seen[0] == seen[1] == seen[2] and seen[0][1] == 81
 
 
-def test_game_trophies_selected_has_no_defined_uses_all():
+def test_game_trophies_a_group_without_counts_adds_nothing():
     api = FakeAPI()
     api.groups_summary = SimpleNamespace(trophy_groups=[
         SimpleNamespace(trophy_group_id="default", defined_trophies=None, earned_trophies=None),

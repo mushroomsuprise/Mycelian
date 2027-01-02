@@ -66,6 +66,7 @@ from psnawp_api.utils.endpoints import API_PATH, BASE_PATH
 
 from . import api_usage
 from .database_manager import database_manager
+from .game_tracker.models import percent_done
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
 from .psn_data import PSNData, PSNGameMismatch
 
@@ -1831,13 +1832,13 @@ class PSNClient:
             defined = _trophy_set_to_counts(getattr(title, "defined_trophies", None))
             progress = getattr(title, "progress", None)
             if progress is None and defined["total"] > 0:
-                progress = round((earned["total"] / defined["total"]) * 100)
+                progress = percent_done(earned["total"], defined["total"])
             elif progress is None:
                 progress = 0
 
             self.psn_data.current_game_np_comm_id = np_communication_id
             self.psn_data.current_game_progress = int(progress) if progress is not None else 0
-            # Title-level aggregates (may include DLC). Used until groups refresh splits base/all.
+            # Title-level totals: base game and DLC together.
             self.psn_data.current_game_trophies = {
                 "defined": dict(defined),
                 "earned": dict(earned),
@@ -1894,10 +1895,10 @@ class PSNClient:
         return None
 
     def get_game_trophies(
-        self, np_communication_id: str, platform: str, trophy_group_id: str = "default"
+        self, np_communication_id: str, platform: str
     ) -> dict | None:
         """
-        Fetches per-group trophy progress via ``trophy_groups_summary`` (base vs DLC).
+        Fetches the trophy groups (base game and DLC) via ``trophy_groups_summary``.
         Prefer ``get_title_trophy_progress`` for the hot path; call this on a slower cadence.
         """
         if not self.is_connected() or not self.api:
@@ -1911,10 +1912,9 @@ class PSNClient:
             return None
 
         logger.debug(
-            "Fetching game trophy groups for: %s on %s (group: %s)",
+            "Fetching game trophy groups for: %s on %s",
             np_communication_id,
             platform,
-            trophy_group_id,
         )
 
         try:
@@ -1926,27 +1926,12 @@ class PSNClient:
                 include_progress=True,
             )
 
-            defined_counts = {
-                "bronze": 0,
-                "silver": 0,
-                "gold": 0,
-                "platinum": 0,
-                "total": 0,
-            }
-            earned_counts = {
-                "bronze": 0,
-                "silver": 0,
-                "gold": 0,
-                "platinum": 0,
-                "total": 0,
-            }
-
             if not trophy_groups_summary:
                 logger.warning("No trophy groups summary returned")
                 self.psn_data.current_game_trophies_all = {}
                 self.psn_data.current_game_trophies = {
-                    "defined": defined_counts,
-                    "earned": earned_counts,
+                    "defined": _trophy_set_to_counts(None),
+                    "earned": _trophy_set_to_counts(None),
                 }
                 return None
 
@@ -1997,52 +1982,16 @@ class PSNClient:
                 "earned": all_earned_counts,
             }
 
-            selected_group = None
-            for group in trophy_groups:
-                if getattr(group, "trophy_group_id", "") == trophy_group_id:
-                    selected_group = group
-                    break
-            if selected_group is None and trophy_groups:
-                selected_group = trophy_groups[0]
-                logger.debug(
-                    "Group %r not found; using first group %r",
-                    trophy_group_id,
-                    getattr(selected_group, "trophy_group_id", "unknown"),
-                )
-
-            if selected_group is not None:
-                defined_counts = _trophy_set_to_counts(
-                    getattr(selected_group, "defined_trophies", None)
-                )
-                earned_counts = _trophy_set_to_counts(
-                    getattr(selected_group, "earned_trophies", None)
-                )
-
+            # The same base + DLC totals the title refresh sets every few seconds, so the
+            # counts on the overlays don't jump when the groups are read.
             self.psn_data.current_game_trophies = {
-                "defined": defined_counts,
-                "earned": earned_counts,
+                "defined": dict(all_defined_counts),
+                "earned": dict(all_earned_counts),
             }
-
-            if defined_counts["total"] > 0:
-                progress = round(
-                    (earned_counts["total"] / defined_counts["total"]) * 100
-                )
-                self.psn_data.current_game_progress = progress
-                logger.info(
-                    "Game progress calculated: %s%% (%s/%s)",
-                    progress,
-                    earned_counts["total"],
-                    defined_counts["total"],
-                )
-            elif all_defined_counts["total"] > 0:
-                progress = round(
-                    (all_earned_counts["total"] / all_defined_counts["total"]) * 100
-                )
-                self.psn_data.current_game_progress = progress
-            else:
-                self.psn_data.current_game_progress = 0
-                logger.warning("No defined trophies found, setting progress to 0%")
-
+            progress = getattr(trophy_groups_summary, "progress", None)
+            if progress is None:
+                progress = percent_done(all_earned_counts["total"], all_defined_counts["total"])
+            self.psn_data.current_game_progress = int(progress)
             self.psn_data.current_game_np_comm_id = np_communication_id
             target_desc = (
                 self.psn_username if self.psn_username else "authenticated user"

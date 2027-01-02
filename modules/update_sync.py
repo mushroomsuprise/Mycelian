@@ -1599,13 +1599,14 @@ async def stage_release(
             window_start = time.perf_counter()
             window_bytes = 0
             speed = 0.0
+            first_window = True
             skipped_installs: set[str] = set()
             got: List[bool] = [False] * len(downloads)
             done_count = 0
             label = ""
 
             def on_chunk(nbytes: int) -> None:
-                nonlocal downloaded, window_start, window_bytes, speed
+                nonlocal downloaded, window_start, window_bytes, speed, first_window
                 # Negative when a failed attempt's bytes are taken back before a retry.
                 downloaded += nbytes
                 window_bytes = max(0, window_bytes + nbytes)
@@ -1615,8 +1616,9 @@ async def stage_release(
                     speed = window_bytes / elapsed
                     window_start = now
                     window_bytes = 0
-                elif downloaded > 0 and elapsed > 0:
-                    speed = downloaded / max(now - (window_start - elapsed), 0.001)
+                    first_window = False
+                elif first_window:
+                    speed = window_bytes / max(elapsed, 0.001)
                 state["bytes_done"] = downloaded
                 _report(state, "downloading", downloaded / total, speed, label)
 

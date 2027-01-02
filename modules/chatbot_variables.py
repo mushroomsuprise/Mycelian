@@ -320,7 +320,7 @@ EVENTS: List[Dict[str, Any]] = [
        [_f("hype_train_end_level", "Reached level", "number", unit="or higher", default=0, help="0 = any")],
        warning=_HYPE_WARNING),
     _e("donation", "Tip / donation", "Tips", "A tip arrives from a connected donation service.",
-       [_f("donation_amount", "At least", "number", unit="amount", default=0, help="0 = any")]),
+       [_f("donation_amount", "At least", "number", unit="amount", default=0.0, help="0 = any")]),
     _e("youtube_chat_message", "YouTube chat message", "YouTube", "A YouTube live chat message matches your text.",
        list(_CHAT_FILTERS)),
     _e("youtube_membership", "New member", "YouTube", "Someone becomes a channel member."),

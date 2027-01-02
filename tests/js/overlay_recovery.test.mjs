@@ -190,7 +190,7 @@ test("loaded before alert_queue.js, connect() gets the handshake guard", () => {
 
 test("exports the public API", () => {
     const { O } = setup();
-    assert.deepEqual(Object.keys(O).sort(), ["connect", "installHandlers", "requestChatBanner", "runSporeRecovery"]);
+    assert.deepEqual(Object.keys(O).sort(), ["connect", "installHandlers", "reloadWhenIdle", "requestChatBanner", "runSporeRecovery"]);
 });
 
 test("hello reports the page revision and whether the page is inside a container", () => {

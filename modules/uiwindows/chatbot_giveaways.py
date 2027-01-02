@@ -14,7 +14,7 @@ import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from nicegui import ui
+from nicegui import run, ui
 from ..ui_buttons import outline_button, primary_button
 
 from ..giveaway_manager import DEFAULT_CONFIG, format_winners_message, get_giveaway_manager
@@ -100,6 +100,7 @@ class GiveawaysPanel(ChatbotPanel):
         self.step_value: Optional[ui.label] = None
         self.stats: Optional[ui.html] = None
         self._stats_markup = ""
+        self._sending = False
         self._signature: Any = None
         self._entrant_signature: Any = None
 
@@ -362,9 +363,27 @@ class GiveawaysPanel(ChatbotPanel):
                     ui.button("Copy names", icon="content_copy", on_click=lambda: copy_text(", ".join(winners), "Winner names copied")).props(
                         "outline no-caps dense color=primary")
 
-    def _announce_again(self) -> None:
+    async def _run(self, event, fn) -> Any:
+        """Draw or announce beside the window: the chat can take 10 seconds to answer. None while one is running."""
+        if self._sending:
+            return None
+        self._sending = True
+        button = getattr(event, "sender", None)
+        if button is not None:
+            button.props("loading")
+        try:
+            return await run.io_bound(fn)
+        finally:
+            self._sending = False
+            if button is not None and not button.is_deleted:
+                button.props(remove="loading")
+
+    async def _announce_again(self, event=None) -> None:
         gm = get_giveaway_manager()
-        ok, msg = gm.announce_last_draw()
+        result = await self._run(event, gm.announce_last_draw)
+        if result is None:
+            return
+        ok, msg = result
         if ok:
             notify(msg, type="success", source="chatbot")
         elif not (gm.get_status().get("last_draw") or {}).get("winners"):
@@ -538,9 +557,12 @@ class GiveawaysPanel(ChatbotPanel):
         notify("Entries closed", type="info", source="chatbot")
         self._render_live(force=True)
 
-    def _draw(self) -> None:
+    async def _draw(self, event=None) -> None:
         gm = get_giveaway_manager()
-        ok, msg, winners = gm.draw_winners()
+        result = await self._run(event, gm.draw_winners)
+        if result is None:
+            return
+        ok, msg, winners = result
         if not ok:
             notify(msg, type="info", source="chatbot", title="No winners drawn")
         elif (gm.get_status().get("last_draw") or {}).get("announced", True):
@@ -550,6 +572,8 @@ class GiveawaysPanel(ChatbotPanel):
                 f"Drew {plural(len(winners), 'winner')}, but the chat announcement didn't send.",
                 details=gm.get_last_error(),
             )
+        if self._root_gone():
+            return
         if self.preview is not None:
             self.preview.set_text(format_winners_message(get_giveaway_manager().get_config().get("winning_message_template") or "",
                                                          self._sample()))

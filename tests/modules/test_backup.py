@@ -186,6 +186,39 @@ def test_round_trip_on_the_same_computer(pc, out):
     assert backup.apply_pending() is False
 
 
+def test_media_added_beside_the_apps_own_files_moves_along(pc, out, tmp_path, monkeypatch):
+    """The file picker puts a file in the folder that is open: the top of assets, or one of the default folders."""
+    added = ("assets/cheer.mp3", "assets/default_assets/images/mine.png", "assets/default_assets/fonts/My Font.ttf")
+    for name in added:
+        write(pc.home / name, "mine")
+    built_in = "assets/default_assets/images/Mycelian.png"
+    write(pc.home / built_in, "1.15")
+    path = backup.create(out)
+    assert set(added) <= names(path)
+    assert built_in not in names(path) and "assets/default_assets/app.js" not in names(path)
+    assert not any(n.startswith("assets/") for n in names(backup.create(out, include_media=False)))
+
+    other = Computer(tmp_path / "other", monkeypatch).use().fill("other")
+    write(other.home / built_in, "this version")
+    backup.stage_restore(rebuild(path, out / "edited.zip", lambda e: e.update({built_in: b"from the zip"})))
+    assert backup.apply_pending()
+    assert [other.text(name) for name in added] == ["mine"] * 3
+    assert other.text(built_in) == "this version"
+
+
+def test_restore_waits_while_another_database_is_chosen(pc, out, monkeypatch):
+    """The restore goes into the database config.json names, which isn't the one that is open and backed up here."""
+    path = backup.create(out)
+    chosen = dm.DatabaseConfig(database_type="sql", sql_database_path="other.db")
+    monkeypatch.setattr(cm.config_manager, "get_database_config", lambda: dict(chosen.__dict__))
+    with pytest.raises(backup.BackupError, match="Restart Mycelian first"):
+        backup.stage_restore(path)
+    assert not backup.restore_waiting()
+    pc.use()
+    backup.stage_restore(path)
+    assert backup.restore_waiting()
+
+
 def test_moving_to_another_computer_with_sign_ins(pc, out, tmp_path, monkeypatch):
     path = backup.create(out, password="correct horse")
     assert "sign-ins.enc" in names(path)
@@ -275,7 +308,8 @@ def test_names_windows_cannot_store_are_reported(pc, out, monkeypatch):
 @pytest.mark.parametrize("name", [
     "assets/../../evil.png", "/etc/passwd", "files/config.json", "files/.encryption_key", "assets/alerts/a.exe",
     "assets/default_assets/x.js", "templates/_other/x.html", "db/other.db", "assets\\a\\b.png", "files/themes/a/b.json",
-    "assets/a//b.png", "main.py", "assets/x.png", "templates/x.py"])
+    "assets/a//b.png", "main.py", "assets/x.js", "assets/x.json", "assets/default_assets/spore_studio/x.css",
+    "assets/default_assets/x.html", "templates/x.py"])
 def test_files_that_do_not_belong_are_refused(pc, out, name):
     assert not backup.allowed(name)
     path = rebuild(backup.create(out), out / "bad.zip", lambda e: e.update({name: b"x"}))

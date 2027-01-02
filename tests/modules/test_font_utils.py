@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -52,6 +53,29 @@ def test_families_from_paths(tmp_path):
         (d / name).write_bytes(b"")
     found = fu._families_from_paths([d, tmp_path / "missing"])
     assert found == {"Arial", "Inter", "Coll", "Web", "Web2"}
+
+
+def font_file(names, at=0):
+    """A font with only a name table. *names*: (system, language, kind, text)."""
+    records, texts = b"", b""
+    for system, language, kind, text in names:
+        raw = text.encode("mac_roman" if system == 1 else "utf-16-be")
+        records += struct.pack(">6H", system, 1, language, kind, len(raw), len(texts))
+        texts += raw
+    table = struct.pack(">3H", 0, len(names), 6 + len(records)) + records + texts
+    return b"\0\1\0\0" + struct.pack(">4H", 1, 0, 0, 0) + b"name" + struct.pack(">3I", 0, at + 28, len(table)) + table
+
+
+def test_families_are_the_names_inside_the_files(tmp_path):
+    (tmp_path / "arialbd.ttf").write_bytes(font_file([(1, 0, 1, "Arial"), (3, 0x407, 1, "Arial DE"), (3, 0x409, 1, "Arial"), (3, 0x409, 2, "Bold")]))
+    (tmp_path / "segoeuil.ttf").write_bytes(font_file([(3, 0x409, 1, "Segoe UI Light"), (3, 0x409, 16, "Segoe UI")]))
+    (tmp_path / "meiryo.ttf").write_bytes(font_file([(3, 0x411, 1, "メイリオ")]))
+    (tmp_path / "hidden.ttf").write_bytes(font_file([(3, 0x409, 1, ".SF NS")]))
+    first = font_file([(3, 0x409, 1, "Helvetica Neue")], at=20)
+    second = font_file([(3, 0x409, 1, "Helvetica Neue Two")], at=20 + len(first))
+    (tmp_path / "HelveticaNeue.ttc").write_bytes(b"ttcf" + struct.pack(">4I", 0x10000, 2, 20, 20 + len(first)) + first + second)
+    (tmp_path / "Broken-Bold.ttf").write_bytes(first[:30])
+    assert fu._families_from_paths([tmp_path]) == {"Arial", "Segoe UI", "メイリオ", "Helvetica Neue", "Helvetica Neue Two", "Broken"}
 
 
 def test_families_from_paths_oserror_logged(tmp_path, monkeypatch, caplog):

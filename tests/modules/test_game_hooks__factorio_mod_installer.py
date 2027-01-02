@@ -22,7 +22,7 @@ from modules.game_hooks import factorio_mod_installer as inst  # noqa: E402
 def _no_process_scan(monkeypatch):
     """Never resolve the real Factorio folder: process scans and data-dir lookups are faked."""
     monkeypatch.setattr(inst, "process_exe_path", lambda pid=None: None)
-    monkeypatch.setattr(inst, "resolve_data_dir", lambda *a, **k: None)
+    monkeypatch.setattr(inst, "find_data_dir", lambda *a, **k: None)
 
 
 def _bundle(tmp_path: Path, version="1.2.3", name="bundle") -> Path:
@@ -84,7 +84,7 @@ def test_mods_dir_for(monkeypatch, tmp_path):
     assert inst.mods_dir_for() is None
     seen = []
     monkeypatch.setattr(inst, "process_exe_path", lambda pid=None: "/x/factorio")
-    monkeypatch.setattr(inst, "resolve_data_dir", lambda exe_path=None: seen.append(exe_path) or str(tmp_path))
+    monkeypatch.setattr(inst, "find_data_dir", lambda exe_path=None: seen.append(exe_path) or str(tmp_path))
     assert inst.mods_dir_for() == tmp_path / "mods"
     assert seen == ["/x/factorio"]
 
@@ -237,7 +237,7 @@ def test_install_default_version_and_resolved_dir(monkeypatch, tmp_path):
     b = _bundle(tmp_path)
     (b / "info.json").write_text("{}")
     monkeypatch.setattr(inst, "bundled_mod_dir", lambda: b)
-    monkeypatch.setattr(inst, "resolve_data_dir", lambda exe_path=None: str(tmp_path / "data"))
+    monkeypatch.setattr(inst, "find_data_dir", lambda exe_path=None: str(tmp_path / "data"))
     ok, msg = inst.install_mod()
     assert ok and "1.0.0" in msg
     assert (tmp_path / "data" / "mods" / f"{inst.MOD_NAME}_1.0.0").is_dir()

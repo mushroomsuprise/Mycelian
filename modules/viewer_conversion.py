@@ -16,6 +16,7 @@ without a viewer count by name. Afterwards the job only looks for names that cha
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -63,7 +64,7 @@ def convert(mgr: Any, stop: threading.Event) -> bool:
         return False
     people = mgr.viewers
     if not done:
-        people.add_names((name, 0.0, 0.0) for name in _lifetime_names(mgr))
+        people.add_names(_lifetime_names(mgr))
     people.add_names((name, first, last) for name, _lowered, first, last in names)
     for name, user_id in _known_ids():
         people.link(name, "twitch", user_id)
@@ -115,9 +116,19 @@ def _unlinked_names(mgr: Any) -> List[Tuple[str, str, float, float]]:
     return [(str(r[0]), str(r[1]), float(r[2] or 0), float(r[3] or 0)) for r in found if fold(r[0])]
 
 
-def _lifetime_names(mgr: Any) -> List[str]:
+def _lifetime_names(mgr: Any) -> List[Tuple[str, float, float]]:
+    """(name, first seen, last seen) of everybody with totals. 0 when that wasn't kept."""
+    found: Dict[str, Tuple[float, float]] = {}
     with closing_connection(mgr) as conn:
-        return [str(r[0]) for r in conn.execute("SELECT DISTINCT username FROM user_lifetime").fetchall()]
+        for username, text in conn.execute("SELECT username, data_json FROM user_lifetime"):
+            try:
+                data = json.loads(text)
+                first, last = (float(data.get(key) or 0) for key in ("first_seen", "last_seen"))
+            except (AttributeError, TypeError, ValueError):
+                first = last = 0.0
+            known = found.get(str(username), (0.0, 0.0))
+            found[str(username)] = (min(first or known[0], known[0] or first), max(last, known[1]))
+    return [(name, first, last) for name, (first, last) in found.items()]
 
 
 def _link_events(mgr: Any, lowered: str, viewer: int, stop: threading.Event) -> bool:

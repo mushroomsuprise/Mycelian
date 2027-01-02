@@ -79,7 +79,8 @@ class OfflineWrites:
                     merged = dict(value or {})
                     merged.update(data or {})
                     data = merged
-                # after a delete, an update writes just these fields: keep it an update
+                else:  # deleted first: only these fields are left, not the old ones as well
+                    op = SET
             self._pending[path] = (op, data)
 
     def overlay(self, path: str, read: Any) -> Any:
@@ -96,6 +97,12 @@ class OfflineWrites:
         base = dict(read) if isinstance(read, dict) else {}
         base.update(copy.deepcopy(value) or {})
         return base
+
+    def replaces(self, path: str) -> bool:
+        """True when the write waiting for ``path`` is its whole new value, not just some fields."""
+        with self._lock:
+            waiting = self._pending.get(path)
+        return waiting is not None and waiting[0] != UPDATE
 
     # ----- outage -----
 

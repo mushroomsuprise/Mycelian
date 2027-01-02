@@ -527,6 +527,9 @@ def test_resolve_output():
     assert core._resolve_output({}) == (["twitch"], "chat", [])
     assert core._resolve_output({"reply_targets": [], "discord_channels": ["c1"]}) == ([], "chat", ["c1"])
     assert core._resolve_output({"reply_targets": [], "output_mode": "banner"}) == ([], "banner", [])
+    # Firebase drops the empty list, so after a restart only the channels are left.
+    assert core._resolve_output({"discord_channels": ["c1"]}) == ([], "chat", ["c1"])
+    assert core._resolve_output({"reply_targets": ["twitch"], "discord_channels": ["c1"]}) == (["twitch"], "chat", ["c1"])
     assert core._resolve_output({"reply_targets": [], "discord_channels": "notalist"}) == (["twitch"], "chat", [])
 
 

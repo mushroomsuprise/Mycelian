@@ -51,12 +51,12 @@
             <div class="hm-col" data-panel="firebase">
               <div><div class="hm-it-label">Service account key file <span class="hx-mi">help_outline</span></div><div class="hm-field hm-nolabel"><span class="hm-value">ServiceAccountKey.json</span><span class="hx-mi">folder_open</span></div></div>
               <div><div class="hm-it-label">Realtime Database URL <span class="hx-mi">help_outline</span></div><div class="hm-field hm-nolabel"><span class="hm-placeholder">https://…firebaseio.com/</span></div></div>
-              <div class="hm-it-hint"><span class="hx-mi">info</span><span>Switching only changes which database Mycelian reads. To bring your data along, use <b>Move my data</b> on the right.</span></div>
+              <div class="hm-it-hint"><span class="hx-mi">info</span><span>Switching only changes which database Mycelian reads, from the next start on. To bring your data along, use <b>Move my data</b> on the right.</span></div>
             </div>
             <div class="hm-col" data-panel="mongodb">
               <div><div class="hm-it-label">Connection string <span class="hx-mi">help_outline</span></div><div class="hm-field hm-nolabel"><span class="hm-value hm-secret">••••••••••••••••</span><span class="hx-mi">visibility_off</span></div></div>
               <div><div class="hm-it-label">Database name <span class="hx-mi">help_outline</span></div><div class="hm-field hm-nolabel"><span class="hm-value">mycelian</span></div></div>
-              <div class="hm-it-hint"><span class="hx-mi">info</span><span>Switching only changes which database Mycelian reads. To bring your data along, use <b>Move my data</b> on the right.</span></div>
+              <div class="hm-it-hint"><span class="hx-mi">info</span><span>Switching only changes which database Mycelian reads, from the next start on. To bring your data along, use <b>Move my data</b> on the right.</span></div>
             </div>
           </div>
 
@@ -105,17 +105,20 @@
 <h2>Save, test and switch</h2>
 
 <ul>
-  <li>Changes on this tab take effect when you click <strong>Save</strong>. An <strong>Unsaved changes</strong> tag shows until then; <strong>Discard</strong> puts the saved values back.</li>
-  <li><strong>Save checks the new connection first.</strong> If it works you see <em>"Database settings saved"</em>. If you changed the connection details of the database already in use, the notice adds <em>"Restart Mycelian to use the new connection details."</em></li>
-  <li>If the new database can't be reached, nothing is switched: you see <em>"Couldn't connect to the … database"</em> with <em>"Mycelian kept using the local database. Your edits are still in the form."</em> Fix the fields, click <strong>Test</strong>, then <strong>Save</strong> again.</li>
-  <li><strong>Test</strong> shows <em>"Testing the … database connection"</em>, then <em>"Connected to the … database"</em> or <em>"Couldn't connect to the … database"</em> with the reason under details. Test checks the database in use, so save first if you just changed the fields.</li>
+  <li>Changes on this tab are kept when you click <strong>Save</strong>. An <strong>Unsaved changes</strong> tag shows until then; <strong>Discard</strong> puts the saved values back.</li>
+  <li><strong>Another database, or new connection details, are used after a restart.</strong> Save checks the new connection first. If it works you see <em>"Database settings saved"</em> and <em>"Restart Mycelian to use the … database."</em> Until you restart, changes still go to the database that is open, and a note on this tab reminds you.</li>
+  <li>If the new database can't be reached, nothing is saved: you see <em>"Couldn't connect to the … database"</em>, and your edits are still in the form. Fix the fields, then click <strong>Save</strong> again.</li>
+  <li><strong>Timeout</strong> and <strong>Retry attempts</strong> take effect straight away.</li>
+  <li><strong>Test</strong> shows <em>"Testing the … database connection"</em>, then <em>"Connected to the … database"</em> or <em>"Couldn't connect to the … database"</em> with the reason under details. Test checks the database in use, not the fields below.</li>
 </ul>
 
-<div class="hx-callout hx-warning"><p>Switching to another type <strong>does not copy anything</strong>. Mycelian starts reading the other database, which may be empty. To take your settings, alerts and history with you, use <strong>Move my data</strong> instead.</p></div>
+<div class="hx-callout hx-warning"><p>Switching to another type <strong>does not copy anything</strong>. After the restart Mycelian reads the other database, which may be empty. To take your settings, alerts and history with you, use <strong>Move my data</strong> instead.</p></div>
 
 <h2>Move your data to another database</h2>
 
 <p><strong>Move my data</strong> copies every stored item from one database to another, then switches Mycelian to the target. The source is left as it was, so it doubles as a backup.</p>
+
+<p>The database in use can't be the target, because Mycelian would save its own data over the copy. To bring your data back from Firebase to a local file: choose <strong>Firebase</strong> under <strong>Storage</strong>, click <strong>Save</strong>, restart Mycelian, then move your data to the local file.</p>
 
 <section class="hx-guide" data-guide="database_move" data-title="Move my data">
   <div class="hx-step"><h3>Fill in the target's details</h3><p>Click the target's card under <strong>Storage</strong> (for example <strong>Firebase</strong>) and fill in its fields. Move my data uses the connection details on this tab, so you do not have to save first.</p></div>
@@ -139,7 +142,7 @@
       <figcaption>The Move my data dialog. Only database types Mycelian can load are listed.</figcaption>
     </figure>
   </div>
-  <div class="hx-step"><h3>Start moving and wait</h3><p>Click <strong>Start moving</strong>. A progress notice says <em>"Copying your data to the … database"</em> and <em>"Don't close Mycelian until this finishes."</em> Large databases can take several minutes. When it is done you see <em>"Moved your data to the … database"</em>, <em>"Mycelian now uses it."</em>, and the tab shows the new database as <strong>In use</strong>.</p></div>
+  <div class="hx-step"><h3>Start moving and wait</h3><p>Click <strong>Start moving</strong>. A progress notice says <em>"Copying your data to the … database"</em> and <em>"Don't close Mycelian until this finishes."</em> Large databases can take several minutes. When it is done you see <em>"Moved your data to the … database"</em>, <em>"Mycelian now uses it."</em>, and the tab shows the new database as <strong>In use</strong>. If the target already had data in it, or you copied from a database that isn't in use, you see <em>"Copied your data to the … database"</em> instead: restart Mycelian right away to use it, because changes you make before that aren't copied.</p></div>
 </section>
 
 <div class="hx-callout hx-note"><p>If anything fails, Mycelian stays on the database it was using. See <a href="#hx-troubleshooting">Troubleshooting</a> for each message.</p></div>
@@ -156,7 +159,7 @@
 <ol>
   <li>Click <strong>Choose file</strong> and pick the backup. Mycelian checks it and shows what is inside.</li>
   <li>Click <strong>Restore</strong>. Your current data is backed up first, so you can go back.</li>
-  <li>Close Mycelian and open it again. The restore finishes while it starts, and a notification tells you how it went. Until then you can click <strong>Cancel it</strong>.</li>
+  <li>Close Mycelian and open it again. The restore finishes while it starts, and a notification tells you how it went. Until then you can click <strong>Cancel it</strong>. If you just chose another database, restart Mycelian before you restore.</li>
 </ol>
 <p>Overlays and media you added after the backup stay. A backup from an older version keeps this version's built-in overlays and puts your settings back into them. A backup from a newer version needs an update first.</p>
 <p>An online database isn't changed unless you turn on <strong>Also overwrite my online database</strong>. Items that aren't in the backup stay there.</p>
@@ -279,7 +282,7 @@
   <p>While Firebase is in use and not connected, a warning under the Firebase fields and a notification list what is wrong:</p>
   <figure class="hx-figure hx-static">
     <div class="hm">
-      <div class="hm-it-hint is-warn"><span class="hx-mi">warning_amber</span><span>Service account key not found: C:\Mycelian\ServiceAccountKey.json. Fix the Firebase fields, press <b>Save</b>, then <b>Test</b>.</span></div>
+      <div class="hm-it-hint is-warn"><span class="hx-mi">warning_amber</span><span>Service account key not found: C:\Mycelian\ServiceAccountKey.json. Fix the Firebase fields, press <b>Save</b>, then restart Mycelian.</span></div>
     </div>
   </figure>
   <div class="hx-table-wrap"><table>
@@ -291,12 +294,12 @@
   <tr><td><em>Firebase SDK not available</em></td><td>This Mycelian install can't load Firebase. Use a local file or MongoDB</td></tr>
   </tbody>
   </table></div>
-  <p>Then click <strong>Save</strong>, then <strong>Test</strong>.</p>
+  <p>Then click <strong>Save</strong> and restart Mycelian.</p>
 </details>
 
 <details class="hx-details">
   <summary>"Couldn't connect to the … database" after Save</summary>
-  <p>The new connection failed, so nothing was switched: <em>"Mycelian kept using the … database. Your edits are still in the form."</em> The details show the reason. Correct the fields and save again, or click <strong>Discard</strong> to put the saved values back.</p>
+  <p>The new connection failed, so nothing was saved: <em>"Mycelian keeps using the … database, and your edits are still in the form."</em> The details show the reason. Correct the fields and save again, or click <strong>Discard</strong> to put the saved values back.</p>
 </details>
 
 <details class="hx-details">
@@ -310,7 +313,9 @@
   <thead><tr><th>Message</th><th>What happened</th></tr></thead>
   <tbody>
   <tr><td><em>Couldn't open the … database</em></td><td>The source or target could not be opened. <em>Nothing was copied or switched.</em> Check that database's fields</td></tr>
-  <tr><td><em>Copied your data, but couldn't switch to the … database</em></td><td>Everything was copied, but connecting to the target afterwards failed. Mycelian is still using the source. Check the target's details and click <strong>Test</strong></td></tr>
+  <tr><td><em>Copied your data, but couldn't switch to the … database</em></td><td>Everything was copied, but connecting to the target afterwards failed. Mycelian is still using the source. Check the target's details and click <strong>Save</strong></td></tr>
+  <tr><td><em>… is the database in use</em></td><td>The target can't be the database Mycelian has open. Switch to the source first: choose it under <strong>Storage</strong>, click <strong>Save</strong> and restart Mycelian</td></tr>
+  <tr><td><em>A backup is waiting to be restored</em></td><td>Restart Mycelian to finish the restore, or cancel it under <strong>Backup and restore</strong></td></tr>
   <tr><td><em>The migration stopped before it finished</em></td><td>An unexpected error. Check which database the Connection card says is in use before trying again</td></tr>
   <tr><td><em>Pick two different databases</em></td><td><strong>From</strong> and <strong>To</strong> are the same</td></tr>
   </tbody>

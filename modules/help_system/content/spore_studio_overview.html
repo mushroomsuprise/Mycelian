@@ -374,7 +374,7 @@
   <thead><tr><th>File</th><th>Purpose</th></tr></thead>
   <tbody>
     <tr><td><code>templates/{name}.html</code></td><td>The overlay OBS loads. Rebuilt on every save.</td></tr>
-    <tr><td><code>templates/template_configs/{name}.json</code></td><td>Source Settings values, Stream Deck keys and preview test buttons. Values you changed in Source Settings are kept: the editor reads them in when it opens the template.</td></tr>
+    <tr><td><code>templates/template_configs/{name}.json</code></td><td>Source Settings values, Stream Deck keys and preview test buttons. Values you changed in Source Settings are kept: the editor reads them in when it opens the template. If you change one while the template is open here, saving keeps it too, unless you changed the same setting in the editor.</td></tr>
     <tr><td><code>templates/_spore/{name}.spore.json</code></td><td>The editor's own file. Spore Studio opens this, not the HTML.</td></tr>
     <tr><td><code>assets/{name}/</code></td><td>Images, video, audio and fonts for this template (the Media panel).</td></tr>
   </tbody>

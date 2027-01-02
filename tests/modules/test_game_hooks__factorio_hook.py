@@ -693,6 +693,84 @@ def test_tick_no_data_dir_reloads(hook_env):
     assert snap["error"] == "Factorio user-data folder not found" and snap["debug"] == {"stage": "no_data_dir"}
 
 
+@pytest.fixture
+def real_folders(monkeypatch, tmp_path):
+    """The real folder lookup, with the default folder and a standalone Factorio in tmp_path."""
+    import modules.template_config_parser as tcp
+    from modules.game_hooks import factorio_icons, factorio_mod_installer
+
+    env = types.SimpleNamespace(pid=None, setting="", now=1000.0, default=tmp_path / "default",
+                                portable=tmp_path / "portable", chosen=tmp_path / "chosen")
+    exe = env.portable / "bin" / "x64" / "factorio"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("", encoding="utf-8")
+    (env.portable / "config").mkdir()
+
+    class Parser:
+        def load_config(self, name, copy_result=True):
+            return {"elements": [{"id": "FactorioDataDir", "value": env.setting}]}
+
+    def exe_path(pid=None):
+        return str(exe) if env.pid else None
+
+    monkeypatch.setattr(tcp, "get_shared_parser", lambda: Parser())
+    monkeypatch.setattr(fh, "default_data_dirs", lambda platform=None: [str(env.default)])
+    monkeypatch.setattr(fh, "find_factorio_pid", lambda: env.pid)
+    monkeypatch.setattr(fh.time, "monotonic", lambda: env.now)
+    for module in (fh, factorio_icons, factorio_mod_installer):
+        monkeypatch.setattr(module, "process_exe_path", exe_path)
+    monkeypatch.setattr(factorio_icons, "find_factorio_pid", lambda: env.pid)
+    return env
+
+
+def test_standalone_folder_is_found_when_factorio_starts_later(real_folders):
+    h = fh.FactorioGameHook()
+    assert h.tick()["debug"]["stage"] == "process_not_running"
+    _write_stats(real_folders.portable, {"tick": 60})
+    real_folders.pid = 7
+    snap = h.tick()
+    assert snap["attached"] is True and snap["debug"]["data_dir"] == str(real_folders.portable)
+
+
+def test_folder_is_looked_up_again_while_there_are_no_stats(real_folders):
+    (real_folders.portable / "config").rmdir()  # first start: Factorio hasn't made its folders yet
+    real_folders.pid = 7
+    h = fh.FactorioGameHook()
+    assert h.tick()["debug"]["stage"] == "waiting_for_mod"
+    _write_stats(real_folders.portable, {"tick": 60})
+    assert h.tick()["debug"]["stage"] == "waiting_for_mod"
+    real_folders.now += fh._DATA_DIR_RETRY_SEC
+    assert h.tick()["attached"] is True
+
+
+def test_old_stats_are_not_shown_for_another_folder(real_folders):
+    _write_stats(real_folders.default, {"tick": 60})
+    real_folders.pid = 7
+    h = fh.FactorioGameHook()
+    assert h.tick()["attached"] is True
+    real_folders.chosen.mkdir()
+    real_folders.setting = str(real_folders.chosen)
+    h.on_config_reloaded()
+    assert h.tick()["debug"]["stage"] == "waiting_for_mod"
+
+
+def test_hook_mod_and_icons_use_the_folder_from_the_settings(real_folders):
+    from modules.game_hooks import factorio_icons, factorio_mod_installer
+
+    game_data = real_folders.chosen / "data"
+    (game_data / "base").mkdir(parents=True)
+    (real_folders.default / "mods").mkdir(parents=True)
+    real_folders.setting = str(real_folders.chosen)
+    h = fh.FactorioGameHook()
+    assert h._data_dir == str(real_folders.chosen)
+    ok, _message = h.ui_actions()[0]["run"]()
+    assert ok
+    assert factorio_mod_installer.installed_version(real_folders.chosen / "mods")
+    assert list((real_folders.default / "mods").iterdir()) == []
+    assert h.ui_actions()[0]["label"] == "Mod installed"
+    assert factorio_icons.resolve_game_data_root() == str(game_data)
+
+
 def test_tick_waiting_for_mod(hook_env):
     snap = fh.FactorioGameHook().tick()
     assert snap["error"] == fh._MOD_MISSING_ERROR

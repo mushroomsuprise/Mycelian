@@ -763,7 +763,8 @@ class TestMigration:
         m.add_write_listener(lambda p, d: seen.append((p, d)))
         assert m.migrate_data(_sqlcfg(tmp_path / "src.db"), _sqlcfg(tmp_path / "dst.db")) is True
         assert seen == [("", False), ("", True)]
-        assert m.last_migration_result == {"ok": True, "total": 3, "migrated": 3, "failed": 0, "failed_paths": []}
+        assert m.last_migration_result == {"ok": True, "total": 3, "migrated": 3, "failed": 0, "failed_paths": [],
+                                           "target_had_data": False}
         dst = dbm.SQLDatabase(_sqlcfg(tmp_path / "dst.db"))
         assert dst.get_data("A") == {"x": 1}
         assert dst.get_data("Alerts/AlertStorage/1") == {"timestamp": 5}
@@ -796,10 +797,9 @@ class TestMigration:
         assert m.migrate_data(DatabaseConfig(database_type="firebase"), DatabaseConfig(database_type="mongodb")) is False
         assert m.last_migration_result["error"] == "key"
 
-    def test_partial_failure_and_migration_paths(self, monkeypatch):
+    def test_partial_failure(self, monkeypatch):
         src = FakeBackend()
         src.data = {"A": {"a": 1}, "B": {"b": 1}, "C": {}}
-        src.get_migration_paths = lambda: ["A", "B", "C"]
         real_get = src.get_data
         src.get_data = lambda p, request_etag=False: (_ for _ in ()).throw(DatabaseReadError("rd")) if p == "C" \
             else real_get(p)
@@ -815,25 +815,39 @@ class TestMigration:
         assert r["failed_paths"] == ["B", "C (rd)"]
         assert "DatabaseSettings" not in dst.data
 
-    def test_persist_settings_error_ignored(self, monkeypatch):
-        src, dst = FakeBackend(), FakeBackend()
+    def test_target_that_doesnt_answer(self, monkeypatch):
+        src, dst = FakeBackend(), FakeBackend(last_error="no answer")
         src.data = {"A": {"a": 1}}
-        dst_get = dst.get_data
-        dst.get_data = lambda p, request_etag=False: (_ for _ in ()).throw(RuntimeError("x")) \
-            if p == "DatabaseSettings" else dst_get(p)
+        dst.test_connection = lambda: False
         seq = [src, dst]
         monkeypatch.setattr(dbm, "SQLDatabase", lambda cfg: seq.pop(0))
         m = dbm.DatabaseManager()
-        assert m.migrate_data(DatabaseConfig(), DatabaseConfig()) is True
+        assert m.migrate_data(DatabaseConfig(), DatabaseConfig()) is False
+        assert m.last_migration_result == {"ok": False, "stage": "target", "error": "no answer"}
+        assert dst.data == {}
 
-    def test_settings_non_dict_left_alone(self, monkeypatch):
+    def test_source_that_cannot_be_listed(self, monkeypatch):
+        src, dst = FakeBackend(), FakeBackend()
+
+        def paths():
+            src.snapshot_error = "disk"
+            return []
+
+        src.get_all_paths = paths
+        seq = [src, dst]
+        monkeypatch.setattr(dbm, "SQLDatabase", lambda cfg: seq.pop(0))
+        m = dbm.DatabaseManager()
+        assert m.migrate_data(DatabaseConfig(), DatabaseConfig()) is False
+        assert m.last_migration_result == {"ok": False, "stage": "source", "error": "disk"}
+
+    def test_settings_in_the_target_left_alone(self, monkeypatch):
         src, dst = FakeBackend(), FakeBackend()
         dst.data = {"DatabaseSettings": [1]}
         seq = [src, dst]
         monkeypatch.setattr(dbm, "SQLDatabase", lambda cfg: seq.pop(0))
         m = dbm.DatabaseManager()
         assert m.migrate_data(DatabaseConfig(), DatabaseConfig(database_type="sql")) is True
-        assert dst.data["DatabaseSettings"] == [1]
+        assert dst.data["DatabaseSettings"] == [1] and m.last_migration_result["target_had_data"] is True
 
     def test_outer_exception(self, monkeypatch):
         monkeypatch.setattr(dbm, "SQLDatabase", lambda cfg: (_ for _ in ()).throw(RuntimeError("ctor")))
@@ -975,5 +989,4 @@ def test_migration_into_firebase_target(monkeypatch):
     monkeypatch.setattr(dbm, "FirebaseDatabase", lambda cfg: dst)
     m = dbm.DatabaseManager()
     assert m.migrate_data(DatabaseConfig(), DatabaseConfig(database_type="firebase")) is True
-    assert dst.data["A"] == {"a": 1}
-    assert dst.data["DatabaseSettings"] == {"database_type": "firebase"}
+    assert dst.data == {"A": {"a": 1}}

@@ -142,7 +142,7 @@ def test_queue_merges_per_path():
     q.queue("delete", "A")
     assert q.overlay("A", {"old": 1}) == {}
     q.queue("update", "A", {"e": 5})
-    assert q._pending["A"] == ("update", {"e": 5})
+    assert q._pending["A"] == ("set", {"e": 5})  # an update would bring the deleted fields back
     assert q.overlay("B", {"x": 1}) == {"x": 1}  # nothing waiting
 
 

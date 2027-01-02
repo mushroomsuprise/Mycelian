@@ -59,6 +59,7 @@ test("readEvent: live alerts and preview samples give the same event", () => {
         [{ type: "bits", amount: 100, amt_cheered: 100, source: "twitch" }, { alert_type: "bits", amount: 100 }, "bits"],
         [{ type: "points", point_cost: 500 }, { alert_type: "point", point_cost: 500 }, "points"],
         [{ type: "hype_train_start", level: 3 }, { alert_type: "hype_train", level: 3 }, "train"],
+        [{ type: "hype_train_start", level: 3 }, { alert_type: "hype_train_level", hype_train_level: 3 }, "train"],
         [{ type: "donation", donation_amount: 12.5, source: "streamlabs" }, { alert_type: "donation", amount: "$12.50" }, "tip"],
         [{ type: "sub", tier: 2 }, { alert_type: "sub", tier: "2000" }, "sub"]
     ];

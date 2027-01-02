@@ -419,12 +419,11 @@ class PollManager:
             if isinstance(stored_runtime, dict):
                 runtime = self._normalize_runtime(stored_runtime, config)
                 if runtime.get("status") == "open":
-                    if self._is_expired(config, runtime, now):
+                    if self._is_expired(runtime, now):
                         runtime = _idle_runtime()
                     elif schedule and runtime.get("ends_at"):
-                        delay = float(runtime["ends_at"]) - now
-                        if delay > 0:
-                            pending_timers.append((template, delay))
+                        delay = self._closes_at(runtime) - now
+                        pending_timers.append((template, delay))
             restored[template] = {"config": config, "runtime": runtime}
         return restored, pending_timers
 
@@ -468,16 +467,13 @@ class PollManager:
         logger.info("Re-read %s after a failed load; local changes kept", DATA_PATH)
         return True
 
-    def _is_expired(self, config: Dict[str, Any], runtime: Dict[str, Any], now: float) -> bool:
-        if int(config.get("duration_seconds") or 0) <= 0:
-            return False
-        ends_at = runtime.get("ends_at")
-        if ends_at in (None, ""):
-            return True
-        try:
-            return float(ends_at) <= now
-        except (TypeError, ValueError):
-            return True
+    def _closes_at(self, runtime: Dict[str, Any]) -> float:
+        """When an open poll with an end time closes here. A Twitch poll waits a bit for Twitch's final counts."""
+        return float(runtime["ends_at"]) + (_TWITCH_END_GRACE_SECONDS if runtime.get("twitch_poll_id") else 0.0)
+
+    def _is_expired(self, runtime: Dict[str, Any], now: float) -> bool:
+        """The open poll's own end time has passed. "Runs for" in the setup is for the next poll."""
+        return runtime.get("ends_at") is not None and self._closes_at(runtime) <= now
 
     def _normalize_config(self, raw: Any) -> Dict[str, Any]:
         cfg = dict(DEFAULT_CONFIG)
@@ -560,8 +556,6 @@ class PollManager:
                     runtime[key] = float(value)
                 except (TypeError, ValueError):
                     runtime[key] = None
-        if int(config.get("duration_seconds") or 0) <= 0:
-            runtime["ends_at"] = None
         ids = [c["id"] for c in config.get("categories") or []]
         votes_raw = raw.get("votes") if isinstance(raw.get("votes"), dict) else {}
         runtime["votes"] = {}
@@ -754,6 +748,25 @@ class PollManager:
                     config[key] = value
             self._templates[name]["config"] = self._normalize_config(config)
             self._persist()
+
+    def rename_template(self, old: str, new: str) -> bool:
+        """A renamed overlay keeps its poll, also one that is running. False while polls can't be read."""
+        with self._lock:
+            if self._load_failed and not self._recover_locked():
+                return False
+            entry = self._templates.pop(old, None)
+            if entry is None:
+                return True
+            self._templates[new] = entry
+            self._cancel_timer(old)
+            self._generations[new] = int(self._generations.pop(old, 0) or 0) + 1
+            if old in self._last_error:
+                self._last_error[new] = self._last_error.pop(old)
+            runtime = entry.get("runtime") or {}
+            if runtime.get("status") == "open" and runtime.get("ends_at"):
+                self._schedule_locked(new, max(0.1, self._closes_at(runtime) - self._now()))
+            self._persist()
+        return True
 
     def _categories_locked(self, template: str) -> Tuple[bool, str]:
         runtime = (self._templates.get(template) or {}).get("runtime") or {}
@@ -1305,15 +1318,22 @@ class PollManager:
                     }
                 )
         duration = int(config.get("duration_seconds") or 0)
-        permanent = duration <= 0
         ends_at = runtime.get("ends_at")
         remaining = None
-        if runtime.get("status") == "open" and not permanent and ends_at:
-            remaining = max(0, int(round(float(ends_at) - now)))
+        permanent = False
+        if runtime.get("status") == "open":
+            # The running poll keeps the time it started with; the setup is for the next one.
+            permanent = not ends_at
+            if permanent:
+                duration = 0
+            else:
+                remaining = max(0, int(round(float(ends_at) - now)))
+                if runtime.get("started_at"):
+                    duration = int(round(float(ends_at) - float(runtime["started_at"])))
         return {
             "template": template,
             "status": runtime.get("status") or "idle",
-            "permanent": permanent and runtime.get("status") == "open",
+            "permanent": permanent,
             "duration_seconds": duration,
             "ends_at": ends_at if runtime.get("status") == "open" else None,
             "ended_at": runtime.get("ended_at"),

@@ -129,9 +129,9 @@ def test_subcounter_counts_each_gifted_sub_once_and_keeps_the_cap():
     assert (meta["database_path"], meta["database_key"]) == ("subcounter/counters", "counter1")
 
 
-def test_subcounter_stays_unshipped_and_bitcounter_ships():
+def test_subcounter_and_bitcounter_ship():
     spec = importlib.util.spec_from_file_location("mycelian_payload_counters", ROOT / "packaging" / "payload.py")
     payload = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(payload)
-    assert "subcounter" not in payload.TEMPLATE_STEMS and "subcounter" not in payload.SPORE_SIDECARS
-    assert "bitcounter" in payload.TEMPLATE_STEMS and "bitcounter" in payload.SPORE_SIDECARS
+    for name in ("subcounter", "bitcounter"):
+        assert name in payload.TEMPLATE_STEMS and name in payload.SPORE_SIDECARS

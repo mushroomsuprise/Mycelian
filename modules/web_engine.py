@@ -83,6 +83,7 @@ from .template_log import (
     inject_template_logger,
     process_template_log,
 )
+from .overlay_safety import overlay_may_save, repair_typed_tags
 from .overlay_sync import OverlaySyncMixin, inject_overlay_revision
 from .theme_manager import generate_css_variables, get_theme_manager
 
@@ -93,7 +94,7 @@ def _inject_served_overlay_scripts(html: str) -> str:
     """Ensure overlay recovery, alert-queue handshake, and logger scripts on served HTML."""
     from .spore_studio.overlay_recovery_inject import inject_overlay_recovery
 
-    return inject_template_logger(inject_overlay_recovery(html))
+    return inject_template_logger(inject_overlay_recovery(repair_typed_tags(html)))
 
 
 # OBS docks (not overlays, which stay transparent and unthemed) are served with the
@@ -1729,6 +1730,8 @@ class WebEngine(OverlaySyncMixin):
         self._preview_iframe_tokens: Dict[str, str] = {}
         # (control event, op) -> (page, when), see _is_second_copy_press
         self._control_presses: Dict[tuple, Tuple[str, float]] = {}
+        # (template, control id) -> on, for Stream Deck presses on toggles that aren't saved
+        self._toggle_states: Dict[Tuple[str, str], bool] = {}
         # template_name -> {mtime, cfg} for Stream Deck hot-path config resolution
         self._streamdeck_config_cache: Dict[str, Dict[str, Any]] = {}
         self._template_log_rate_limiter = TemplateLogRateLimiter()
@@ -8738,6 +8741,9 @@ class WebEngine(OverlaySyncMixin):
                     return False
 
                 path = data["path"]
+                if not overlay_may_save(path):
+                    logger.warning("An overlay page tried to save the app's own data, refused: %r", path)
+                    return False
                 data_to_set = data["data"]
                 if self._is_pretend_page(request.sid):
                     logger.debug("Not saved from a preview or during a simulation: %s", path)
@@ -8775,6 +8781,9 @@ class WebEngine(OverlaySyncMixin):
                     return False
 
                 path = data["path"]
+                if not overlay_may_save(path):
+                    logger.warning("An overlay page tried to change the app's own data, refused: %r", path)
+                    return False
                 data_to_update = data["data"]
                 if self._is_pretend_page(request.sid):
                     logger.debug("Not saved from a preview or during a simulation: %s", path)
@@ -10076,6 +10085,8 @@ class WebEngine(OverlaySyncMixin):
             if _reject_non_localhost_socket():
                 return {"ok": False, "reason": "forbidden"}
             op = str((data or {}).get("op") or "") if isinstance(data, dict) else str(data or "")
+            if self._is_second_copy_press("spotify_control", op):
+                return {"ok": False, "reason": "double_press"}
 
             def run_op() -> None:
                 try:
@@ -10113,6 +10124,8 @@ class WebEngine(OverlaySyncMixin):
             if _reject_non_localhost_socket():
                 return {"ok": False, "reason": "forbidden"}
             mode = str((data or {}).get("mode") or "save") if isinstance(data, dict) else "save"
+            if self._is_second_copy_press("instant_replay_request", mode):
+                return {"ok": False, "reason": "double_press"}
             try:
                 from . import instant_replay
 
@@ -11295,6 +11308,7 @@ class WebEngine(OverlaySyncMixin):
                 result.get("reason"),
             )
             return compat_key, resolved_event
+        merged_ad = self._with_toggle_state(template_name, resolved_event, merged_ad, cfg)
         self._emit_streamdeck_template_events(
             template_name, compat_key, resolved_event, merged_ad
         )
@@ -11306,6 +11320,39 @@ class WebEngine(OverlaySyncMixin):
             resolved_event,
         )
         return compat_key, resolved_event
+
+    def _with_toggle_state(self, template_name: str, event: str, data: Any, config: Any) -> Any:
+        """A Stream Deck press on a toggle control switches it: add the new state and save it.
+
+        Source Controls sends ``{"enabled": bool}``. A key can't know the state, so the
+        server flips the saved one (or, for a toggle that isn't saved, the last one sent).
+        """
+        prefix = f"{template_name}_"
+        payload = dict(data) if isinstance(data, dict) else {}
+        if not event.startswith(prefix) or isinstance(payload.get("enabled"), bool):
+            return data
+        action = event[len(prefix):]
+        controls = resolve_dynamic_control_values_from_elements(config).get("elements") or []
+        toggles = [el for el in controls
+                   if isinstance(el, dict) and el.get("type") == "toggle" and el.get("action") == action]
+        if not toggles:
+            # A button that saves a fixed value brings it in its "data" (title: Clear Custom Title).
+            button = next((el for el in controls if isinstance(el, dict) and el.get("type") == "button"
+                           and el.get("action") == action and isinstance(el.get("persist"), dict)), None)
+            if button is None:
+                return data
+            payload = {**(button.get("data") or {}), **payload}
+            self.persist_template_control_change(template_name, action, payload)
+            return payload
+        control_id = payload.get("control_id")
+        toggle = next((el for el in toggles if control_id and el.get("id") == control_id), toggles[0])
+        key = (template_name, str(toggle.get("id") or action))
+        saved = isinstance(toggle.get("persist"), dict)
+        now_on = bool(toggle.get("value")) if saved else self._toggle_states.get(key, bool(toggle.get("value")))
+        payload["enabled"] = not now_on
+        self._toggle_states[key] = not now_on
+        self.persist_template_control_change(template_name, action, payload)
+        return payload
 
     def _resolve_streamdeck_options_action(
         self, streamdeck_actions: dict, action_name: str
@@ -12194,8 +12241,9 @@ class WebEngine(OverlaySyncMixin):
             absence = self._persist_absence_cache.get(absence_key)
             if absence and absence[0] == config_mtime and absence[1] is False:
                 return
+            # Every part of the file: it is written back whole below.
             config = parser.load_config(
-                template_name, include_dynamic_controls=True, copy_result=False
+                template_name, include_dynamic_controls=True, include_streamdeck_options=True, copy_result=False
             )
             ctrl = self._dynamic_control_element_for_action(config, action)
             if not ctrl:

@@ -239,6 +239,13 @@ def test_raid_full(api, pipe, monkeypatch):
     assert pipe.feed[0]["raider_count"] == 25 and pipe.feed[0]["game_name"] == "Factorio"
 
 
+def test_raid_shoutout_links_to_the_login_of_a_localized_name(api, pipe, monkeypatch):
+    monkeypatch.setattr(alertutils, "fetch_raid_alert", lambda n: _alert("RaidA"))
+    monkeypatch.setattr(api, "_raid_shoutout_enabled", lambda kind: kind == "chat")
+    run(api.on_raid(_raid(from_broadcaster_user_name="\u307f\u304b", from_broadcaster_user_login="mika_jp")))
+    assert "@\u307f\u304b" in pipe.sent[0] and "https://twitch.tv/mika_jp " in pipe.sent[0]
+
+
 def test_raid_without_alert_or_game_and_shoutouts_off(api, pipe, monkeypatch):
     monkeypatch.setattr(alertutils, "fetch_raid_alert", lambda n: None)
     api.twitch.get_channel_information = AsyncMock(side_effect=RuntimeError("404"))

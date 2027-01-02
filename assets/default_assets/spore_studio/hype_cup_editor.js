@@ -425,14 +425,55 @@
         return M && M.parse ? M.parse(props && props.hc_mods).map(function (m) { return m.name; }).filter(Boolean) : [];
     }
 
+    function rewardRows(text) {
+        return HC.parseRows(text).map(function (r) { while (r.length < COLS) { r.push(""); } return r; });
+    }
+
+    function rewardText(rows) {
+        return rows.filter(function (r) { return r[0]; }).map(function (r) {
+            return r.slice(0, COLS).map(function (c) { return String(c || "").replace(/\|/g, "/").replace(/[\r\n]+/g, " ").trim(); }).join(" | ").trim();
+        }).join("\n");
+    }
+
+    /* Rewards name their modifiers: the ones that run modifier ``mi`` of ``before`` get its new name. */
+    function renameInRewards(rows, before, mi, name) {
+        rows.forEach(function (r) {
+            if (r[2] !== "mod") { return; }
+            var at = HC.findMods(r[3], before);
+            if (at.indexOf(mi) >= 0) { r[3] = at.map(function (i) { return i === mi ? name : before[i]; }).join(", "); }
+        });
+    }
+
+    /* Rewards that run a modifier by a name no modifier has: [{reward, modifier}]. */
+    function lostModifiers(props) {
+        var names = modNames(props), lost = [];
+        rewardRows(props && props.hc_rewards).forEach(function (r) {
+            if (r[2] !== "mod") { return; }
+            var left = "," + clean(r[3]) + ",";
+            HC.findMods(r[3], names).map(function (i) { return "," + clean(names[i]) + ","; })
+                .sort(function (a, b) { return b.length - a.length; })
+                .forEach(function (n) { left = left.replace(n, ","); });
+            left.split(",").forEach(function (part) {
+                if (!part) { return; }
+                var asTyped = String(r[3]).split(",").map(function (p) { return p.trim(); })
+                    .filter(function (p) { return p.toLowerCase() === part; })[0];
+                lost.push({ reward: r[0], modifier: asTyped || part });
+            });
+        });
+        return lost;
+    }
+
+    function clean(text) {
+        return String(text || "").replace(/\|/g, "/").split(",").map(function (p) { return p.trim().toLowerCase(); }).join(",");
+    }
+
+    /* The Rewards list on screen: it shows modifier names, which change under Modifiers. */
+    var rewardView = null;
+
     function rewardControl(entry, current, onChange, deps) {
         var wrap = node("div", "ss-hc-table");
-        var rows = HC.parseRows(current).map(function (r) { while (r.length < COLS) { r.push(""); } return r; });
-        function save() {
-            onChange(rows.filter(function (r) { return r[0]; }).map(function (r) {
-                return r.slice(0, COLS).map(function (c) { return String(c || "").replace(/\|/g, "/").replace(/[\r\n]+/g, " ").trim(); }).join(" | ").trim();
-            }).join("\n"));
-        }
+        var rows = rewardRows(current), chips = [];
+        function save() { onChange(rewardText(rows)); }
         function rewardPicker(r) {
             var box = node("div", "ss-hc-picture"), list = rewards.list || [], typed = node("input");
             var pairs = [["", list.length ? "(pick a reward)" : "(type its title below)"]];
@@ -465,25 +506,31 @@
         /* Modifier names as chips: a reward can run several on one marble. */
         function modPicker(r) {
             var names = modNames(deps.props), box = node("div", "ss-hc-kinds");
-            var on = String(r[3] || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+            var on = HC.findMods(r[3], names);
+            lostModifiers({ hc_mods: deps.props && deps.props.hc_mods, hc_rewards: rewardText([r]) }).forEach(function (lost) {
+                box.appendChild(node("p", "ss-hc-note", "“" + lost.modifier + "” doesn't exist any more. Pick what this reward should run."));
+            });
             if (!names.length) { box.appendChild(node("p", "ss-hc-note", "Add modifiers first (Modifiers)")); }
-            names.forEach(function (n) {
+            names.forEach(function (n, i) {
                 var chip = node("button", "ss-hc-kind", n);
                 chip.type = "button";
-                chip.setAttribute("aria-pressed", String(on.indexOf(n) >= 0));
+                chip.setAttribute("aria-pressed", String(on.indexOf(i) >= 0));
                 chip.addEventListener("click", function () {
-                    var at = on.indexOf(n);
-                    if (at >= 0) { on.splice(at, 1); } else { on.push(n); }
+                    var at = on.indexOf(i);
+                    if (at >= 0) { on.splice(at, 1); } else { on.push(i); }
                     chip.setAttribute("aria-pressed", String(at < 0));
-                    r[3] = on.join(", ");
+                    box.querySelectorAll(".ss-hc-note").forEach(function (n) { n.remove(); });  // what is saved now exists
+                    r[3] = on.map(function (x) { return names[x]; }).join(", ");
                     save();
                 });
+                chips.push({ at: i, names: names, node: chip });
                 box.appendChild(chip);
             });
             return box;
         }
         function draw() {
             wrap.textContent = "";
+            chips = [];
             rows.forEach(function (r, ri) {
                 var card = node("div", "ss-hc-table__row"), action = r[2] || "shake";
                 card.appendChild(cell("Reward", rewardPicker(r), "wide"));
@@ -538,6 +585,15 @@
             wrap.appendChild(add);
         }
         draw();
+        rewardView = {
+            props: deps.props,
+            redraw: draw,
+            /* In place: a click on a chip may be what ended the typing. */
+            rename: function (before, mi, name) {
+                renameInRewards(rows, before, mi, name);
+                chips.forEach(function (c) { if (c.at === mi) { c.names[mi] = name; c.node.textContent = name; } });
+            }
+        };
         loadRewards(function () { if (wrap.isConnected !== false) { draw(); } });
         return wrap;
     }
@@ -610,11 +666,29 @@
         return out;
     }
 
-    function modsControl(entry, current, onChange) {
+    function modsControl(entry, current, onChange, deps) {
         var M = root.SporeHypeCupMods, wrap = node("div", "ss-hc-mods");
         if (!M) { wrap.appendChild(node("p", "ss-hc-note", "Modifiers did not load. Reload the editor.")); return wrap; }
-        var list = M.parse(current), open = {};
+        var list = M.parse(current), open = [];   // open: the unfolded modifiers
         function save() { onChange(M.serialize(list)); }
+        function shownRewards() { return rewardView && deps && rewardView.props === deps.props ? rewardView : null; }
+        /* Modifiers added, moved or taken away: the Rewards list offers them by name. */
+        function relist() {
+            save();
+            draw();
+            if (shownRewards()) { rewardView.redraw(); }
+        }
+        function rename(mod, mi, name) {
+            var before = list.map(function (m) { return m.name; });
+            mod.name = name;
+            if (deps && deps.props && deps.props.hc_rewards) {
+                var rows = rewardRows(deps.props.hc_rewards);
+                renameInRewards(rows, before, mi, name);
+                deps.props.hc_rewards = rewardText(rows);
+            }
+            save();
+            if (shownRewards()) { rewardView.rename(before, mi, name); }
+        }
         var condPairs = Object.keys(M.CONDITIONS).map(function (id) { return [id, M.CONDITIONS[id].label]; });
         function effectGroups(moment) {
             return M.EFFECT_GROUPS.map(function (g) {
@@ -636,7 +710,7 @@
             return l;
         }
         function card(mod, mi) {
-            var c = node("div", "ss-hc-mod" + (mod.on ? "" : " ss-hc-mod--off"));
+            var c = node("div", "ss-hc-mod" + (mod.on ? "" : " ss-hc-mod--off")), unfolded = open.indexOf(mod) >= 0;
             var head = node("div", "ss-hc-mod__head");
             var on = node("input");
             on.type = "checkbox";
@@ -647,24 +721,26 @@
             name.type = "text";
             name.value = mod.name;
             name.setAttribute("aria-label", "Name");
-            name.addEventListener("change", function () { mod.name = name.value.trim() || "Modifier " + (mi + 1); save(); });
-            var more = smallButton(open[mi] ? "▾" : "▸", open[mi] ? "Fold" : "Unfold", function () { open[mi] = !open[mi]; draw(); });
+            name.addEventListener("change", function () { rename(mod, mi, name.value.trim().slice(0, 60).trim() || "Modifier " + (mi + 1)); });
+            var more = smallButton(unfolded ? "▾" : "▸", unfolded ? "Fold" : "Unfold", function () {
+                if (unfolded) { open.splice(open.indexOf(mod), 1); } else { open.push(mod); }
+                draw();
+            });
             head.appendChild(more);
             head.appendChild(on);
             head.appendChild(name);
-            head.appendChild(smallButton("↑", "Move up", function () { if (mi > 0) { list.splice(mi - 1, 0, list.splice(mi, 1)[0]); save(); draw(); } }));
-            head.appendChild(smallButton("↓", "Move down", function () { if (mi < list.length - 1) { list.splice(mi + 1, 0, list.splice(mi, 1)[0]); save(); draw(); } }));
+            head.appendChild(smallButton("↑", "Move up", function () { if (mi > 0) { list.splice(mi - 1, 0, list.splice(mi, 1)[0]); relist(); } }));
+            head.appendChild(smallButton("↓", "Move down", function () { if (mi < list.length - 1) { list.splice(mi + 1, 0, list.splice(mi, 1)[0]); relist(); } }));
             head.appendChild(smallButton("⧉", "Duplicate", function () {
                 var copy = JSON.parse(JSON.stringify(mod));
                 copy.name = mod.name + " (copy)";
                 list.splice(mi + 1, 0, copy);
-                open[mi + 1] = true;
-                save();
-                draw();
+                open.push(copy);
+                relist();
             }));
-            head.appendChild(smallButton("✕", "Remove this modifier", function () { list.splice(mi, 1); open = {}; save(); draw(); }));
+            head.appendChild(smallButton("✕", "Remove this modifier", function () { list.splice(mi, 1); relist(); }));
             c.appendChild(head);
-            if (!open[mi]) {
+            if (!unfolded) {
                 c.appendChild(node("p", "ss-hc-note", summary(mod)));
                 return c;
             }
@@ -731,17 +807,15 @@
             var foot = node("div", "ss-hc-mods__foot");
             foot.appendChild(smallButton("+ New modifier", "", function () {
                 list.push({ name: "Modifier " + (list.length + 1), on: true, match: "all", when: [M.blank("if", "kind")], then: [M.blank("do", "glow")] });
-                open[list.length - 1] = true;
-                save();
-                draw();
+                open.push(list[list.length - 1]);
+                relist();
             }));
             var recipes = [["", "Add a recipe…"]].concat(M.RECIPES.map(function (r, i) { return [String(i), r.name]; }));
             foot.appendChild(select(recipes, "", function (v) {
                 if (v === "") { return; }
                 list.push(JSON.parse(JSON.stringify(M.RECIPES[Number(v)])));
-                open[list.length - 1] = true;
-                save();
-                draw();
+                open.push(list[list.length - 1]);
+                relist();
             }));
             wrap.appendChild(foot);
         }
@@ -792,6 +866,7 @@
     }
 
     root.SporeHypeCupEditor = {
-        SCHEMA: SCHEMA, SETTINGS: SETTINGS, GROUPS: GROUPS, OFF_WHEN: OFF_WHEN, CONTROLS: CONTROLS, groupHead: groupHead
+        SCHEMA: SCHEMA, SETTINGS: SETTINGS, GROUPS: GROUPS, OFF_WHEN: OFF_WHEN, CONTROLS: CONTROLS, groupHead: groupHead,
+        lostModifiers: lostModifiers
     };
 }(typeof window !== "undefined" ? window : this));

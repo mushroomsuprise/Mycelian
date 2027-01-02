@@ -149,7 +149,7 @@
             /* Leaving Scenes goes through its own unsaved-changes check first. */
             state.pendingPanel = name;
             state.pendingSettings = null;
-            clickModeButton("templates");
+            leaveScenes();
             return false;
         }
         var changed = state.panel !== name || state.collapsed;
@@ -177,6 +177,15 @@
     function clickModeButton(which) {
         var btn = document.getElementById(which === "containers" ? "ss-mode-containers" : "ss-mode-templates");
         if (btn) { btn.click(); }
+    }
+
+    /* Leave Scenes for the panel or settings asked for (onModeChanged opens it). "Keep editing"
+       in the unsaved-changes question forgets the request. */
+    function leaveScenes() {
+        var C = window.MycelianContainerEditor;
+        if (!C || !C.setMode) { clickModeButton("templates"); return; }
+        function forget() { state.pendingPanel = null; state.pendingSettings = null; }
+        C.setMode("templates").then(function (ok) { if (!ok) { forget(); } }, forget);
     }
 
     function onRailClick(name) {
@@ -349,7 +358,7 @@
         if (mode() === "containers") {
             state.pendingSettings = section;
             state.pendingPanel = null;
-            clickModeButton("templates");
+            leaveScenes();
             return false;
         }
         var node = sheet();

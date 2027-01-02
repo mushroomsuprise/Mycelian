@@ -609,8 +609,7 @@ class StateManagerTests(_Harness):
         paths = list(sm._paths.values())
         all_data, failed_paths = asyncio.run(self.dm.get_multiple_data_checked_async(paths))
         dbm._startup_failed_paths.update(failed_paths)
-        with patch.object(dataobjects, "_apply_database_connection_settings"):
-            sm.initialize_with_data(all_data)
+        sm.initialize_with_data(all_data)
         return sm
 
     def test_failed_load_never_overwrites_stored_settings(self) -> None:
@@ -643,7 +642,6 @@ class StateManagerTests(_Harness):
 
         with (
             patch.object(dataobjects.StateManager, "_load_from_firebase", load),
-            patch.object(dataobjects, "_apply_database_connection_settings"),
             patch.object(dataobjects, "notify", notify),
         ):
             sm.initialize()

@@ -821,8 +821,11 @@ class HelpBrowser:
     def _go_back(self):
         """Navigate back in history"""
         try:
-            if self.history_index > 0:
-                self.history_index -= 1
+            # Home and the category pages aren't in the history: from there, Back opens the
+            # page read last.
+            if self.history_index > 0 or (self.history_index == 0 and not self.current_topic):
+                if self.current_topic:
+                    self.history_index -= 1
                 topic_id = self.history[self.history_index]
                 old_topic = self.current_topic
                 self.current_topic = None
@@ -836,7 +839,7 @@ class HelpBrowser:
                     self.current_topic = old_topic
 
                 self._update_nav_buttons()
-            elif self.history_index == 0 and self.current_topic:
+            elif self.history_index == 0:
                 self.history_index = -1
                 self._show_welcome()
             else:
@@ -865,7 +868,7 @@ class HelpBrowser:
         """Update navigation button states"""
         try:
             if self.back_btn:
-                if self.history_index > 0 or (self.history_index == 0 and self.current_topic):
+                if self.history_index >= 0:
                     self.back_btn.enable()
                 else:
                     self.back_btn.disable()

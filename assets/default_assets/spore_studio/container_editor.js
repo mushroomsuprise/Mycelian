@@ -85,6 +85,8 @@
 
     window.MycelianContainerEditor = {
         isDirty: function () { return !!state.dirty; },
+        /* The template editor saved a template: its size here may be an older one. */
+        templateSaved: function (model) { rememberTemplate(model); },
         /* A box is selected (Esc clears that before it closes anything else). */
         hasSelection: function () { return state.mode === "containers" && !!state.selectedId; },
         /* Throw away unsaved container edits (the tour asks first, then starts clean). */
@@ -241,6 +243,7 @@
 
     /* Returns true when it added an undo step (false: no scene, or the same as the last step). */
     function pushHistory() {
+        endNudge();
         if (!state.model) { return false; }
         var snap = JSON.stringify(state.model);
         if (state.history.length && state.history[state.history.length - 1] === snap) {
@@ -326,12 +329,14 @@
     }
 
     function undo() {
+        endNudge();
         if (!state.model || !state.history.length) { return; }
         state.future.push(JSON.stringify(state.model));
         restore(state.history.pop());
     }
 
     function redo() {
+        endNudge();
         if (!state.model || !state.future.length) { return; }
         state.history.push(JSON.stringify(state.model));
         restore(state.future.pop());
@@ -765,7 +770,7 @@
             el.style.width = slot.w + "px";
             el.style.height = slot.h + "px";
             // A closed-up box is a few pixels of outline: above the other boxes so it can still be picked.
-            el.style.zIndex = String(collapsed ? 1000 : (slot.z || 1));
+            el.style.zIndex = String(collapsed ? 1000 : (slot.z == null ? 1 : slot.z));
             el.style.opacity = String((slot.opacity == null ? 100 : slot.opacity) / 100);
             el.style.outline = slot.visible ? "" : "1px dashed var(--ss-text-muted)";
             Array.prototype.slice.call(el.querySelectorAll(".mc-handle")).forEach(function (h) { h.remove(); });
@@ -1577,10 +1582,18 @@
         }
     }
 
+    /* Save what is being typed in the inspector (a field only writes on change). */
+    function commitInspectorField() {
+        var host = $("mc-inspector-host");
+        var active = document.activeElement;
+        if (host && active && host.contains(active) && isFormField(active) && active.blur) { active.blur(); }
+    }
+
     function renderInspector() {
         var host = $("mc-inspector-host");
         if (!host) { return; }
         var focusKey = inspectorFocusKey(host);
+        commitInspectorField();
         host.textContent = "";
         drawInspector(host);
         linkRowLabels(host);
@@ -2102,8 +2115,8 @@
             var layer = document.createElement("div");
             layer.className = "mc-inline mc-actions";
             body.appendChild(layer);
-            layer.appendChild(actionButton("Bring forward", function () { slot.z = Math.min(LIMITS.z[1], slot.z + 1); }));
-            layer.appendChild(actionButton("Send backward", function () { slot.z = Math.max(0, slot.z - 1); }));
+            layer.appendChild(actionButton("Bring forward", function () { moveInStack(slot, 1); }));
+            layer.appendChild(actionButton("Send backward", function () { moveInStack(slot, -1); }));
             var lock = addCheck(body, "Lock position", slot.locked_position, function (checked) {
                 slot.locked_position = checked;
             });
@@ -2880,6 +2893,27 @@
         });
     }
 
+    /*
+     * Put a box one place higher (dir 1) or lower (-1) in the stack: by Z-order, and boxes with
+     * the same number in the order they are on the page. Numbers change only where the new order
+     * needs it.
+     */
+    function moveInStack(slot, dir) {
+        var slots = state.model.slots;
+        function at(s) { return slots.indexOf(s); }
+        function zOf(s) { return Number(s.z) || 0; }
+        var order = slots.slice().sort(function (a, b) { return (zOf(a) - zOf(b)) || (at(a) - at(b)); });
+        var from = order.indexOf(slot);
+        if (from < 0 || !order[from + dir]) { return; }
+        var numbers = order.map(zOf);
+        order.splice(from + dir, 0, order.splice(from, 1)[0]);
+        order.forEach(function (s, i) {
+            var under = order[i - 1];
+            s.z = under ? Math.max(numbers[i], under.z + (at(s) < at(under) ? 1 : 0)) : numbers[i];
+        });
+        if (order[order.length - 1].z > LIMITS.z[1]) { order.forEach(function (s, i) { s.z = i + 1; }); }
+    }
+
     function actionButton(label, fn) {
         var button = document.createElement("button");
         button.type = "button";
@@ -3134,13 +3168,20 @@
      * One request at a time, once per template while the editor is open.
      */
     var sizesLoading = false;
+    /* Size and alert kind of a template as saved. */
+    function rememberTemplate(model) {
+        var name = model && model.template_name;
+        if (!name) { return; }
+        var d = model.design || {};
+        if (d.width > 0 && d.height > 0) { state.sizes[name] = { w: Math.round(d.width), h: Math.round(d.height) }; }
+        if (model.alert_system) { state.alerts[name] = String(model.alert_system); }
+    }
+
     function loadTemplateSizes() {
         var E = window.SporeStudioEditor;
         var open = E && E.model ? E.model() : null;
-        if (open && open.template_name && open.design && open.design.width > 0 && open.design.height > 0) {
-            state.sizes[open.template_name] = { w: Math.round(open.design.width), h: Math.round(open.design.height) };
-        }
-        if (open && open.template_name && open.alert_system) { state.alerts[open.template_name] = String(open.alert_system); }
+        // A scene shows the saved template: unsaved changes don't count.
+        if (open && !(E.dirty && E.dirty())) { rememberTemplate(open); }
         if (sizesLoading) { return; }
         var todo = state.templates.spore.filter(function (name) { return !(name in state.sizes); });
         if (!todo.length) { return; }
@@ -3223,6 +3264,7 @@
             // Each scene opens fitted to the window.
             state.zoom = null;
             state.savedSnap = JSON.stringify(model);
+            endNudge();
             state.history = [];
             state.future = [];
             updateDirty();
@@ -3598,6 +3640,7 @@
     function discardContainerEdits() {
         state.model = state.savedSnap ? JSON.parse(state.savedSnap) : null;
         clearSimulate();
+        endNudge();
         state.history = [];
         state.future = [];
         if (state.selectedId && !selectedSlot()) { state.selectedId = null; }
@@ -3734,6 +3777,12 @@
     }
 
     var nudgeTimer = null;
+    /* The next arrow key press starts an undo step of its own. */
+    function endNudge() {
+        clearTimeout(nudgeTimer);
+        nudgeTimer = null;
+    }
+
     /*
      * Arrow keys move the selected box 1px (Shift: 10px). With a snap grid the box goes to
      * the next grid line in that direction instead, so it stays on the grid. One undo step
@@ -4007,6 +4056,11 @@
             return ev.clientX - r.left - (scroll.clientLeft || 0) >= scroll.clientWidth ||
                 ev.clientY - r.top - (scroll.clientTop || 0) >= scroll.clientHeight;
         }
+        // A press redraws the inspector before focus moves, and the Mac app's browser (WebKit)
+        // drops a half-typed field that is taken away: save it first.
+        scroll.addEventListener("mousedown", function (ev) {
+            if (state.mode === "containers" && !onScrollbar(ev)) { commitInspectorField(); }
+        }, true);
         // Capture phase: a pan that starts on a box doesn't select or move it.
         scroll.addEventListener("mousedown", function (ev) {
             if (state.mode !== "containers" || !(ev.button === 1 || (ev.button === 0 && spaceHeld))) { return; }

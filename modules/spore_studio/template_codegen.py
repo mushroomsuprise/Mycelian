@@ -1464,7 +1464,7 @@ def _render_widget_element(
             + f'data-spore-list-max="{_widget_jinja(eid, "max_items", int(_num_or(props.get("max_items"), 8) or 8))}" '
             + f'data-spore-list-newest="{_widget_jinja(eid, "newest", str(props.get("newest") or "top"))}" '
             + f'data-spore-list-template="{_widget_jinja(eid, "row_template", str(props.get("row_template") or "{username}"))}" '
-            + f'data-spore-list-gap="{_widget_jinja(eid, "row_gap", int(_num_or(props.get("row_gap"), 4) or 4))}" '
+            + f'data-spore-list-gap="{_widget_jinja(eid, "row_gap", int(_num_or(props.get("row_gap"), 4)))}" '
             + f'data-spore-list-text="{_widget_jinja(eid, "text_field", str(props.get("text_field") or "username"))}" '
             + f'data-spore-list-value="{_widget_jinja(eid, "value_field", str(props.get("value_field") or "value"))}" '
             + f'data-spore-list-add="{_widget_jinja(eid, "add_animation", str(props.get("add_animation") or "fade"))}" '
@@ -2440,12 +2440,12 @@ def _render_element(
         auto = bool(props.get("auto_start", True))
         fmt_default = timer_format(props)
         ids = timer_config_ids(eid)
-        mode_j = html.escape(_html_jinja_default(ids["mode"], mode), quote=False)
-        start_j = html.escape(_html_jinja_default(ids["start_seconds"], start), quote=False)
-        limit_j = html.escape(_html_jinja_default(ids["limit_seconds"], limit), quote=False)
-        auto_j = html.escape(_html_jinja_default(ids["auto_start"], auto), quote=False)
-        fmt_j = html.escape(_html_jinja_default(ids["format"], fmt_default), quote=False)
-        scene_j = html.escape(_html_jinja_default(ids["end_scene"], str(props.get("end_scene") or "").strip()), quote=False)
+        mode_j = _html_jinja_default(ids["mode"], mode)
+        start_j = _html_jinja_default(ids["start_seconds"], start)
+        limit_j = _html_jinja_default(ids["limit_seconds"], limit)
+        auto_j = _html_jinja_default(ids["auto_start"], auto)
+        fmt_j = _html_jinja_default(ids["format"], fmt_default)
+        scene_j = _html_jinja_default(ids["end_scene"], str(props.get("end_scene") or "").strip())
         return (
             f'<div id="{_attr_text(eid)}" class="{classes} spore-timer" '
             f'style="{_attr_text(style)}"{hidden_attr} '

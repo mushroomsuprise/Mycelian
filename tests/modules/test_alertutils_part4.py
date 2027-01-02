@@ -130,6 +130,19 @@ def test_fetch_resub_alert(env):
     assert au.fetch_resub_alert(7).alert_name == "six"
 
 
+def test_resub_fallback_never_plays_while_it_is_off(env):
+    _, mgr = env
+    mgr._alert_state["subs"] = {"subs_fallback": _cfg("fallback"), "subs1": _cfg("one")}
+    mgr._resub_fallback_enabled = False
+    assert au.fetch_resub_alert(7).alert_name == "one"
+    del mgr._alert_state["subs"]["subs1"]
+    assert au.fetch_resub_alert(7) is None and au.fetch_sub_alert(1) is None
+    mgr._resub_fallback_enabled = True
+    assert au.fetch_resub_alert(7).alert_name == "fallback" and au.fetch_sub_alert(1).alert_name == "fallback"
+    mgr._alert_state["subs"]["subs6"] = _cfg("six")
+    assert au.fetch_sub_alert(1).alert_name == "six"  # a real sub alert before the one for resubs
+
+
 # ======================================================================= replay helpers
 
 @pytest.mark.parametrize("value,expected", [("3", 3), (None, 0), ("x", 0), (2.9, 2)])

@@ -107,6 +107,9 @@ class Exited(BaseException):
 @pytest.fixture(autouse=True)
 def _safety(monkeypatch):
     monkeypatch.setattr(sh, "_shutdown_in_progress", False)
+    monkeypatch.setattr(sh, "_shutdown_done", threading.Event())
+    monkeypatch.setattr(sh, "_final_saves_started", False)
+    monkeypatch.setattr(sh, "_final_saves_done", threading.Event())
     monkeypatch.setattr(sh, "_native_close_registered", False)
     monkeypatch.setattr(sh, "_native_close_exit_started", False)
     monkeypatch.setattr(sh, "_window_watchdog_started", False)
@@ -243,7 +246,7 @@ def test_watchdog_invalid_value(monkeypatch, timers, caplog):
 def test_watchdog_fire_reaps_and_exits(monkeypatch, timers, _safety, caplog):
     monkeypatch.setenv("MYCELIAN_SHUTDOWN_WATCHDOG_SEC", "1")
     reaped = []
-    monkeypatch.setattr(sh, "reap_child_process_trees", lambda: reaped.append(1))
+    monkeypatch.setattr(sh, "reap_child_process_trees", lambda **_kw: reaped.append(1))
     sh._start_shutdown_watchdog()
     with caplog.at_level(logging.ERROR, logger=sh.logger.name), pytest.raises(Exited):
         timers.instances[0].fn()
@@ -829,6 +832,20 @@ def test_reap_posix_terminates_and_kills(monkeypatch, psutil_fake, caplog):
     assert leftover_ok.killed == 1 and leftover_dead.killed == 0 and leftover_err.killed == 1
 
 
+@pytest.mark.parametrize("exiting", [False, True])
+def test_reap_ends_pythons_resource_tracker_only_when_exiting(monkeypatch, psutil_fake, exiting):
+    from multiprocessing import resource_tracker
+
+    monkeypatch.setattr(sh.sys, "platform", "darwin")
+    monkeypatch.setattr(resource_tracker._resource_tracker, "_pid", 201)
+    monkeypatch.setattr(multiprocessing, "active_children", lambda: [])
+    tracker, other = FakePsProc(201), FakePsProc(202)
+    psutil_fake.procs.update({201: tracker, 202: other})
+    monkeypatch.setattr(sh, "_iter_child_pids", lambda: [201, 202])
+    sh.reap_child_process_trees(exiting=exiting)
+    assert (tracker.killed, other.killed) == (exiting, True)
+
+
 def test_reap_posix_nothing_left(monkeypatch):
     monkeypatch.setattr(sh.sys, "platform", "linux")
     monkeypatch.setattr(sh, "_iter_child_pids", lambda: [])
@@ -884,7 +901,7 @@ def test_close_native_window_destroys_waits_and_reaps(monkeypatch):
     win = FakeMainWindow()
     install_nicegui(monkeypatch, main_window=win)
     monkeypatch.setattr(sh, "_cleanup_pywebview_windows", lambda: calls.append("cleanup"))
-    monkeypatch.setattr(sh, "reap_child_process_trees", lambda: calls.append("reap"))
+    monkeypatch.setattr(sh, "reap_child_process_trees", lambda **_kw: calls.append("reap"))
     rounds = [[object()], []]
     monkeypatch.setattr(multiprocessing, "active_children", lambda: rounds.pop(0) if rounds else [])
     sh._close_native_window()
@@ -897,7 +914,7 @@ def test_close_native_window_times_out_and_logs_destroy_error(monkeypatch, caplo
     install_nicegui(monkeypatch, main_window=FakeMainWindow(destroy_error=RuntimeError("gone")))
     monkeypatch.setattr(sh, "_cleanup_pywebview_windows", lambda: None)
     reaped = []
-    monkeypatch.setattr(sh, "reap_child_process_trees", lambda: reaped.append(1))
+    monkeypatch.setattr(sh, "reap_child_process_trees", lambda **_kw: reaped.append(1))
     monkeypatch.setattr(multiprocessing, "active_children", lambda: [object()])
     t = {"now": 0.0}
 
@@ -915,7 +932,7 @@ def test_close_native_window_times_out_and_logs_destroy_error(monkeypatch, caplo
 def test_close_native_window_without_window(monkeypatch):
     install_nicegui(monkeypatch, main_window=None)
     monkeypatch.setattr(sh, "_cleanup_pywebview_windows", lambda: None)
-    monkeypatch.setattr(sh, "reap_child_process_trees", lambda: None)
+    monkeypatch.setattr(sh, "reap_child_process_trees", lambda **_kw: None)
     sh._close_native_window()
 
 
@@ -1292,6 +1309,105 @@ def test_shutdown_application_logs_finish_even_on_error(monkeypatch, orchestrati
         sh.shutdown_application(reason="x", force=True)
     assert "Application shutdown finished (reason=x)" in caplog.text
     assert orchestration.exits == []
+
+
+@pytest.fixture
+def real_shutdown(monkeypatch):
+    """The real teardown with the service stops stubbed; ``busy`` holds one of them up."""
+    ns = SimpleNamespace(log=[], busy=threading.Event(), stopping=threading.Event())
+    for name in [n for n in dir(sh) if n.startswith("_stop_")]:
+        monkeypatch.setattr(sh, name, lambda: None)
+    for name in ("_pause_alerts_and_activity_feed", "_close_native_window", "reap_child_process_trees"):
+        monkeypatch.setattr(sh, name, lambda: None)
+    monkeypatch.setattr(sh, "_install_update_on_close", lambda reason: ns.log.append(f"update:{reason}"))
+    monkeypatch.setattr(sh, "_checkpoint_sqlite", lambda: None)
+    monkeypatch.setattr(sh, "_save_statistics", lambda: ns.log.append("statistics"))
+    sh.register_shutdown_flush("alerts", lambda: ns.log.append("flush"))
+
+    def slow_stop():
+        ns.stopping.set()
+        ns.busy.wait(5)
+
+    monkeypatch.setattr(sh, "_stop_alert_processor", slow_stop)
+    install_nicegui(monkeypatch)
+    monkeypatch.setitem(sys.modules, "webview", SimpleNamespace(windows=[]))
+    yield ns
+    ns.busy.set()
+
+
+def test_the_process_exits_only_after_the_running_shutdown_saved(monkeypatch, real_shutdown, _safety):
+    """Closing the window: a worker shuts down while ui.run returns and main.py wants to exit."""
+    from modules import single_instance, updater
+
+    monkeypatch.setattr(single_instance, "release", lambda: real_shutdown.log.append("lock released"))
+    worker = threading.Thread(target=sh.shutdown_application, kwargs={"reason": "native_window_closed"}, daemon=True)
+    worker.start()
+    assert real_shutdown.stopping.wait(5)
+
+    def main_thread():
+        sh.shutdown_application(reason="ui_run_returned")
+        try:
+            updater._force_application_exit()
+        except Exited:
+            pass
+
+    main = threading.Thread(target=main_thread, daemon=True)
+    main.start()
+    main.join(0.3)
+    assert main.is_alive() and _safety == [] and real_shutdown.log == []
+    real_shutdown.busy.set()
+    main.join(5)
+    worker.join(5)
+    assert _safety == [0]
+    assert real_shutdown.log == ["flush", "statistics", "update:native_window_closed", "lock released"]
+
+
+def test_update_now_shuts_down_completely_first(monkeypatch, real_shutdown, _safety):
+    from modules import updater
+
+    real_shutdown.busy.set()
+    monkeypatch.setattr(updater, "_force_application_exit", lambda: real_shutdown.log.append("exit"))
+    updater.finish_update_and_exit(4242).join(5)
+    assert real_shutdown.log == ["flush", "statistics", "update:update_restart", "exit"]
+    assert 4242 in sh._protected_child_pids
+
+
+def test_no_shutdown_running_means_no_wait(monkeypatch):
+    monkeypatch.setattr(sh, "_shutdown_done", None)  # waiting on it would fail
+    sh.wait_for_running_shutdown()
+
+
+def test_the_watchdog_still_saves_when_a_service_hangs(monkeypatch, real_shutdown, _safety):
+    """All step limits together are longer than the watchdog, and the saves come last."""
+    monkeypatch.setenv("MYCELIAN_SHUTDOWN_WATCHDOG_SEC", "20")
+    FakeTimer.instances = []
+    worker = threading.Thread(target=sh.shutdown_application, kwargs={"reason": "x"}, daemon=True)
+    worker.start()
+    assert real_shutdown.stopping.wait(5)
+    with pytest.raises(Exited):
+        FakeTimer.instances[0].fn()
+    assert real_shutdown.log == ["flush", "statistics"] and _safety == [0]
+    real_shutdown.busy.set()
+    worker.join(5)
+    assert real_shutdown.log == ["flush", "statistics", "update:x"]  # saved once
+
+
+def test_an_update_waiting_for_close_is_not_installed_when_the_system_ends_mycelian(monkeypatch):
+    """uvicorn handles SIGTERM while the UI runs, so the shutdown starts as a NiceGUI one."""
+    import signal
+
+    from nicegui.server import Server
+
+    from modules import updater
+
+    seen = []
+    monkeypatch.setattr(updater, "update_manager", SimpleNamespace(install_staged_on_close=seen.append))
+    server = SimpleNamespace(_captured_signals=[])
+    monkeypatch.setattr(Server, "instance", server, raising=False)
+    sh._install_update_on_close("nicegui_on_shutdown")
+    server._captured_signals.append(signal.SIGTERM)
+    sh._install_update_on_close("nicegui_on_shutdown")
+    assert seen == ["nicegui_on_shutdown", f"signal_{int(signal.SIGTERM)}"]
 
 
 def test_checkpoint_sqlite_calls_the_active_database(monkeypatch):

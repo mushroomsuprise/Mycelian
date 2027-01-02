@@ -18,7 +18,7 @@ import { makeWindow, loadScript, makeIo, run } from "./env.mjs";
 
 /* Jinja the compiled page uses: {{ Name }}, {{ Name | default(x) }}, ...|tojson, ...|safe. */
 export function renderJinja(src, settings = {}) {
-    return src.replace(/\{\{\s*([\w.]+)\s*(?:\|\s*default\(\s*("(?:[^"\\]|\\.)*"|[^)]*?)\s*\))?\s*(\|\s*tojson)?\s*(\|\s*safe)?\s*\}\}/g,
+    return src.replace(/\{\{\s*([\w.]+)\s*(?:\|\s*default\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*?)\s*\))?\s*(\|\s*tojson)?\s*(\|\s*safe)?\s*\}\}/g,
         (_m, name, literal, tojson) => {
             let fallback = "";
             if (literal !== undefined) {

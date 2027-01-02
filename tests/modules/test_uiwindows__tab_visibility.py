@@ -47,6 +47,7 @@ def strips(monkeypatch):
     monkeypatch.setattr(ch, "_chatbot_tabs", chatbot_tabs)
     monkeypatch.setattr(tv, "_hooked_tabs", [])
     monkeypatch.setattr(tv, "_show_callbacks", {})
+    monkeypatch.setattr(tv, "_main_show_callbacks", {})
     return main_tabs, chatbot_tabs
 
 
@@ -163,3 +164,15 @@ def test_on_tab_change_runs_only_visible_callbacks_and_swallows_errors(strips):
     strips[1].value = "Events"
     tv._on_tab_change(object())
     assert calls == ["bad", "events"]
+
+
+def test_on_main_tab_shown_runs_only_on_its_own_tab(strips):
+    calls = []
+    tv.on_main_tab_shown("Source Settings", lambda: calls.append("shown"))
+    strips[0].set("Connectors")
+    assert calls == []
+    strips[0].set("Source Settings")
+    assert calls == ["shown"]
+    tv.on_main_tab_shown("Source Settings", lambda: 1 / 0)  # a second build of the tab replaces it
+    strips[0].set("Source Settings")
+    assert calls == ["shown"]

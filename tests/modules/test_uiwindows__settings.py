@@ -195,10 +195,12 @@ def test_snapshot_tab_fields_skips_non_fields_and_errors():
 
 
 @pytest.mark.parametrize("module,cls", [
+    ("app_settings_tab", "AppSettingsTab"),
     ("database_tab", "DatabaseTab"),
     ("game_hooks_tab", "GameHooksTab"),
     ("obs_tab", "ObsTab"),
     ("spotify_tab", "SpotifyTab"),
+    ("theme_tab", "ThemeTab"),
     ("twitch_tab", "TwitchTab"),
 ])
 def test_page_saved_tab_is_not_unsaved_with_a_stale_snapshot(module, cls):
@@ -306,6 +308,20 @@ def test_save_tab():
     t.dirty = False
     s.save_tab("T")
     assert t._field_snapshot == {"a": 2}
+
+
+def test_discard_unsaved_tabs_includes_a_page_with_a_clean_dirty_flag():
+    """Leaving Settings: the same check that asked decides what is discarded, or it asks again."""
+    s = new_ui()
+    clean, edited = Tab(a=1), Tab(a=1)
+    s._tabs_by_name = {"Clean": clean, "Edited": edited}
+    for t in (clean, edited):
+        s._snapshot_tab_fields(t)
+    edited.ui_elements["a"].value = 2
+    assert edited.dirty is False and s.has_unsaved_changes() is True
+    s.discard_unsaved_tabs()
+    assert s.has_unsaved_changes() is False
+    assert clean.calls == [] and edited.calls == ["discard"]
 
 
 # --------------------------------------------------------------------------- tab memory / jump select

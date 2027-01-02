@@ -7,7 +7,7 @@
   <li>Every action, the first one too, has <strong>Wait … seconds before this action runs</strong>. Waits add up: 2 s on action 2 and 5 s on action 3 means action 3 starts about 7 s after action 1.</li>
   <li>An action whose switch is off is skipped but kept, so you can turn it back on later.</li>
   <li>If an action fails (for example OBS is not connected), the next actions still run. Mycelian tells you which action didn't work and why, and the connector's card and <strong>History</strong> show it too (see <a href="help:connectors_intro">Connector basics</a>).</li>
-  <li>A connector with a wait, a <strong>Wait until</strong>, a <strong>Web request</strong> or a <strong>Run a command</strong> runs beside the others, so it never holds up other connectors.</li>
+  <li>A connector with a wait, a <strong>Wait until</strong>, a <strong>Web request</strong> or a <strong>Run a command</strong> runs beside the others, so it never holds up other connectors. So does one that presses keys for longer than a second. If it is triggered again meanwhile, that run starts when the first one is done, and macros always wait for each other, so their keys don't mix.</li>
   <li>Text fields accept variables such as <code>{username}</code> (see <strong>Variables</strong> below).</li>
 </ul>
 
@@ -357,7 +357,7 @@
     <tr><td><strong>Turn a connector on or off</strong></td><td>Connector, Turn it: On, Off, The other way (on ↔ off)</td><td>A connector can turn itself off, for example to run only once. Leaves <code>{actionN.enabled}</code> (yes/no)</td></tr>
     </tbody>
     </table></div>
-    <p><strong>Global variables</strong> are kept after restarts and work everywhere as <code>{global.name}</code>: in any connector, in <em>If</em> and <em>Wait until</em> checks, and in <a href="help:chatbot_variables">Chatbot responses</a> (for example <code>Deaths so far: {global.deaths}</code>). Names use letters, digits and <code>_</code>, and the editor won't save other names. Saved ones appear in the variable list under <em>Global variables</em>. When one changes, the <strong>Variable changed</strong> trigger can run another connector (see <a href="help:connector_triggers">Triggers</a>).</p>
+    <p><strong>Global variables</strong> are kept after restarts and work everywhere as <code>{global.name}</code>: in any connector, in <em>If</em> and <em>Wait until</em> checks, and in <a href="help:chatbot_variables">Chatbot responses</a> (for example <code>Deaths so far: {global.deaths}</code>). Names use letters, digits and <code>_</code>, and the editor won't save other names. In a <em>Name</em> field, <code>deaths</code> and <code>global.deaths</code> mean the same variable. Saved ones appear in the variable list under <em>Global variables</em>. When one changes, the <strong>Variable changed</strong> trigger can run another connector (see <a href="help:connector_triggers">Triggers</a>).</p>
   </div>
 </div>
 

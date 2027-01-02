@@ -1342,15 +1342,7 @@
         "kill_boss": {
             "action_name": "Kill the boss",
             "trigger": "kill_boss",
-            "elements": [
-                {
-                    "type": "switch",
-                    "id": "instant_kill",
-                    "label": "Instant Kill",
-                    "value": true,
-                    "description": "Kill the boss instantly regardless of current health"
-                }
-            ]
+            "elements": []
         }
     }
 }

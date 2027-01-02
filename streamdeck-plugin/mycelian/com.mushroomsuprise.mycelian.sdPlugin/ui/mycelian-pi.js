@@ -56,6 +56,45 @@
         return m ? { serverUrl: m[1], path: m[2] } : { serverUrl: "", path: String(url || "") };
     }
 
+    // The key's saved settings: apply(settings) is called once they are there, and again when
+    // Stream Deck sends new ones. The sdpi fields (also the hidden ones) are still empty on
+    // DOMContentLoaded, so a page must not read its settings from them.
+    window.mycelianLoadSettings = async function (apply) {
+        var c = client();
+        if (!c) {
+            return;
+        }
+        var info = await c.getSettings();
+        apply(Object.assign({}, info && info.settings));
+        c.didReceiveSettings.subscribe(function (msg) {
+            apply(Object.assign({}, msg && msg.payload && msg.payload.settings));
+        });
+    };
+
+    function serverField() {
+        return document.querySelector('[setting="serverUrl"]');
+    }
+
+    // The address in the "Mycelian server" field, which Stream Deck fills in and saves.
+    window.mycelianServerUrl = function () {
+        var field = serverField();
+        return (field && field.value) || "127.0.0.1:5000";
+    };
+
+    // changed(address) after the user typed another address. The field has no "change" event
+    // of its own: the one of the input inside it doesn't get out of its shadow root.
+    window.mycelianOnServerChange = function (changed) {
+        var field = serverField();
+        var timer = null;
+        if (!field) {
+            return;
+        }
+        field.addEventListener("valuechange", function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () { changed(window.mycelianServerUrl()); }, 600);
+        });
+    };
+
     window.mycelianFetch = function (url, init) {
         subscribe();
         var c = client();

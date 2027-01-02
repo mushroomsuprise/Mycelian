@@ -694,3 +694,22 @@ test("VC5: in the grouped view Bring forward / Send backward step within the blo
     assert.deepEqual(rows(s), ["title", "sub", "bg", "countdown"]);
     s.E.setLayersGrouped(false);
 });
+
+test("Undo and Redo of a rename keep the block locked and hidden in the editor", async () => {
+    const s = await boot();
+    const el = await s.add("text", 10, 10);
+    const old = el.id;
+    s.E.setLocked(old, true);
+    s.E.setEditorHidden(old, true);
+    s.E.renameElementId(s.E.selectedElement(), "title");
+    s.clock.tick(500);
+    const flags = (id) => [s.E.isLocked(id), s.E.isEditorHidden(id)];
+    assert.deepEqual(flags("title"), [true, true]);
+    s.E.undo();
+    assert.deepEqual(flags(old), [true, true]);
+    s.E.redo();
+    assert.deepEqual(flags("title"), [true, true]);
+    s.E.undo();
+    s.E.undo();
+    assert.deepEqual(flags(old), [true, false], "the hide step is undone on its own");
+});

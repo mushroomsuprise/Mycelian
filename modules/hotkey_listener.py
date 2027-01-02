@@ -436,6 +436,9 @@ class HotkeyListener:
                 if isinstance(key_enum, type) and isinstance(key, key_enum) and ck not in modifier_names:
                     return key
                 char = getattr(ck, "char", None)
+                produced = getattr(key, "char", None)
+                if sys.platform == "darwin" and "alt" in held_modifiers and produced in _MAC_OPTION_CHARS:
+                    char = produced  # canonical() made it lowercase: Option+Z is Ω, not ω
                 if isinstance(char, str) and len(char) == 1:
                     # macOS Option / Shift layers report the produced character
                     # (alt+f -> "ƒ"); map it back so "alt+f" still matches.

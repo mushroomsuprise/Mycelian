@@ -232,6 +232,7 @@
 
         var manualTitleSaveTimeout = null;
         var connectorRevertTimeout = null;
+        var activeOverride = null;  // the timed connector title on screen, with what comes back after it
 
         var STORAGE_KEYS = {
             MANUAL_TITLE: 'mycelian_title_manual_title',
@@ -488,7 +489,7 @@
         function wipeOffsets() {
             var direction = settings.wipeDirection;
             if (direction === 'right-to-left') {
-                return { axis: 'X', enter: '-100%', exit: '100%' };
+                return { axis: 'X', enter: '100%', exit: '-100%' };
             }
             if (direction === 'top-to-bottom') {
                 return { axis: 'Y', enter: '-100%', exit: '100%' };
@@ -496,7 +497,7 @@
             if (direction === 'bottom-to-top') {
                 return { axis: 'Y', enter: '100%', exit: '-100%' };
             }
-            return { axis: 'X', enter: '100%', exit: '-100%' };
+            return { axis: 'X', enter: '-100%', exit: '100%' };
         }
 
         function startWipe(newText) {
@@ -674,7 +675,16 @@
             }
         }
 
+        // What the user changes while a timed title is up is what comes back after it.
+        function keepForRevert(key, value) {
+            if (activeOverride && activeOverride.revert) {
+                activeOverride.revert[key] = value;
+                saveOverride(activeOverride);
+            }
+        }
+
         function applyOverrideRevert(override) {
+            activeOverride = null;
             if (override && override.revert) {
                 titleData.showCategory = override.revert.showCategory !== false;
                 manualTitle = typeof override.revert.manualTitle === 'string'
@@ -690,6 +700,7 @@
                 clearTimeout(connectorRevertTimeout);
                 connectorRevertTimeout = null;
             }
+            activeOverride = override;
             var remaining = Number(override.expiresAt) - Date.now();
             if (!isFinite(remaining)) {
                 return;
@@ -1000,6 +1011,7 @@
                 return;
             }
             titleData.showCategory = data.enabled;
+            keepForRevert('showCategory', data.enabled);
             saveManualTitleSettings();
             updateTitle();
             if (titleData.showCategory) {
@@ -1012,6 +1024,7 @@
                 return;
             }
             manualTitle = String(data.text);
+            keepForRevert('manualTitle', manualTitle);
             scheduleManualTitleSave();
             // Typing no longer flips Show Category off; that used to strand the
             // overlay so EventSub category updates were silently ignored.
@@ -1023,6 +1036,7 @@
         socket.on('title_clear_manual_title', function (data) {
             manualTitle = "";
             titleData.showCategory = true;
+            activeOverride = null;
             saveOverride(null);
             if (connectorRevertTimeout) {
                 clearTimeout(connectorRevertTimeout);
@@ -1078,16 +1092,20 @@
 
             var setCustom = data.set_custom === true || data.set_custom === 'true';
 
+            // A second timed title replaces the first; afterwards what was there before both comes back.
+            var revert = (activeOverride && activeOverride.revert) || {
+                showCategory: titleData.showCategory,
+                manualTitle: manualTitle
+            };
+            activeOverride = null;
+
             var override = null;
             if (duration > 0) {
                 // Store an absolute expiry so a refresh mid-window still reverts.
                 override = {
                     text: text,
                     expiresAt: Date.now() + duration * 1000,
-                    revert: {
-                        showCategory: titleData.showCategory,
-                        manualTitle: manualTitle
-                    }
+                    revert: revert
                 };
             }
 
@@ -1178,7 +1196,10 @@
             if (config.TextWrap !== undefined) { settings.textWrap = config.TextWrap; }
             if (config.FontSize !== undefined) { settings.fontSize = config.FontSize; }
             if (config.MinFontSize !== undefined) { settings.minFontSize = config.MinFontSize; }
-            if (config.ShowCategory !== undefined) { titleData.showCategory = !!config.ShowCategory; }
+            if (config.ShowCategory !== undefined) {
+                titleData.showCategory = !!config.ShowCategory;
+                keepForRevert('showCategory', titleData.showCategory);
+            }
             if (config.ManualTitle !== undefined) { manualTitle = String(config.ManualTitle); }
 
             var dataSourceChanged = config.DataSource !== undefined &&

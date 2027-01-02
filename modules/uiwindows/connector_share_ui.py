@@ -103,7 +103,8 @@ def show_import_dialog(preview: connector_share.ImportPreview, on_done: Callable
         names = [str(c.get("name") or "") for c in preview.connectors]
         shown = ", ".join(f"“{n}”" for n in names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
         ui.label(shown).classes("text-sm")
-        for line in connector_share.describe_preview(preview):
+        here = connector_manager.get_manager().get_all_connectors()
+        for line in connector_share.describe_preview(preview, [*here, *(c.name for c in here.values())]):
             ui.label(line).classes("text-sm text-[var(--color-text-secondary)]")
         if preview.folder:
             ui.label(f"They'll go in a new folder: “{preview.folder}”.").classes("text-sm text-[var(--color-text-secondary)]")

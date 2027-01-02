@@ -589,3 +589,40 @@ test("A14: sheet nav items are named without the count glued on", async () => {
     assert.equal(item("code").getAttribute("aria-label"), "Custom code, 2 lines");
     shell(s).closeSettings();
 });
+
+test("Keep editing in Scenes forgets the panel or settings that were asked for", async () => {
+    const scene = { name: "Main", route: "main", width: 1920, height: 1080, background: "transparent", spacing: 0, snap: 0, enabled: true, slots: [] };
+    const s = await blank({
+        scripts: ["container_measure.js", "container_editor.js"],
+        routes: [["/api/spore-studio/container-templates", { spore: [], builtin: [], legacy: [] }],
+            [/\/api\/spore-studio\/containers\/[^/]+$/, scene],
+            ["/api/spore-studio/containers", { containers: [{ name: "Main", route: "main" }] }]],
+    });
+    const C = s.win.__internals_container_editor;
+    const inScenes = () => root(s).classList.contains("ss-root--containers");
+    const answer = async (i) => { await settle(); s.$(".ss-create-overlay").querySelectorAll(".ss-modal__foot button")[i].click(); await settle(); };
+    for (const ask of ["settings", "media"]) {
+        rail(s, "scenes").click();
+        await settle();
+        C.state.model.name = "Changed";
+        C.markDirty();
+        rail(s, ask).click();
+        await answer(0);
+        assert.ok(inScenes(), "Keep editing");
+        C.discardContainerEdits();
+        s.$("#ss-mode-templates").click();
+        await settle();
+        assert.ok(!inScenes());
+        assert.equal(shell(s).settingsOpen(), false);
+        assert.notEqual(shell(s).activePanel(), "media");
+    }
+    // Discarding goes on to what was asked for.
+    rail(s, "scenes").click();
+    await settle();
+    C.state.model.name = "Changed";
+    C.markDirty();
+    rail(s, "settings").click();
+    await answer(1);
+    assert.ok(!inScenes());
+    assert.ok(shell(s).settingsOpen());
+});

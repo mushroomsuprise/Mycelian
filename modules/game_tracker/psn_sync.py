@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import catalog
 from .deltas import diff
-from .models import GRADES, PSN, UNLOCK, GameEvent, TrackedGame, TrackerSettings, game_changed, grade_counts
+from .models import GRADES, PSN, UNLOCK, GameEvent, TrackedGame, TrackerSettings, game_changed, grade_counts, percent_done
 from .store import GameTrackerStore
 
 logger = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ INCREMENTAL_PAGE_SIZE = 50  # routine sync: newest first, one page is usually en
 UNCHANGED_RUN_STOP = 5  # stop reading after this many unchanged titles in a row
 FULL_SYNC_SEC = 6 * 3600.0
 SYNC_META_KEY = "psn_sync"  # store meta: {"full_at": epoch of the last full listing}
+OWN_PRESENCE = "own_presence_name"  # TrackedGame.extra: PlayStation's name while the user's own title is shown
 MAX_NAMED_GAMES_PER_SYNC = 10  # per-game trophy lookups to name unlocks (rate budget)
 _PLATFORM_ORDER = ("PS5", "PS4", "PS3", "PSVITA", "PSPC")
 
@@ -116,8 +117,7 @@ def title_to_game(title: Dict[str, Any]) -> TrackedGame:
     defined = grade_counts(title.get("defined") or title.get("defined_trophies"))
     progress = title.get("progress")
     if progress is None:
-        total = sum(defined.values())
-        progress = round(sum(earned.values()) * 100 / total) if total else 0
+        progress = percent_done(sum(earned.values()), sum(defined.values()))
     return TrackedGame(
         platform=PSN,
         game_id=str(title.get("np_communication_id") or ""),
@@ -231,7 +231,7 @@ def sync_library(
     baseline_done = store.baseline_done(PSN, account, "PlayStation account")
     stored = store.games_by_id(PSN)
     meta = store.get_meta(SYNC_META_KEY, {}) or {}
-    full = full or not baseline_done or time.time() - float(meta.get("full_at") or 0) >= FULL_SYNC_SEC
+    full = full or not baseline_done or not store.library_swept(PSN) or time.time() - float(meta.get("full_at") or 0) >= FULL_SYNC_SEC
     if full:
         titles = fetch_titles(client)
     else:
@@ -244,6 +244,7 @@ def sync_library(
         titles = fetch_titles(client, page_size=INCREMENTAL_PAGE_SIZE, stop=stop)
     if titles is None:
         return None
+    stored = store.games_by_id(PSN)  # again: a game may have been edited or removed while PSN answered
     docs = _cache_docs()
     events: List[GameEvent] = []
     changed: List[TrackedGame] = []
@@ -262,18 +263,20 @@ def sync_library(
             new = title_to_game(title)
             _ensure_cache_doc(new, docs)
             new = merge(old, new, docs.get(new.game_id))
-            events.extend(diff(old, new, baseline_done=baseline_done, milestones=settings.milestones))
+            events.extend(diff(old, new, baseline_done=baseline_done,
+                               seen_before=old is None and store.seen_before(PSN, comm_id), milestones=settings.milestones))
             if _changed(old, new):
                 changed.append(new)
             if len(changed) >= 50:
-                store.upsert_games(changed)
+                store.save_readings(changed, had=stored)
                 changed = []
         if progress and (i % 25 == 0 or i == total):
             progress(i, total)
-    store.upsert_games(changed)
+    store.save_readings(changed, had=stored)
     if not baseline_done and account:
         store.set_baseline(PSN, account)
     if full:
+        store.set_library_swept(PSN)
         store.set_meta(SYNC_META_KEY, {**meta, "full_at": time.time()})
     name_unlocks(client, events, store)
     return events
@@ -296,10 +299,11 @@ def observe_title(client, store: GameTrackerStore, settings: TrackerSettings, ti
     if old is None:
         _ensure_cache_doc(new, docs)
     new = merge(old, new, docs.get(comm_id))
-    events = diff(old, new, baseline_done=True, milestones=settings.milestones)
+    events = diff(old, new, baseline_done=True, seen_before=old is None and store.seen_before(PSN, comm_id),
+                  milestones=settings.milestones)
     # Nothing earned: the row (and everyone listening) is left alone; last_played catches up every few minutes.
     if game_changed(old, new, ignore_last_played=True):
-        store.upsert_games([new])
+        store.save_readings([new], had=(comm_id,) if old is not None else ())
     name_unlocks(client, events, store)
     return events
 
@@ -416,10 +420,13 @@ def apply_edit(
             game = store.rekey_game(PSN, game.game_id, new_id) or game
     cache_updates: Dict[str, Any] = {}
     if title is not None:
+        # The cache entry shows the chosen title too, so PlayStation's own name is kept next to it.
+        presence = str(game.extra.get("presence_name") or "")
+        if presence != game.title_override:
+            game.extra[OWN_PRESENCE] = presence
         game.title_override = title.strip()
-        cache_updates["presence_name"] = game.title_override or game.extra.get("presence_name") or game.title
-        if game.title_override:
-            game.extra["presence_name"] = game.title_override
+        game.extra["presence_name"] = game.title_override or game.extra.pop(OWN_PRESENCE, "") or game.title
+        cache_updates["presence_name"] = game.extra["presence_name"]
     if np_title_id is not None:
         game.np_title_id = np_title_id.strip().upper()
         cache_updates["np_title_id"] = game.np_title_id or None
@@ -471,7 +478,7 @@ def group_progress(client, comm_id: str, label: str, *, defined: Any = None,
             "name": g.get("name") or ("Base game" if g["id"] == "default" else "DLC"),
             "earned": got,
             "defined": total,
-            "progress": int(e.get("progress") or (round(got * 100 / total) if total else 0)),
+            "progress": int(e.get("progress") or percent_done(got, total)),
         })
     _groups_cache[comm_id] = (time.time(), groups)
     return groups

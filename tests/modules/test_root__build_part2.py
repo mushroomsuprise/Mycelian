@@ -303,6 +303,15 @@ def test_windows_installer_ships_the_same_files_as_the_other_platforms():
     assert sources == files | {f"{folder}/*" for folder in folders}
 
 
+def test_every_built_in_overlay_and_its_media_is_installed():
+    """A tracked overlay or picture that no installer or update brings is missing for every user."""
+    from modules.shipped_files import shipped_files
+
+    root = Path(bld.__file__).resolve().parent
+    installed = {path for path, _action in bld._load_payload_module().iter_payload_files(root)}
+    assert shipped_files() - installed == set()
+
+
 def test_copy_binaries_to_project_root(tmp_path, set_os):
     set_os("linux")
     dist = tmp_path / "builds"

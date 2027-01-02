@@ -52,6 +52,7 @@ class FakeConfig:
         self.init_ok = init_ok
         self._initialized = False
         self.config_path = "/tmp/fake-config.json"
+        self.load_failed = False
         self.data = data if data is not None else {"database_type": "sql", "sql_database_path": "x.db"}
         self.set_types = []
         self.updates = []
@@ -244,6 +245,27 @@ def test_migrate_already_migrated(mig):
     state["preload"] = {"firebase_database_url": "https://real.firebaseio.com/"}
     assert di._migrate_old_database_settings_if_needed({"database_settings_migrated": True}) is True
     assert cfg.updates == []
+
+
+def test_a_damaged_config_file_is_left_for_the_user(tmp_path, monkeypatch):
+    monkeypatch.setattr(cm, "notify_critical", lambda *a, **k: None)
+    path = tmp_path / "config.json"
+    broken = '{"database_type": "mongodb", "mongodb_connection_string": "mongodb+srv://me@host/",,}'
+    path.write_text(broken)
+    manager = cm.ConfigManager(str(path))
+    monkeypatch.setattr(cm, "config_manager", manager)
+    stored = {"database_type": "sql", "sql_database_path": "other.db"}
+    monkeypatch.setattr(dbm_mod, "wait_for_startup_preload", lambda p, t: stored)
+    config = manager.get_database_config()
+    assert di._migrate_old_database_settings_if_needed(config) is True
+    assert path.read_text() == broken
+
+    path.write_text('{"database_type": "sql", "database_settings_migrated": true}')
+    written = path.read_text()
+    healthy = cm.ConfigManager(str(path))
+    monkeypatch.setattr(cm, "config_manager", healthy)
+    assert di._migrate_old_database_settings_if_needed(healthy.get_database_config()) is True
+    assert path.read_text() == written  # moved once, not at every start
 
 
 def test_migrate_moves_only_real_values(mig):

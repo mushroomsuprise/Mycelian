@@ -54,6 +54,11 @@ class _InviteRow(CopyRow):
         self._on_copy()
 
 
+# What this form edits. connection_status / bot_* / application_id are written by the bot service.
+_FORM_FIELDS = ("go_live_enabled", "go_live_message", "go_live_channels", "listen_messages", "listen_members",
+                "chatbot_events_enabled", "recap_enabled", "recap_message")
+
+
 class DiscordTab(ServicePageTab):
     name = "Discord"
 
@@ -105,6 +110,17 @@ class DiscordTab(ServicePageTab):
         }
         self._token_saved = bool(self._creds["bot_token"])
         self.dirty = False
+
+    def _reload_keeping_edits(self) -> None:
+        """After (dis)connecting: the bot's saved fields again, without losing what the user hasn't saved yet."""
+        edited, token = self.buffer, (self._creds.get("bot_token") or "").strip()
+        self._load_from_state()
+        if edited is None:
+            return
+        self.buffer.go_live_channels = edited.go_live_channels  # compared to the saved list
+        for field in _FORM_FIELDS:
+            self._set(field, getattr(edited, field))
+        self._set_cred("bot_token", token)
 
     def _go_live_signature(self) -> tuple:
         items = []
@@ -167,10 +183,8 @@ class DiscordTab(ServicePageTab):
         try:
             self._persist_credentials_to_state()
             if self.buffer is not None:
-                # Only the fields this tab edits: connection_status / bot_* / application_id
-                # are written by the bot service and the buffer copy may be stale.
-                for field in ("go_live_enabled", "go_live_message", "go_live_channels", "listen_messages",
-                              "listen_members", "chatbot_events_enabled", "recap_enabled", "recap_message"):
+                # Only the fields this tab edits: the buffer's copy of the others may be stale.
+                for field in _FORM_FIELDS:
                     state_manager.update_discord_field(
                         field, getattr(self.buffer, field)
                     )
@@ -507,7 +521,7 @@ class DiscordTab(ServicePageTab):
             if result.get("ok"):
                 notify("", type="success", source="discord", title="Discord bot connected")
                 self._creds["bot_token"] = token
-                self._load_from_state()
+                self._reload_keeping_edits()
                 if not (self._creds.get("bot_token") or "").strip():
                     self._creds["bot_token"] = token
                 if "bot_token" in self.ui_elements:
@@ -566,7 +580,7 @@ class DiscordTab(ServicePageTab):
                     pass
             if result.get("ok"):
                 notify("", type="info", source="discord", title="Discord bot disconnected")
-                self._load_from_state()
+                self._reload_keeping_edits()
                 self._reload_guilds()
             else:
                 notify(

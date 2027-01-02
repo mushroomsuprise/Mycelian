@@ -238,6 +238,17 @@ def in_game(routes, unlocked_holder):
     return c, session
 
 
+def test_one_missing_achievement_is_not_100_percent():
+    names = [f"A{i}" for i in range(200)]
+    rows = [{"apiname": n, "achieved": int(n != "A199"), "unlocktime": 100} for n in names]
+    c, _session = in_game({
+        "/GetSchemaForGame/v2/": Resp(200, {"game": {"availableGameStats": {"achievements": [{"name": n} for n in names]}}}),
+        "/GetPlayerAchievements/v1/": Resp(200, {"playerstats": {"success": True, "achievements": rows}}),
+    }, {})
+    c.refresh_achievements()
+    assert c.steam_data.achievement_counts == {"unlocked": 199, "total": 200} and c.steam_data.current_game_progress == 99
+
+
 def test_achievements_merge_sort_and_detect_new_unlocks():
     holder = {"u": {"ACH_A": 100}}
     c, session = in_game({}, holder)

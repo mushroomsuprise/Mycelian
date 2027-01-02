@@ -298,6 +298,18 @@
             processTests: {{ ProcessTests | tojson }}
         };
 
+        // Progress is kept in Mycelian's database, which every copy of this overlay reads, and in this
+        // browser for a computer that may not write there. The newest one counts.
+        var STATE_PATH = 'bitbar/counters';
+        var OLD_STATE_KEY = 'bitbar_state';
+        var isPreview = /[?&]__preview_token=/.test(window.location.search || '');
+        var defaults = { currentBits: bitbarData.currentBits, goalBits: bitbarData.goalBits, title: bitbarData.title, message: bitbarData.message };
+        var startValue = Number(defaults.currentBits) || 0;  // the setting the shown progress started from
+        var stateTime = 0;        // when the progress last changed; 0: nothing saved yet
+        var stateLoaded = false;  // Mycelian has answered; nothing is saved before that
+        var early = 0;            // counted while waiting for that answer
+        var stateTimer = null;
+
         var animationInProgress = false;
         var bitIndicatorTimeout = null;
 
@@ -314,6 +326,9 @@
                 return;
             }
             updateDisplay();
+            stateLoaded = false;
+            early = 0;
+            requestState();
 
             // Send refresh signal after connection (like memecalc)
             setTimeout(function () {
@@ -327,6 +342,8 @@
         });
 
         socket.on('instant_alert', function (alertData) {
+            // Event simulator: Mycelian reloads this page when it is done, so nothing may be saved.
+            if (alertData && alertData.simulated) { window.mycelianSimulating = true; }
             console.log('Bitbar received instant_alert:', alertData);
             if (!isEnabled) {
                 console.log('BitBar is disabled, skipping alert processing');
@@ -365,7 +382,7 @@
             var amount = (data && (data.bits_amount != null ? data.bits_amount : data.amount)) ? parseInt(data.bits_amount != null ? data.bits_amount : data.amount, 10) : 100;
             if (amount > 0) {
                 var oldBits = bitbarData.currentBits;
-                bitbarData.currentBits += amount;
+                changeBits(amount);
 
                 // Check if goal was reached
                 var goalReached = oldBits < bitbarData.goalBits && bitbarData.currentBits >= bitbarData.goalBits;
@@ -389,7 +406,7 @@
             console.log('Connector action: remove bits', data);
             var amount = (data && (data.bits_amount != null ? data.bits_amount : data.amount)) ? parseInt(data.bits_amount != null ? data.bits_amount : data.amount, 10) : 100;
             if (amount > 0) {
-                bitbarData.currentBits = Math.max(0, bitbarData.currentBits - amount);
+                changeBits(-amount);
 
                 // Animate changes (negative amount for removal effect)
                 animateBitChange(-amount, false);
@@ -508,7 +525,7 @@
             }
 
             var oldBits = bitbarData.currentBits;
-            bitbarData.currentBits += bitsAmount;
+            changeBits(bitsAmount);
 
             // Check if goal was reached
             var goalReached = oldBits < bitbarData.goalBits && bitbarData.currentBits >= bitbarData.goalBits;
@@ -569,7 +586,7 @@
                 clearTimeout(bitIndicatorTimeout);
             }
 
-            indicator.textContent = '+' + bitsAmount + ' bits';
+            indicator.textContent = (bitsAmount > 0 ? '+' : '') + bitsAmount + ' bits';
             indicator.className = 'bit-indicator show';
 
             bitIndicatorTimeout = setTimeout(function () {
@@ -619,53 +636,101 @@
             }
         }
 
-        // Save bitbar state to localStorage
+        // Save bitbar state
         function saveBitbarState() {
-            var state = {
-                currentBits: bitbarData.currentBits,
-                goalBits: bitbarData.goalBits,
-                title: bitbarData.title,
-                message: bitbarData.message,
-                timestamp: Date.now()
-            };
-            localStorage.setItem('bitbar_state', JSON.stringify(state));
+            if (window.mycelianSimulating || isPreview || !stateLoaded) { return; }
+            stateTime = Math.max(Date.now(), stateTime + 1);
+            var state = { currentBits: bitbarData.currentBits, start: startValue, timestamp: stateTime };
+            try {
+                localStorage.setItem(STATE_PATH, JSON.stringify(state));
+                localStorage.removeItem(OLD_STATE_KEY);
+            } catch (e) {
+                console.warn('Progress not kept in this browser:', e);
+            }
+            socket.emit('set_data', { path: STATE_PATH, data: state });
+        }
+
+        // Ask Mycelian for the saved progress, again until it can be read
+        function requestState() {
+            clearTimeout(stateTimer);
+            socket.emit('get_data', { path: STATE_PATH });
+            stateTimer = setTimeout(function () {
+                if (!stateLoaded) { requestState(); }
+            }, 5000);
+        }
+
+        // Show saved progress when it is newer than what is shown
+        function takeState(state) {
+            if (!state || typeof state.currentBits !== 'number' || !(Number(state.timestamp) > stateTime)) { return false; }
+            stateTime = Number(state.timestamp);
+            startValue = typeof state.start === 'number' ? state.start : Number(defaults.currentBits) || 0;
+            bitbarData.currentBits = Math.max(0, state.currentBits + early);
+            return true;
+        }
+
+        socket.on('get_data', function (reply) {
+            if (!reply || reply.path !== STATE_PATH || reply.error || stateLoaded) { return; }
+            stateLoaded = true;
+            var taken = takeState(reply);
+            var unsaved = early !== 0 || (!taken && stateTime > (Number(reply.timestamp) || 0));
+            early = 0;
+            if (unsaved) { saveBitbarState(); }
+            useStartValue();
+            updateDisplay();
+            // The page was reloaded while a full bar waited for its reset
+            if (settings.autoReset && bitbarData.currentBits >= bitbarData.goalBits) {
+                setTimeout(function () {
+                    if (bitbarData.currentBits >= bitbarData.goalBits) { resetBitbar(); }
+                }, settings.resetDelay * 1000);
+            }
+        });
+
+        // A changed start value starts the bar over; any other saved setting leaves the progress alone
+        function useStartValue() {
+            var configured = Number(defaults.currentBits) || 0;
+            if (configured === startValue || (!stateLoaded && stateTime)) { return; }
+            startValue = configured;
+            bitbarData.currentBits = configured + early;
+            saveBitbarState();
+        }
+
+        function changeBits(amount) {
+            if (!stateLoaded) { early += amount; }
+            bitbarData.currentBits = Math.max(0, bitbarData.currentBits + amount);
         }
 
         // Load bitbar state from localStorage
         function loadBitbarState() {
+            if (isPreview) { return false; }
             try {
-                var saved = localStorage.getItem('bitbar_state');
-                if (saved) {
-                    var state = JSON.parse(saved);
-                    // Load saved state (no expiration check)
-                    bitbarData.currentBits = state.currentBits || bitbarData.currentBits;
-                    bitbarData.goalBits = state.goalBits || bitbarData.goalBits;
-                    bitbarData.title = state.title || bitbarData.title;
-                    bitbarData.message = state.message || bitbarData.message;
-                    return true;
-                }
+                return takeState(JSON.parse(localStorage.getItem(STATE_PATH) || localStorage.getItem(OLD_STATE_KEY)));
             } catch (e) {
                 console.error('Error loading bitbar state:', e);
             }
             return false;
         }
 
-        // Reset bitbar to defaults
+        // Start over from the settings
         function resetBitbar() {
-            bitbarData = {
-                currentBits: {{ DefaultCurrentBits | tojson }},
-                goalBits: {{ DefaultGoal | tojson }},
-                title: {{ DefaultTitle | tojson }},
-                message: {{ DefaultMessage | tojson }}
-            };
+            stateLoaded = true;
+            early = 0;
+            startValue = Number(defaults.currentBits) || 0;
+            bitbarData.currentBits = startValue;
+            bitbarData.goalBits = defaults.goalBits;
+            bitbarData.title = defaults.title;
+            bitbarData.message = defaults.message;
 
-        updateDisplay();
-        saveBitbarState();
+            updateDisplay();
+            saveBitbarState();
         }
 
         // Update bitbar data from server
         function updateBitbarData(data) {
-            if (typeof data.currentBits === 'number') bitbarData.currentBits = data.currentBits;
+            if (typeof data.currentBits === 'number') {
+                bitbarData.currentBits = data.currentBits;
+                stateLoaded = true;
+                early = 0;
+            }
             if (typeof data.goalBits === 'number') bitbarData.goalBits = data.goalBits;
             if (data.title) bitbarData.title = data.title;
             if (data.message) bitbarData.message = data.message;
@@ -743,7 +808,7 @@
                     titleElement.style.color = config.TitleColor;
                 }
                 if (config.DefaultTitle !== undefined) {
-                    bitbarData.title = config.DefaultTitle;
+                    bitbarData.title = defaults.title = config.DefaultTitle;
                 }
             }
 
@@ -759,7 +824,7 @@
                     messageElement.style.color = config.MessageColor;
                 }
                 if (config.DefaultMessage !== undefined) {
-                    bitbarData.message = config.DefaultMessage;
+                    bitbarData.message = defaults.message = config.DefaultMessage;
                 }
             }
 
@@ -791,25 +856,23 @@
             }
 
             // Apply background settings
-            if (config.EnableBackground) {
-                bitbarContainer.style.backgroundColor = config.BackgroundColor || 'rgba(0,0,0,0.5)';
-                bitbarContainer.style.padding = (config.BackgroundPadding || 10) + 'px';
-                bitbarContainer.style.borderRadius = (config.BackgroundBorderRadius || 5) + 'px';
-                if (config.BackgroundOpacity !== undefined) {
-                    bitbarContainer.style.opacity = config.BackgroundOpacity;
-                }
-            } else {
-                bitbarContainer.style.backgroundColor = 'transparent';
-                bitbarContainer.style.padding = '0';
-                bitbarContainer.style.borderRadius = '0';
+            if (config.ContainerBG) {
+                bitbarContainer.style.background = config.ContainerBG;
+            }
+            if (config.ContainerPadding !== undefined) {
+                bitbarContainer.style.padding = config.ContainerPadding + 'px';
+            }
+            if (config.ContainerRadius !== undefined) {
+                bitbarContainer.style.borderRadius = config.ContainerRadius + 'px';
             }
 
             // Apply bit bar settings
             if (config.DefaultCurrentBits !== undefined) {
-                bitbarData.currentBits = config.DefaultCurrentBits;
+                defaults.currentBits = config.DefaultCurrentBits;
+                useStartValue();
             }
             if (config.DefaultGoal !== undefined) {
-                bitbarData.goalBits = config.DefaultGoal;
+                bitbarData.goalBits = defaults.goalBits = config.DefaultGoal;
             }
 
             // Apply animation settings

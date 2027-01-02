@@ -199,8 +199,8 @@ def initialize_database_system() -> bool:
                     source="database",
                     title=f"Couldn't connect to your {failed_label} database",
                     hint=(
-                        "Fix the connection in Settings → Database, press Test, then switch "
-                        f"back to {failed_label}."
+                        f"In Settings → Database, choose {failed_label}, check the connection details and "
+                        "press Save. Then restart Mycelian."
                     ),
                     details=reason or None,
                     dedupe_key="db:startup_fallback",
@@ -248,6 +248,9 @@ def _migrate_old_database_settings_if_needed(config_data: dict) -> bool:
 
             if config_data.get("database_settings_migrated"):
                 logger.debug("Database settings already migrated to config.json")
+                return True
+            if config_manager.load_failed:
+                logger.warning("config.json couldn't be read; leaving it alone")
                 return True
 
             valid_keys = [

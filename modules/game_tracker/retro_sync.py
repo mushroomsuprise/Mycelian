@@ -16,8 +16,8 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
-from .deltas import diff
-from .models import RETRO, UNLOCK, GameEvent, TrackedGame, TrackerSettings, game_changed
+from .deltas import NEW_PLAY, diff, mark_read, read_before
+from .models import RETRO, UNLOCK, GameEvent, TrackedGame, TrackerSettings, game_changed, percent_done
 from .store import GameTrackerStore
 
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ def _merge(old: Optional[TrackedGame], new: TrackedGame) -> TrackedGame:
 
 
 def _keep(old: Optional[TrackedGame], new: TrackedGame) -> None:
-    """Carry the last read over; a game never read stays un-baselined so its first read is silent."""
+    """Carry the last reading over; a game never read stays un-baselined so its first reading is silent."""
     if old is None:
         new.baselined = False
         return
@@ -65,7 +65,7 @@ def with_achievements(game: TrackedGame, info: Dict[str, Any]) -> TrackedGame:
     game.has_achievements = bool(rows)
     game.total_achievements = len(rows)
     game.unlocked_ids = [a["id"] for a in unlocked]  # oldest first: events come out in that order
-    game.progress = round(len(unlocked) * 100 / len(rows)) if rows else 0
+    game.progress = percent_done(len(unlocked), len(rows))
     if unlocked:
         game.last_played = max(game.last_played, unlocked[-1]["earned_at"])
     return game
@@ -128,14 +128,17 @@ def sync_library(
                                       last_played=row["last_played"]))
         _keep(old, new)
         if _needs_read(old, row, time.time()):
+            seen_before = old is None and store.seen_before(RETRO, row["id"])
             try:
                 info = client.game_progress(row["id"])
+                if old is not None and read_before(old) and not info.get("achievements"):
+                    raise RetroAPIError("The site left out the achievements of a game that has them")
                 with_achievements(new, info)
                 new.extra.pop(FAILED_AT, None)
-                changes = diff(old, new, baseline_done=baseline_done, milestones=settings.milestones)
+                changes = diff(old, new, baseline_done=baseline_done, seen_before=seen_before, milestones=settings.milestones)
                 name_unlocks(changes, info)
                 events.extend(changes)
-                new.baselined = True
+                mark_read(new)
             except (RetroRateLimited, RetroKeyError) as e:
                 # Games not read yet keep their last values until the next sweep.
                 logger.info("Games Tracker: RetroAchievements stopped this sync: %s", e)
@@ -146,16 +149,21 @@ def sync_library(
             except RetroAPIError as e:
                 logger.debug("Games Tracker: achievements unavailable for %s: %s", row["id"], e)
                 new.extra[FAILED_AT] = time.time()
+                if old is None and baseline_done and not seen_before:
+                    new.extra[NEW_PLAY] = True
         if game_changed(old, new):
             pending.append(new)
         if len(pending) >= BATCH_SAVE:
-            store.upsert_games(pending)
+            store.save_readings(pending, had=stored)
             pending = []
         if progress:
             progress(i, len(rows))
-    store.upsert_games(pending)
-    if not baseline_done and finished:
-        store.set_baseline(RETRO, client.account)
+    store.save_readings(pending, had=stored)
+    if finished:
+        if baseline_done:
+            store.set_library_swept(RETRO)
+        else:
+            store.set_baseline(RETRO, client.account)
     return events
 
 
@@ -166,20 +174,22 @@ def observe_game(client, store: GameTrackerStore, settings: TrackerSettings, gam
     base = store.baseline(RETRO)
     if client is None or base is None or base.get("account") != client.account:
         return []
-    old = store.get_game(RETRO, str(game_id))
     try:
         info = client.game_progress(game_id)
     except RetroAPIError as e:
         logger.debug("Games Tracker: couldn't read RetroAchievements game %s: %s", game_id, e)
         client.report_again(game_id)
         return []
+    old = store.get_game(RETRO, str(game_id))
     new = _merge(old, TrackedGame(platform=RETRO, game_id=str(game_id), title=info["title"], platform_label=info["console"],
                                   cover_url=info["icon"]))
     with_achievements(new, info)
-    events = diff(old, new, baseline_done=True, milestones=settings.milestones)
-    new.baselined = True
+    new.extra.pop(FAILED_AT, None)
+    events = diff(old, new, baseline_done=True, seen_before=old is None and store.seen_before(RETRO, str(game_id)),
+                  milestones=settings.milestones)
+    mark_read(new)
     if game_changed(old, new, ignore_last_played=True):
-        store.upsert_games([new])
+        store.save_readings([new], had=(str(game_id),) if old is not None else ())
     name_unlocks(events, info)
     return events
 

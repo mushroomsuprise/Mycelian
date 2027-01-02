@@ -826,3 +826,16 @@ def test_music_volume_settings_save_and_discard(env):
         assert not tab.dirty and env.ducker.settings == audio_ducking.DuckingSettings(True, 30)
 
     run_ui(build, check)
+
+
+def test_a_saved_market_is_used_right_away(env, monkeypatch):
+    client = spotify.SpotifyClient.__new__(spotify.SpotifyClient)
+    client.spotify_data = SpotifyData(market_country="", refresh_token="r")
+    searched = []
+    monkeypatch.setattr(client, "spotify_call", lambda method, path, params=None: searched.append(params["market"]) or (True, {}, ""))
+    monkeypatch.setattr(spotify, "spotify_client", client)
+    tab = _tab(env)
+    tab._set("market_country", "DE")
+    tab.save()
+    client.find_track("some song")
+    assert searched == ["DE"]

@@ -173,7 +173,7 @@ class DonationDeduper:
         self.window_sec = window_sec
         self._ids: set[str] = set()
         self._fingerprints: dict[tuple, tuple] = {}  # fingerprint -> (when, feed, donation number)
-        self._high_water = 0
+        self._high_water = 0  # the newest tip of the first poll: everything up to it is history
         self._primed = False
         self._primed_at = 0.0
         self._lock = HubSafeLock()
@@ -196,9 +196,6 @@ class DonationDeduper:
         fingerprint = donation.get("fingerprint")
         if fingerprint:
             self._fingerprints[fingerprint] = (now, feed, int(donation.get("numeric_id") or 0))
-        numeric = int(donation.get("numeric_id") or 0)
-        if numeric > self._high_water:
-            self._high_water = numeric
 
     def accept_live(self, donation: dict, now: Optional[float] = None) -> bool:
         moment = time.monotonic() if now is None else now
@@ -215,11 +212,15 @@ class DonationDeduper:
             if not self._primed:
                 for donation in donations:
                     self._remember(donation, moment, "poll")
+                    self._high_water = max(self._high_water, int(donation.get("numeric_id") or 0))
                 self._primed = True
                 self._primed_at = time.time()
                 return []
-            for donation in donations:
+            # Streamlabs lists the newest first; tips show in the order they were given.
+            for donation in sorted(donations, key=lambda d: (int(d.get("created_at") or 0), int(d.get("numeric_id") or 0))):
                 if self._seen(donation, moment, "poll"):
+                    # Every poll lists it again, also when the fingerprint has expired.
+                    self._ids.update(item for item in donation.get("ids") or [] if item)
                     continue
                 numeric = int(donation.get("numeric_id") or 0)
                 created = int(donation.get("created_at") or 0)
@@ -247,8 +248,12 @@ class _OAuthHandler(BaseHTTPRequestHandler):
                 "You can close this window.</p></body></html>"
             )
             status = 200
+        elif "error" not in params:
+            # Not Streamlabs' answer: browsers also ask for /favicon.ico here.
+            self.send_error(404)
+            return
         else:
-            server.auth_error = (params.get("error") or ["authorization_failed"])[0]
+            server.auth_error = params["error"][0] or "authorization_failed"
             body = (
                 "<html><body><p>Streamlabs authorization was not completed. "
                 "Return to Mycelian and try again.</p></body></html>"
@@ -282,6 +287,7 @@ class StreamlabsClient:
         self._thread: Optional[threading.Thread] = None
         self._poll_thread: Optional[threading.Thread] = None
         self._ws: Optional[websocket.WebSocketApp] = None
+        self._socket_ready = False  # the socket is open and Streamlabs has greeted it
         self._deduper = DonationDeduper()
         self._lock = HubSafeLock()
         self._oauth_lock = HubSafeLock()
@@ -372,7 +378,7 @@ class StreamlabsClient:
         finally:
             server.shutdown()
             server.server_close()
-        if server.auth_error:
+        if server.auth_error and not server.auth_code:
             set_status("streamlabs", "Authentication failed", server.auth_error)
             return server.auth_error
         if not server.auth_code or server.auth_state != state:
@@ -461,6 +467,9 @@ class StreamlabsClient:
             streamlabs_access_token=access,
             streamlabs_refresh_token=new_refresh,
         )
+        if self._socket_ready and get_settings().streamlabs_connection_status != "Connected":
+            # An earlier refresh failed; the open socket doesn't connect again to say it's over.
+            set_status("streamlabs", "Connected", "")
         return access
 
     @staticmethod
@@ -588,6 +597,7 @@ class StreamlabsClient:
                     ping_thread["thread"] = worker
                     worker.start()
                 opened["ok"] = True
+                self._socket_ready = True
                 self._backoff.connected()
                 set_status("streamlabs", "Connected", "")
             elif raw == "2":
@@ -622,6 +632,7 @@ class StreamlabsClient:
             ping_stop.set()
             if self._ws is app:
                 self._ws = None
+                self._socket_ready = False
 
     def _handle_socket_event(self, event: dict) -> None:
         for donation in iter_streamlabs_donations(event):

@@ -249,6 +249,84 @@ def test_gift_subs(wire):
     assert [a["gift_qty"] for a in wire.got("next_alert")] == [2]
 
 
+def _gift_events(gifter, recipient):
+    """Twitch's three messages for one gifted sub. channel.subscribe doesn't say who gifted it."""
+    return {
+        "gift": ("channel.subscription.gift@1", "", {
+            "user_id": gifter + "-id", "user_login": gifter.lower(), "user_name": gifter, "total": 1}),
+        "notice": ("channel.chat.notification@1", "", {
+            "notice_type": "sub_gift", "resub": None,
+            "chatter_user_id": gifter + "-id", "chatter_user_login": gifter.lower(), "chatter_user_name": gifter,
+            "sub_gift": {**payloads("twitch")["variants"]["notice_sub_gift"]["sub_gift"], "recipient_user_id": recipient + "-id",
+                         "recipient_user_login": recipient.lower(), "recipient_user_name": recipient}}),
+        "subscribe": ("channel.subscribe@1", "", {
+            "user_id": recipient + "-id", "user_login": recipient.lower(), "user_name": recipient, "is_gift": True}),
+    }
+
+
+@pytest.mark.parametrize("first, second", [
+    (order, other)
+    for order in (("gift", "notice", "subscribe"), ("gift", "subscribe", "notice"), ("notice", "subscribe", "gift"),
+                  ("subscribe", "notice", "gift"), ("notice", "gift", "subscribe"), ("subscribe", "gift", "notice"))
+    for other in (("gift", "notice", "subscribe"), ("subscribe", "notice", "gift"))])
+def test_each_single_gift_names_its_own_recipient(wire, first, second):
+    tw._clear_pending_single_gifts_for_tests()
+    for gifter, recipient, order in (("Ann", "Rita", first), ("Bob", "Sam", second)):
+        events = _gift_events(gifter, recipient)
+        for name in order:
+            key, variant, changes = events[name]
+            wire.notify(key, variant, **changes)
+    assert [(a["username"], a["recipient"]) for a in wire.got("next_alert")] == [("Ann", "Rita"), ("Bob", "Sam")]
+    tw._clear_pending_single_gifts_for_tests()
+
+
+def test_single_gifts_at_the_same_moment_go_to_the_right_gifter(wire):
+    tw._clear_pending_single_gifts_for_tests()
+    ann, bob = _gift_events("Ann", "Rita"), _gift_events("Bob", "Sam")
+    for key, variant, changes in (ann["gift"], bob["gift"], bob["subscribe"], ann["subscribe"], ann["notice"], bob["notice"]):
+        wire.notify(key, variant, **changes)
+    assert sorted((a["username"], a["recipient"]) for a in wire.got("next_alert")) == [("Ann", "Rita"), ("Bob", "Sam")]
+    tw._clear_pending_single_gifts_for_tests()
+
+
+def _js_substring(text, begin, end):
+    """text.substring(begin, end + 1) as a browser does it: an emoji is two units."""
+    units = text.encode("utf-16-le")
+    return units[begin * 2:(end + 1) * 2].decode("utf-16-le")
+
+
+EMOJI_TEXT = "\U0001F600\U0001F600 hello Kappa \U0001F389 Kappa"
+
+
+def _emoji_message():
+    part = {"cheermote": None, "emote": None, "mention": None, "gif": None}
+    emote = {"type": "emote", "text": "Kappa", **part, "emote": {"id": "25", "emote_set_id": "0", "owner_id": "0", "format": ["static"]}}
+    return {"text": EMOJI_TEXT, "fragments": [
+        {"type": "text", "text": "\U0001F600\U0001F600 hello ", **part}, emote, {"type": "text", "text": " \U0001F389 ", **part}, emote]}
+
+
+def test_chat_emote_positions_work_in_a_browser_after_an_emoji(wire):
+    wire.notify("channel.chat.message@1", message=_emoji_message())
+    (msg,) = wire.got("new-message")
+    emote_id, places = msg["emotes"].split(":")
+    cut = [_js_substring(msg["message"], *map(int, place.split("-"))) for place in places.split(",")]
+    assert (emote_id, cut) == ("25", ["Kappa", "Kappa"])
+
+
+def test_resub_emote_positions_work_in_a_browser_after_an_emoji(wire):
+    """Twitch counts characters here: the first Kappa starts at 9."""
+    emotes = [{"begin": 9, "end": 13, "id": "25"}, {"begin": 17, "end": 21, "id": "25"}]
+    wire.notify("channel.subscription.message@1", message={"text": EMOJI_TEXT, "emotes": emotes})
+    (alert,) = wire.got("next_alert")
+    assert [_js_substring(alert["message"], e["begin"], e["end"]) for e in alert["emotes"]] == ["Kappa", "Kappa"]
+
+
+def test_bits_emote_positions_work_in_a_browser_after_an_emoji():
+    fragments = [SimpleNamespace(**dict(f, emote=f["emote"] and SimpleNamespace(**f["emote"]))) for f in _emoji_message()["fragments"]]
+    found = tw.extract_emotes_positions_from_fragments(EMOJI_TEXT, fragments)
+    assert [_js_substring(EMOJI_TEXT, e["begin"], e["end"]) for e in found] == ["Kappa", "Kappa"]
+
+
 def test_new_sub_comes_from_the_chat_notice_and_only_once(wire):
     wire.notify("channel.subscribe@1")  # Twitch sends this one for the same sub
     assert wire.got("next_alert") == [] and wire.got("connector") == []

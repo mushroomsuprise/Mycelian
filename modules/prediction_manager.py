@@ -23,12 +23,14 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import twitch_predictions as tp
 from .broadcast import send_to_overlays
 from .hub_safe_lock import HubSafeLock, HubSafeRLock
+from .stored_state import StoredState
 
 logger = logging.getLogger(__name__)
 
 DATA_PATH = "BotData/Predictions"
 DEFAULT_RESULT_MESSAGE = "{winner} won! {points} points go to {winners} predictors."
 DEFAULT_REFUND_MESSAGE = "The prediction “{title}” was canceled and everyone got their points back."
+UNREAD_MESSAGE = "Your saved predictions can't be read right now. Mycelian keeps trying. Try again in a minute."
 LIVE_STATUSES = ("active", "locked")
 ENDED_STATUSES = ("resolved", "canceled")
 
@@ -128,8 +130,11 @@ def get_prediction_manager() -> "PredictionManager":
         return _manager
 
 
-class PredictionManager:
+class PredictionManager(StoredState):
     """Thread-safe prediction setups (per overlay) and the one live prediction."""
+
+    stored_name = "Predictions"
+    stored_paths = (DATA_PATH,)
 
     def __init__(self, *, persist: bool = True):
         self._lock = HubSafeRLock()
@@ -138,53 +143,44 @@ class PredictionManager:
         self._last_template: str = ""
         self._live: Optional[Dict[str, Any]] = None  # normalised prediction + "template"
         self._last_error: Dict[str, str] = {}
-        self._load_failed = False
+        self._unsaved = False  # a change came in while the stored setups couldn't be read
         # (stage, prediction id) already sent to connectors. Starting from the
         # app sends "begin" and Twitch then reports the same begin, which used
         # to run "Prediction started" connectors twice.
         self._dispatched: List[Tuple[str, str]] = []
         if persist:
-            self._load()
+            self._read_stored()
 
     # ----- persistence -----
 
-    def _load(self) -> None:
-        raw, ok = self._read()
-        if not ok:
-            self._load_failed = True
-            logger.warning("%s could not be read; it will be re-read before it is saved", DATA_PATH)
-        with self._lock:
-            self._apply_stored(raw)
-
-    @staticmethod
-    def _read() -> Tuple[Any, bool]:
-        try:
-            from .database_manager import get_data_checked
-
-            return get_data_checked(DATA_PATH)
-        except Exception as exc:
-            logger.warning("Prediction setup load failed: %s", exc)
-            return None, False
-
     def _apply_stored(self, raw: Any) -> None:
+        """Take over the stored setups. Replaces the defaults shown while they couldn't be read."""
         templates = raw.get("templates") if isinstance(raw, dict) else None
         for name, entry in (templates or {}).items() if isinstance(templates, dict) else []:
             name = str(name or "").strip()
-            if name and isinstance(entry, dict) and name not in self._configs:
-                self._configs[name] = self._normalize_config(entry.get("config"))
+            if name and isinstance(entry, dict):
+                config = self._normalize_config(entry.get("config"))
+                ended_meanwhile = (self._configs.get(name) or {}).get("last_result")
+                if ended_meanwhile:
+                    config["last_result"] = ended_meanwhile
+                self._configs[name] = config
         if isinstance(raw, dict) and not self._last_template:
             self._last_template = str(raw.get("last_template") or "")
+
+    def _recovered(self) -> None:
+        with self._lock:
+            self._last_error = {t: e for t, e in self._last_error.items() if e != UNREAD_MESSAGE}
+            if self._unsaved:
+                self._persist()
 
     def _persist(self) -> None:
         """Save the setups. Caller holds ``_lock``. Never writes over data that couldn't be read."""
         if not self._persist_enabled:
             return
-        if self._load_failed:
-            raw, ok = self._read()
-            if not ok:
-                return  # still unreadable: keep the change in memory; the next change retries
-            self._apply_stored(raw)
-            self._load_failed = False
+        if not self._may_save():
+            self._unsaved = True  # saved once the stored setups were read
+            return
+        self._unsaved = False
         payload = {
             "templates": {name: {"config": copy.deepcopy(cfg)} for name, cfg in self._configs.items()},
             "last_template": self._last_template,
@@ -233,8 +229,13 @@ class PredictionManager:
         return self.ensure_template(template)
 
     def update_config(self, template: str, **changes: Any) -> Dict[str, Any]:
-        """Change setup fields (unknown keys are ignored) and save."""
+        """Change setup fields (unknown keys are ignored) and save.
+
+        Changes nothing while the stored setup is unread: the change would be made to the defaults.
+        """
         with self._lock:
+            if self.stored_unread:
+                return self.ensure_template(template)
             cfg = copy.deepcopy(self._configs.get(template) or self._normalize_config(None))
             for key, value in changes.items():
                 if key in DEFAULT_CONFIG and key != "last_result":
@@ -242,6 +243,24 @@ class PredictionManager:
             self._configs[template] = self._normalize_config(cfg)
             self._persist()
             return copy.deepcopy(self._configs[template])
+
+    def rename_template(self, old: str, new: str) -> bool:
+        """A renamed overlay keeps its setup and the running prediction. False while setups can't be read."""
+        with self._lock:
+            if self.stored_unread:
+                return False
+            known = old in self._configs or self._last_template == old
+            if old in self._configs:
+                self._configs[new] = self._configs.pop(old)
+            if self._last_template == old:
+                self._last_template = new
+            if self._live and self._live.get("template") == old:
+                self._live["template"] = new
+            if old in self._last_error:
+                self._last_error[new] = self._last_error.pop(old)
+            if known:
+                self._persist()
+        return True
 
     def add_outcome(self, template: str, name: str = "") -> Tuple[bool, str]:
         cfg = self.get_config(template)
@@ -287,6 +306,8 @@ class PredictionManager:
 
     def start_prediction(self, template: str) -> Tuple[bool, str]:
         """Start this overlay's prediction on Twitch. (ok, message)."""
+        if self.stored_unread:
+            return self._fail(template, UNREAD_MESSAGE)
         config = self.get_config(template)
         running = self.live_template()
         if running:
@@ -427,15 +448,21 @@ class PredictionManager:
         self._dispatch(kind or merged["status"], snapshot)
 
     def sync_from_twitch(self) -> bool:
-        """Pick up a prediction that is running on Twitch (after a restart or a dashboard start)."""
+        """Pick up a prediction that is running on Twitch (after a restart or a dashboard start).
+
+        Also closes the one shown here when Twitch ended it while Mycelian wasn't connected.
+        """
         row = tp.get_current_prediction()
         if not row:
             return False
         update = tp.normalize(row)
-        if update["status"] not in LIVE_STATUSES:
-            return False
-        self.apply_twitch_update(update, kind="sync")
-        return True
+        if update["status"] in LIVE_STATUSES:
+            self.apply_twitch_update(update, kind="sync")
+            return True
+        live = self.live()
+        if live and live.get("id") == update["id"] and live.get("status") in LIVE_STATUSES:
+            self.apply_twitch_update(update)
+        return False
 
     # ----- overlay -----
 

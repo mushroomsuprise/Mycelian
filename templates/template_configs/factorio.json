@@ -150,25 +150,6 @@
             "label": "Power"
         },
         {
-            "type": "select",
-            "id": "PowerNetworkMode",
-            "label": "Power network",
-            "value": "auto_largest",
-            "description": "Which electric network the companion mod reports (largest on the current surface by default)",
-            "options": [
-                "auto_largest",
-                "player_surface",
-                "pinned"
-            ]
-        },
-        {
-            "type": "text",
-            "id": "PowerSurface",
-            "label": "Pinned surface",
-            "value": "",
-            "description": "Used when Power network is pinned (nauvis, vulcanus, \u2026)"
-        },
-        {
             "type": "checkbox",
             "id": "PowerShowProducers",
             "label": "Show producers",

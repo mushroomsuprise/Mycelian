@@ -9,7 +9,6 @@ Preview overrides, asset listings, and event registry are read-only.
 
 from __future__ import annotations
 
-import copy
 import json
 import logging
 import os
@@ -18,6 +17,7 @@ import shutil
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import template_codegen, template_parser_back
+from ..overlay_names import own_events, rewrite, rewrite_code, rewrite_strings, saved_data_paths
 from ..path_utils import (
     ensure_directory_exists,
     get_assets_path,
@@ -152,6 +152,10 @@ class SporeStudioError(Exception):
     """Raised for user-facing save / create failures."""
 
 
+class SavedDataError(SporeStudioError):
+    """The counters an overlay keeps couldn't come along, so it wasn't renamed."""
+
+
 def check_name(name: Any) -> str:
     """
     Normalize and validate a template name.
@@ -215,26 +219,8 @@ def _load_existing_html(template_name: str) -> Optional[str]:
 
 
 def _rewrite_copied_strings(obj: Any, copy_from: str, new_name: str) -> Any:
-    """Point a copied model's asset URLs and counter paths at the new template.
-
-    Only a whole ``<copy_from>/counters`` path segment moves (``bitsubs/counters`` stays).
-    """
-    old_asset = f"/assets/{copy_from}/"
-    new_asset = f"/assets/{new_name}/"
-    # Names can have spaces, so "bar" must not match in "sub bar/counters": only at the start or after "/".
-    counters_re = re.compile(r"(?<![^/])" + re.escape(f"{copy_from}/counters") + r"(?=/|$)")
-    new_counters = f"{new_name}/counters"
-
-    def walk(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {k: walk(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [walk(v) for v in value]
-        if isinstance(value, str):
-            return counters_re.sub(new_counters, value.replace(old_asset, new_asset))
-        return value
-
-    return walk(obj)
+    """Point a copied model's asset URLs and counter paths at the new template."""
+    return rewrite_strings(obj, {copy_from: new_name})
 
 
 def _validate_legacy_name(name: Any) -> str:
@@ -257,6 +243,87 @@ def _compile(model: Dict[str, Any], existing_html: Optional[str]) -> Tuple[str, 
             f"Spore Studio couldn't build the overlay from these settings ({type(exc).__name__}: {exc}). "
             "Check the values you changed last."
         ) from exc
+
+
+def compile_as(
+    source_name: str, new_name: str, config: Dict[str, Any], html_text: Optional[str], *, copy_of: bool
+) -> Tuple[Dict[str, Any], str, Dict[str, Any]]:
+    """Build the Spore Studio template ``source_name`` under ``new_name``: ``(model, html, config)``.
+
+    The one way to rename and to copy (``copy_of``) a template; nothing is written. ``config`` and
+    ``html_text`` are the source's files. What was changed in Source Settings is kept.
+    """
+    model = template_parser_back.parse_existing(source_name)
+    for key in (template_parser_back.EDITOR_SESSION, "legacy"):
+        model.pop(key, None)
+    names = {source_name: new_name}
+    events = own_events(model, source_name, new_name)
+    model = rewrite(model, names, events, fresh=copy_of)
+    model["template_name"] = new_name
+    if model.get("alert_system") not in ("queue", "instant"):
+        model["alert_system"] = "queue"
+    html_text, new_config = _compile(model, rewrite_code(html_text, names, events) if html_text else None)
+    _carry_config(new_config, rewrite(config, names, events, fresh=copy_of))
+    return model, html_text, new_config
+
+
+def _carry_config(new_config: Dict[str, Any], old_config: Dict[str, Any]) -> None:
+    """Values and hand-written parts of ``old_config`` that the compiler doesn't know about."""
+    old_rows = {str(r["id"]): r for r in old_config.get("elements") or [] if isinstance(r, dict) and "id" in r}
+    for row in new_config.get("elements") or []:
+        old = old_rows.get(str(row.get("id"))) if isinstance(row, dict) else None
+        # The title follows the new name, unless the user typed one (the model has that).
+        if old is None or row["id"] == "TemplateTitle":
+            continue
+        row.update({key: old[key] for key in ("value", "transparent") if key in old})
+    made = {str(r.get("id")) for r in new_config.get("elements") or [] if isinstance(r, dict)}
+    new_config.setdefault("elements", []).extend(r for key, r in old_rows.items() if key not in made)
+    _carry_outputs(new_config, old_config)
+    for key, part in old_config.items():
+        new_config.setdefault(key, part)
+
+
+def move_saved_data(model: Optional[Dict[str, Any]], old_name: str, new_name: str) -> None:
+    """Copy the counters, goals and timers an overlay keeps to where it looks under its new name.
+
+    The old ones stay. Raises before anything is written when one can't be read: the overlay would
+    start from zero under its new name.
+    """
+    from .. import database_manager
+
+    found: Dict[str, Any] = {}
+    for old_path, new_path in saved_data_paths(model, old_name, new_name).items():
+        data, ok = database_manager.get_data_checked(old_path)
+        if not ok:
+            raise SavedDataError(f"The saved counters of '{old_name}' couldn't be read, so nothing was changed.")
+        if data:
+            found[new_path] = data
+    for new_path, data in found.items():
+        if not database_manager.set_data(new_path, data):
+            raise SavedDataError(f"The saved counters of '{old_name}' couldn't be copied, so it wasn't renamed.")
+
+
+def repoint_other_templates(old_name: str, new_name: str, events: Dict[str, str]) -> List[str]:
+    """Make rules, pictures and shared counters in other templates follow a rename.
+
+    Returns the names of the templates that couldn't be changed.
+    """
+    failed: List[str] = []
+    names = {old_name: new_name}
+    for name in list_spore_templates()[0]:
+        if name == new_name:
+            continue
+        saved = template_parser_back.load_sidecar(name)
+        if saved is None or rewrite(saved, names, events) == saved:
+            continue
+        try:
+            model = template_parser_back.parse_existing(name)
+            model.pop(template_parser_back.EDITOR_SESSION, None)
+            save_template(rewrite(model, names, events))
+        except Exception:
+            logger.warning("Could not point %s at %s", name, new_name, exc_info=True)
+            failed.append(name)
+    return failed
 
 
 def _is_handwritten_template(template_name: str) -> bool:
@@ -438,21 +505,21 @@ def create_template(
 
     if copy_from:
         copy_from = _validate_name(copy_from)
-        source_model = template_parser_back.load_sidecar(copy_from)
-        if not source_model:
+        if not template_parser_back.load_sidecar(copy_from):
             raise SporeStudioError(
                 f"Cannot copy from '{copy_from}': it is not a Spore Studio template."
             )
-        model = copy.deepcopy(source_model)
-        model["template_name"] = template_name
-        model.pop("legacy", None)
+        model, html_text, json_config = compile_as(
+            copy_from, template_name, _read_config(copy_from), _load_existing_html(copy_from), copy_of=True
+        )
 
         src_assets = os.path.join(get_assets_path(), copy_from)
         dst_assets = os.path.join(get_assets_path(), template_name)
-        if os.path.isdir(src_assets) and not os.path.isdir(dst_assets):
-            shutil.copytree(src_assets, dst_assets)
-        model = _rewrite_copied_strings(model, copy_from, template_name)
-        model["template_name"] = template_name
+        if os.path.isdir(src_assets):
+            # The folder can be there already, but only empty (checked above).
+            shutil.copytree(src_assets, dst_assets, dirs_exist_ok=True)
+        _write_template(template_name, model, html_text, json_config)
+        return model
     else:
         model = {
             "template_name": template_name,
@@ -530,7 +597,33 @@ def _resolved_legacy_binding_value(
     return raw
 
 
-def _save_legacy_template(model: Dict[str, Any], template_name: str) -> Dict[str, Any]:
+def legacy_edited_values(model: Dict[str, Any]) -> Dict[str, Any]:
+    """``{Source Settings field: value}`` that a legacy editor model holds (see below)."""
+    design = model.get("design") or {}
+    values: Dict[str, Any] = {}
+    for el in model.get("elements") or []:
+        if not isinstance(el, dict):
+            continue
+        eid = el.get("id")
+        props = el.get("props") or {}
+        if eid and "value" in props:
+            values[str(eid)] = props["value"]
+
+        bindings = el.get("legacy_bindings") or {}
+        if isinstance(bindings, dict):
+            for model_path, field_id in bindings.items():
+                if not field_id:
+                    continue
+                value = _resolved_legacy_binding_value(el, model_path, design)
+                if value is None:
+                    continue
+                values[str(field_id)] = value
+    return values
+
+
+def _save_legacy_template(
+    model: Dict[str, Any], template_name: str, session: Optional[str] = None
+) -> Dict[str, Any]:
     """
     Persist value edits for a legacy template without touching its HTML.
 
@@ -552,7 +645,9 @@ def _save_legacy_template(model: Dict[str, Any], template_name: str) -> Dict[str
     On save we must NOT regenerate the HTML (that would clobber
     hand-authored JS / animations) and we must NOT write a sidecar
     (the template would silently become a Spore Studio template on
-    the next load). Only the public JSON config is touched.
+    the next load). Only the public JSON config is touched, and in it only
+    what was changed in the editor: the rest may have been changed elsewhere
+    since the template was opened.
     """
     parser = TemplateConfigParser()
     json_path = parser.get_config_path(template_name)
@@ -567,25 +662,9 @@ def _save_legacy_template(model: Dict[str, Any], template_name: str) -> Dict[str
     except (OSError, json.JSONDecodeError) as e:
         raise SporeStudioError(f"Could not read legacy config {json_path}: {e}") from e
 
-    design = model.get("design") or {}
-    edited_values: Dict[str, Any] = {}
-    for el in model.get("elements") or []:
-        if not isinstance(el, dict):
-            continue
-        eid = el.get("id")
-        props = el.get("props") or {}
-        if eid and "value" in props:
-            edited_values[str(eid)] = props["value"]
-
-        bindings = el.get("legacy_bindings") or {}
-        if isinstance(bindings, dict):
-            for model_path, field_id in bindings.items():
-                if not field_id:
-                    continue
-                value = _resolved_legacy_binding_value(el, model_path, design)
-                if value is None:
-                    continue
-                edited_values[str(field_id)] = value
+    shown = legacy_edited_values(model)
+    opened = template_parser_back.editor_values(session) or {}
+    edited_values = {fid: value for fid, value in shown.items() if fid not in opened or opened[fid] != value}
 
     raw_elements = config.get("elements")
     if isinstance(raw_elements, list):
@@ -597,8 +676,23 @@ def _save_legacy_template(model: Dict[str, Any], template_name: str) -> Dict[str
                 entry["value"] = edited_values[str(eid)]
 
     _atomic_write_json(json_path, config)
+    if session:
+        template_parser_back.remember_editor_values(session, shown)
     _refresh_web_engine_routes(template_name)
     return model
+
+
+def _read_config(template_name: str) -> Dict[str, Any]:
+    """The Source Settings file as it is on disk, {} without one. Raises when it can't be read."""
+    path = TemplateConfigParser().get_config_path(template_name)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            config = json.load(fh)
+    except (OSError, ValueError) as e:
+        raise SporeStudioError(f"Could not read the settings of '{template_name}': {e}") from e
+    return config if isinstance(config, dict) else {}
 
 
 def _carry_handwritten_outputs(json_path: str, new_config: Dict[str, Any]) -> None:
@@ -613,6 +707,10 @@ def _carry_handwritten_outputs(json_path: str, new_config: Dict[str, Any]) -> No
             old = json.load(fh)
     except (OSError, ValueError):
         return
+    _carry_outputs(new_config, old)
+
+
+def _carry_outputs(new_config: Dict[str, Any], old: Any) -> None:
     old_outputs = old.get("outputs") if isinstance(old, dict) else None
     if not isinstance(old_outputs, dict):
         return
@@ -626,6 +724,57 @@ def _carry_handwritten_outputs(json_path: str, new_config: Dict[str, Any]) -> No
     merged = new_config.setdefault("outputs", {})
     for key, row in kept.items():
         merged.setdefault(key, row)
+
+
+def _changed_elsewhere(template_name: str, shown: Dict[str, Any], session: Optional[str]) -> Dict[str, Any]:
+    """Source Settings values that were changed outside the editor and not in it.
+
+    ``shown`` is what the editor has now. It is compared with what the editor had when it opened or
+    last saved the template, or else with what Spore Studio saved last.
+    """
+    try:
+        on_disk = template_parser_back.saved_settings_values(template_name)
+    except OSError as e:
+        raise SporeStudioError(
+            f"The current settings of '{template_name}' couldn't be read, so nothing was saved: {e}"
+        ) from e
+    if not on_disk:
+        return {}
+    before = template_parser_back.editor_values(session)
+    if before is None:
+        saved = template_parser_back.load_sidecar(template_name)
+        before = template_parser_back.source_settings_values(saved) if saved else {}
+    return {
+        fid: on_disk[fid]
+        for fid, value in shown.items()
+        if fid in on_disk and fid in before and value == before[fid] and on_disk[fid] != value
+    }
+
+
+def _tell_kept_changes(template_name: str, kept: Dict[str, Any], json_config: Dict[str, Any]) -> None:
+    """Say once that the overlay has Source Settings changes the open editor doesn't show yet."""
+    saved = template_parser_back.load_sidecar(template_name)
+    known = template_parser_back.source_settings_values(saved) if saved else {}
+    labels = {str(r["id"]): str(r.get("label") or r["id"]) for r in json_config.get("elements") or []
+              if isinstance(r, dict) and "id" in r}
+    new = [labels.get(fid, fid) for fid, value in kept.items() if known.get(fid) != value]
+    if not new:
+        return
+    try:
+        from ..notification_engine import nav_spore_template, notify
+
+        notify(
+            f"These were changed in Source Settings while the template was open here: {', '.join(new[:3])}"
+            f"{'…' if len(new) > 3 else ''}. The overlay keeps those changes.",
+            type="info",
+            source="spore_studio",
+            title=f"Kept the Source Settings changes in \u201c{template_name}\u201d",
+            hint="Open the template again in Spore Studio to see them there.",
+            details=", ".join(new),
+            actions=nav_spore_template(template_name),
+        )
+    except Exception:
+        logger.debug("Could not show the kept changes notice", exc_info=True)
 
 
 def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
@@ -643,11 +792,11 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
     JSON config is updated — see :func:`_save_legacy_template`.
 
     The public JSON config is always regenerated from the editor model on
-    save. Prior Source Settings values are not merged back in here, so OBS and
-    the in-app settings tab stay aligned with Spore Studio. Instead, values
-    changed in Source Settings are pulled into the model when the template is
-    opened (``template_parser_back._hydrate_source_settings_edits``), so the
-    editor shows them and this save keeps them.
+    save. Values changed in Source Settings are pulled into the model when the
+    template is opened (``template_parser_back._hydrate_source_settings_edits``),
+    so the editor shows them and this save keeps them. Values changed there
+    while the template was open in the editor are pulled in here
+    (:func:`_changed_elsewhere`), unless the editor changed the same field.
 
     Returns:
         The model as written (with name/alert_system normalized).
@@ -671,6 +820,7 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
         alert_system = "queue"
 
     model = dict(model)
+    session = model.pop(template_parser_back.EDITOR_SESSION, None)
     model["template_name"] = template_name
     model["alert_system"] = alert_system
 
@@ -678,7 +828,7 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
     # max(choice, minimum from layout), so removing a long binding lets it drop again.
 
     if model.get("legacy"):
-        return _save_legacy_template(model, template_name)
+        return _save_legacy_template(model, template_name, session)
 
     from .data_feed_registry import (
         migrate_counter_rules,
@@ -694,12 +844,33 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
     from .template_codegen import migrate_rules
 
     migrate_rules(model, existing_html)
+    shown: Dict[str, Any] = {}
+    kept: Dict[str, Any] = {}
+    pulled: List[str] = []
+    try:
+        shown = template_parser_back.source_settings_values(model)
+        kept = _changed_elsewhere(template_name, shown, session)
+        pulled = template_parser_back.pull_values(model, kept)
+    except (TypeError, ValueError, AttributeError, KeyError, OverflowError):
+        logger.debug("No values to compare for %s", template_name, exc_info=True)  # _compile says why
     html_text, json_config = _compile(model, existing_html)
+    for row in json_config.get("elements") or []:
+        # A field without a place in the model lives in the settings file only.
+        if isinstance(row, dict) and row.get("id") in kept and row["id"] not in pulled:
+            row["value"] = kept[row["id"]]
 
-    parser = TemplateConfigParser()
-    json_path = parser.get_config_path(template_name)
-    _carry_handwritten_outputs(json_path, json_config)
+    _carry_handwritten_outputs(TemplateConfigParser().get_config_path(template_name), json_config)
+    if session and pulled:
+        _tell_kept_changes(template_name, {fid: kept[fid] for fid in pulled}, json_config)
+    _write_template(template_name, model, html_text, json_config)
+    if session:
+        template_parser_back.remember_editor_values(session, shown)
+    return model
 
+
+def _write_template(template_name: str, model: Dict[str, Any], html_text: str, json_config: Dict[str, Any]) -> None:
+    """Write every file of a compiled template and let the overlay server know."""
+    json_path = TemplateConfigParser().get_config_path(template_name)
     html_path = get_template_path(f"{template_name}.html")
     _atomic_write(html_path, html_text)
     _atomic_write_json(json_path, json_config)
@@ -721,7 +892,6 @@ def save_template(model: Dict[str, Any]) -> Dict[str, Any]:
             "the layout, so it may not reopen correctly. Check that the templates folder "
             "isn't read-only or out of space."
         )
-    return model
 
 
 def delete_template(name: str) -> None:

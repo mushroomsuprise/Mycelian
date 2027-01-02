@@ -35,6 +35,8 @@ from ...dataobjects import state_manager
 
 logger = logging.getLogger(__name__)
 
+_BUILD_FIELDS = frozenset({"version", "build_number", "build_date"})  # fixed per build, never saved
+
 
 class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
     name = "App Settings"
@@ -42,6 +44,7 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
     def __init__(self) -> None:
         self.dirty: bool = False
         self.buffer: Optional[dataobjects.AppSettings] = None
+        self._loaded: Dict[str, Any] = {}  # the values the buffer started from
         self.ui_elements: Dict[str, Any] = {}
 
     def _apply_plugin_status_display(self, status) -> None:
@@ -159,6 +162,8 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
 
     # ----- lifecycle -----
     def on_enter(self) -> None:
+        if self.buffer is not None and not self.dirty and self._stored_values() != self._loaded:
+            self._show_stored()  # another page or the window saved settings since
         self._refresh_plugin_ui(notify_if_outdated=True)
 
     def on_exit(self) -> None:
@@ -266,10 +271,14 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
     def _build_appearance(self) -> None:
         with self._section("palette", "Appearance"):
             with self._row("App font", "Used everywhere in this window. Overlays keep their own fonts."):
+                fonts = get_available_font_families()
+                chosen = self.buffer.ui_font_family or SYSTEM_DEFAULT_LABEL
+                if chosen not in fonts:
+                    fonts.append(chosen)  # removed since, or saved by its file name in an older version
                 self.ui_elements["ui_font_family"] = form_select(
                     tooltip="Font used across the Mycelian interface",
-                    options=get_available_font_families(),
-                    value=self.buffer.ui_font_family or SYSTEM_DEFAULT_LABEL,
+                    options=fonts,
+                    value=chosen,
                     classes="w-44",
                 )
                 self.ui_elements["ui_font_family"].on_value_change(
@@ -698,6 +707,7 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
         stored = feed_setting_value(key, value)
         if self.buffer is not None:
             setattr(self.buffer, field, stored)
+            self._loaded[field] = stored
         if not set_feed_setting(key, stored):
             notify("It shows now but may reset after a restart.", type="warning", source="app",
                    title="Couldn't save the Activity Feed setting",
@@ -909,16 +919,25 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
         element.set_content(f'<span class="aps-icon">info</span><span>{text}</span>' if text else "")
 
     # ----- buffer helpers -----
-    def _load_from_state(self) -> None:
+    @staticmethod
+    def _stored_values() -> Dict[str, Any]:
         app_settings = state_manager.get_app_settings()
-        # create a detached copy for buffering
-        self.buffer = dataobjects.AppSettings(
-            **{
-                k: getattr(app_settings, k)
-                for k in app_settings.__dataclass_fields__.keys()
-            }
-        )
+        return {k: getattr(app_settings, k) for k in app_settings.__dataclass_fields__.keys()}
+
+    def _load_from_state(self) -> None:
+        # a detached copy for buffering
+        self._loaded = self._stored_values()
+        self.buffer = dataobjects.AppSettings(**self._loaded)
         self.dirty = False
+
+    def _changed_fields(self) -> Dict[str, Any]:
+        """What was edited on this page. The buffer also holds fields that other pages and the
+        window save themselves; those may be newer in the saved settings by now."""
+        return {
+            field: getattr(self.buffer, field)
+            for field, loaded in self._loaded.items()
+            if field not in _BUILD_FIELDS and getattr(self.buffer, field) != loaded
+        }
 
     @staticmethod
     def _font_from_value(raw) -> str:
@@ -964,18 +983,13 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
         if not self.buffer:
             return
         self._sync_font_from_ui()
-        # persist buffered values to state_manager (skip hardcoded metadata fields)
-        _skip_save = frozenset({"version", "build_number", "build_date"})
-        saved = state_manager.get_app_settings()
-        update_schedule_changed = (saved.auto_update, saved.update_check_interval_minutes) != (
-            self.buffer.auto_update, self.buffer.update_check_interval_minutes)
-        feed_size_changed = (saved.activity_feed_limit, saved.activity_feed_max_pages) != (
-            self.buffer.activity_feed_limit, self.buffer.activity_feed_max_pages)
-        for field in self.buffer.__dataclass_fields__.keys():
-            if field in _skip_save:
-                continue
-            state_manager.update_app_setting(field, getattr(self.buffer, field))
+        changed = self._changed_fields()
+        update_schedule_changed = bool({"auto_update", "update_check_interval_minutes"} & changed.keys())
+        feed_size_changed = bool({"activity_feed_limit", "activity_feed_max_pages"} & changed.keys())
+        for field, value in changed.items():
+            state_manager.update_app_setting(field, value)
         if state_manager.save_changes():
+            self._load_from_state()
             apply_app_font(self.buffer.ui_font_family)
             apply_ui_scale(self.buffer.ui_scale_percent)
             self._apply_background_settings()
@@ -1072,8 +1086,16 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
                 details=f"{type(e).__name__}: {e}",
             )
 
+    def has_unsaved_changes(self) -> bool:
+        """The dirty flag. Save calls save() directly, so the Settings field snapshot goes stale."""
+        return bool(self.dirty)
+
     def discard(self) -> None:
-        # reload from state and update UI controls
+        self._show_stored()
+        apply_ui_scale(int(getattr(self.buffer, "ui_scale_percent", 100) or 100))
+
+    def _show_stored(self) -> None:
+        """Reload the saved settings and update the controls."""
         self._load_from_state()
         for key, element in self.ui_elements.items():
             if hasattr(element, "value") and hasattr(self.buffer, key):
@@ -1086,6 +1108,6 @@ class AppSettingsTab(UnreadGuard):  # the guard is for the hotkeys
                 else:
                     element.value = getattr(self.buffer, key)
         self.dirty = False
-        apply_ui_scale(int(getattr(self.buffer, "ui_scale_percent", 100) or 100))
+        self._render_feed_panel()
         self._render_notify_panel()
         self._refresh_derived()

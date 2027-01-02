@@ -134,7 +134,7 @@ def test_editor_behaviour_fixes_are_in_place():
     assert 'document.body.classList.contains("ss-tour-running")' in js
     # Renames and duplicates keep references straight.
     assert "rewriteModelRefs({ target_timer_id: 1" in js
-    assert "c.counter.counter_id = cid;" in js
+    assert "c.counter.counter_id = counterIds[i];" in js
     assert "var id = nextControlId(controls);" in js
     assert "newSourceControl(dc.elements)" in js
     # Timer "Custom" format and clock offset show their fields.

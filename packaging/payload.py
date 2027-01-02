@@ -48,13 +48,15 @@ TEMPLATE_STEMS = (
     "ads_dock",
     "archipelago",
     "hype_cup",
+    "subcounter",
+    "splits",
 )
 
 # Spore Studio sidecars shipped with their built-in templates (needed to open them in
 # Spore Studio and, for poll, to list the overlay in Chatbot -> Polls).
 SPORE_SIDECARS = ("bitcounter", "giveaway", "poll", "steam_achievements", "predictions",
                   "starting_soon", "be_right_back", "stream_ending", "archipelago",
-                  "hype_cup")
+                  "hype_cup", "subcounter", "splits")
 
 # Directories copied in full on every install (Inno ``ignoreversion``).
 ALWAYS_DIRS = (
@@ -70,6 +72,9 @@ ONLY_IF_MISSING = (
     "themes",
     "assets/pausedalerts",
     "assets/bitboss",
+    "assets/bitcounter",
+    "assets/trophies",
+    "assets/roulette",
 )
 
 

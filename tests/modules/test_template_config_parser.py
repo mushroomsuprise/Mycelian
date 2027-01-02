@@ -603,3 +603,23 @@ def test_build_template_queue_metadata(monkeypatch):
         "a": {"Duration": 4, "Queued": True, "template_name": "Alpha"},
         "b": {"Duration": None, "Queued": False, "template_name": "b"},
     }
+
+
+def test_a_save_during_a_load_is_not_hidden_by_the_cache(parser, monkeypatch):
+    path = parser.get_config_path("race")
+    parser.save_config("race", {"elements": [{"id": "A", "value": "old"}]})
+    os.utime(path, (1000, 1000))
+    parser.invalidate_cache()
+    read = parser._load_raw_config_from_disk
+    saved = []
+
+    def slow(name, create=False):
+        raw = read(name, create=create)
+        if not saved:
+            saved.append(1)
+            parser.save_config("race", {"elements": [{"id": "A", "value": "new"}]})
+        return raw
+
+    monkeypatch.setattr(parser, "_load_raw_config_from_disk", slow)
+    parser.load_config("race")
+    assert parser.load_config("race")["elements"][0]["value"] == "new"

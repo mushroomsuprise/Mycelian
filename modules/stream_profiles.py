@@ -162,10 +162,12 @@ def _find(ref: Any) -> Optional[Item]:
 
 
 def _plan(profile: Item, active: Dict[str, Any], now: States) -> Tuple[Dict[str, bool], Dict[str, bool]]:
-    """(the changes to make, the normal state of everything this profile switches)."""
+    """(the changes to make, the normal state to put back later)."""
     wanted = {k: False for k in profile["off"] if k in now}
     wanted.update({k: True for k in profile["on"] if k in now})
     base = {k: active["base"].get(k, now[k][1]) for k in wanted}
+    # What isn't loaded right now (a failed read) can't be put back yet, so it stays on record.
+    base.update({k: on for k, on in active["base"].items() if k not in now})
     target = {**{k: on for k, on in active["base"].items() if k in now}, **wanted}
     return {k: on for k, on in target.items() if now[k][1] != on}, base
 

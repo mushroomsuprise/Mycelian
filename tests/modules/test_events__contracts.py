@@ -158,6 +158,7 @@ def youtube(monkeypatch, capture):
     from modules.dataobjects import YouTubeData
 
     monkeypatch.setattr(yt, "_is_youtube_chat_overlay_enabled", lambda: True)
+    monkeypatch.setattr(yt, "_own_messages", yt._OwnMessages())
     monkeypatch.setattr(da, "get_settings", lambda: SimpleNamespace(alert_currency="usd"))
     monkeypatch.setattr(da, "_seen_ids", type(da._seen_ids)())
     monkeypatch.setattr(poll_manager, "get_poll_manager", lambda: SimpleNamespace(

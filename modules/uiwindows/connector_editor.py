@@ -1482,7 +1482,9 @@ class ConnectorEditor(EditorSteps):
 
     def _remove_condition(self, idx: int) -> None:
         if 0 <= idx < len(self.state.conditions):
-            self.state.conditions.pop(idx)
+            removed = self.state.conditions.pop(idx)
+            if removed.get("join") == "or" and idx < len(self.state.conditions):
+                self.state.conditions[idx]["join"] = "or"  # the next one now starts that group
             if self.state.conditions:
                 self.state.conditions[0]["join"] = "and"
         self._rerender_conditions()

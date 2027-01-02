@@ -3859,15 +3859,7 @@
         "spin_wheel": {
             "action_name": "Spin the wheel",
             "trigger": "spin_wheel",
-            "elements": [
-                {
-                    "type": "switch",
-                    "id": "auto_spin",
-                    "label": "Auto Spin",
-                    "value": false,
-                    "description": "Automatically spin the wheel when triggered"
-                }
-            ]
+            "elements": []
         },
         "land_on_option": {
             "action_name": "Land on specific option",
@@ -3905,7 +3897,7 @@
                         "24",
                         "25"
                     ],
-                    "description": "Which option the wheel should land on"
+                    "description": "Number of the option the wheel should land on. If that option is turned off, the wheel doesn't spin."
                 }
             ]
         }

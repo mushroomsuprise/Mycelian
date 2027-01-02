@@ -292,7 +292,12 @@ class KickService(StoredState):
             return False
         with self._lock:
             old = self.settings
-            self.settings = settings_from_dict(asdict(settings))
+            self.settings = new = settings_from_dict(asdict(settings))
+            if old.channel_slug and new.channel_slug != old.channel_slug:
+                # Another channel: the IDs found for the old one would go on reading its chat.
+                new.channel_id = ""
+                if new.chatroom_id == old.chatroom_id:
+                    new.chatroom_id = ""
             self._loaded = True
         ok = self._persist()
         if restart and (old.enabled, old.channel_slug, old.chatroom_id) != (
@@ -692,6 +697,8 @@ class KickService(StoredState):
             return False, tokens.get("message", "Kick didn't accept the sign-in.")
         self._store_tokens(tokens, bot=bot)
         name = self._fetch_identity(bot=bot)
+        if not bot:
+            self.start()  # the sign-in may have filled in the channel name that was missing until now
         return True, f"Signed in to Kick as {name}" if name else "Signed in to Kick"
 
     def _token_request(self, form: Dict[str, str]) -> Tuple[bool, Dict[str, Any]]:
@@ -821,6 +828,10 @@ class KickService(StoredState):
             self._sent = {t: at for t, at in self._sent.items() if now - at < self._ECHO_WINDOW_S}
             self._sent[readable_text(text).strip()] = now
 
+    def _forget_sent(self, text: str) -> None:
+        with self._lock:
+            self._sent.pop(readable_text(text).strip(), None)
+
     def is_own_echo(self, text: str) -> bool:
         """True when *text* is a message this app posted in Kick chat moments ago (used once)."""
         key = str(text or "").strip()
@@ -845,13 +856,14 @@ class KickService(StoredState):
             token = self._valid_token(bot)
             if not token:
                 continue
+            self._note_sent(text)  # before the request: the echo can arrive before its answer
             try:
                 resp = self._http().post(f"{API}/chat", timeout=15, headers={"Authorization": f"Bearer {token}"},
                                          json={"type": "user", "content": text,
                                                "broadcaster_user_id": int(s.broadcaster_user_id)})
                 if resp.status_code in (200, 201):
-                    self._note_sent(text)
                     return True
+                self._forget_sent(text)
                 logger.warning("Kick chat send failed (%s): %s", resp.status_code, getattr(resp, "text", "")[:200])
             except Exception as exc:
                 logger.warning("Kick chat send failed: %s", exc)

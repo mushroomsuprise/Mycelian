@@ -18,16 +18,47 @@ import glob
 import json
 import logging
 import os
-from typing import Any, Dict, Optional, Tuple
+import uuid
+from collections import OrderedDict
+from typing import Any, Dict, List, Optional, Tuple
 
 from .template_codegen import _sanitize_streamdeck_options, extract_user_js
 from .template_reverse_parser import (
     design_size_from_config,
     reverse_parse_legacy,
 )
+from ..hub_safe_lock import HubSafeLock
 from ..path_utils import get_template_path
 
 logger = logging.getLogger(__name__)
+
+# A model handed to the editor carries this key; the editor sends it back on every save.
+EDITOR_SESSION = "editor_session"
+# {session: {Source Settings field: value the editor shows}}, so a save can tell what was changed
+# in the editor from what was changed elsewhere meanwhile.
+_editor_values: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+_editor_values_lock = HubSafeLock()
+_MAX_EDITOR_SESSIONS = 100
+
+
+def remember_editor_values(session: str, values: Dict[str, Any]) -> None:
+    """Keep what the editor with this ``session`` shows for the Source Settings fields."""
+    with _editor_values_lock:
+        _editor_values[session] = values
+        _editor_values.move_to_end(session)
+        while len(_editor_values) > _MAX_EDITOR_SESSIONS:
+            _editor_values.popitem(last=False)
+
+
+def editor_values(session: Any) -> Optional[Dict[str, Any]]:
+    """What :func:`remember_editor_values` kept, None for an unknown session."""
+    with _editor_values_lock:
+        return _editor_values.get(str(session or ""))
+
+
+def _start_editor_session(model: Dict[str, Any], values: Dict[str, Any]) -> None:
+    model[EDITOR_SESSION] = uuid.uuid4().hex
+    remember_editor_values(model[EDITOR_SESSION], values)
 
 
 def _hydrate_streamdeck_from_public_config(
@@ -182,6 +213,74 @@ def _set_model_path(root: Dict[str, Any], path: Tuple[Any, ...], value: Any) -> 
     return True
 
 
+def source_settings_values(model: Dict[str, Any]) -> Dict[str, Any]:
+    """``{field: value}`` of the Source Settings file that ``model`` compiles to."""
+    from .template_codegen import _derived_json_config, _normalize_model_font_families
+
+    model = json.loads(json.dumps(model))
+    _normalize_model_font_families(model)
+    return _values_by_id(_derived_json_config(model))
+
+
+def _values_by_id(config: Any) -> Dict[str, Any]:
+    rows = config.get("elements") if isinstance(config, dict) else None
+    return {
+        str(row["id"]): row["value"]
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict) and "id" in row and "value" in row
+    }
+
+
+def saved_settings_values(template_name: str) -> Dict[str, Any]:
+    """``{field: value}`` in the Source Settings file on disk; {} without one or when it is damaged.
+
+    Raises OSError when the file is there but can't be read.
+    """
+    from ..template_config_parser import TemplateConfigParser
+
+    path = TemplateConfigParser().get_config_path(template_name)
+    if not os.path.isfile(path):
+        return {}
+    with open(path, "r", encoding="utf-8") as fh:
+        try:
+            return _values_by_id(json.load(fh))
+        except ValueError:
+            return {}
+
+
+def pull_values(model: Dict[str, Any], values: Dict[str, Any]) -> List[str]:
+    """Put Source Settings ``values`` into the editor model. Returns the fields it has a place for."""
+    from .fonts_registry import resolve_font_filename
+    from .template_codegen import _normalize_model_font_families, source_settings_field_targets
+
+    if not values:
+        return []
+    lookup = json.loads(json.dumps(model))
+    _normalize_model_font_families(lookup)
+    targets = source_settings_field_targets(lookup)
+    elements = model.get("elements") if isinstance(model.get("elements"), list) else []
+    pulled: List[str] = []
+    for fid, value in values.items():
+        target = targets.get(fid)
+        if target is None:
+            continue
+        index, path = target
+        if str(path[-1]).endswith("font_family") and isinstance(value, str):
+            value = resolve_font_filename(value) or value
+        if index is None:
+            ok = _set_model_path(model, path, value)
+        elif index < len(elements) and isinstance(elements[index], dict):
+            ok = _set_model_path(elements[index], path, value)
+            if ok and path == ("counter", "format"):
+                # The counter's format box edits both (editor.js renderCounterSection).
+                _set_model_path(elements[index], ("props", "text"), value)
+        else:
+            ok = False
+        if ok:
+            pulled.append(fid)
+    return pulled
+
+
 def _hydrate_source_settings_edits(template_name: str, sidecar: Dict[str, Any]) -> None:
     """Pull values changed in Source Settings back into the editor model.
 
@@ -192,62 +291,14 @@ def _hydrate_source_settings_edits(template_name: str, sidecar: Dict[str, Any]) 
     next save keeps it.
     """
     try:
-        from ..template_config_parser import TemplateConfigParser
-        from .fonts_registry import resolve_font_filename
-        from .template_codegen import (
-            _derived_json_config,
-            _normalize_model_font_families,
-            source_settings_field_targets,
-        )
-    except ImportError:  # pragma: no cover
+        on_disk = saved_settings_values(template_name)
+    except OSError:
         return
-    cfg_path = TemplateConfigParser().get_config_path(template_name)
-    if not os.path.isfile(cfg_path):
+    if not on_disk:
         return
-    try:
-        with open(cfg_path, "r", encoding="utf-8") as fh:
-            cfg = json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return
-    if not isinstance(cfg, dict) or not isinstance(cfg.get("elements"), list):
-        return
-    on_disk = {
-        str(row["id"]): row["value"]
-        for row in cfg["elements"]
-        if isinstance(row, dict) and "id" in row and "value" in row
-    }
-    model = json.loads(json.dumps(sidecar))
-    _normalize_model_font_families(model)
-    generated = {
-        str(row["id"]): row["value"]
-        for row in _derived_json_config(json.loads(json.dumps(model))).get("elements") or []
-        if isinstance(row, dict) and "id" in row and "value" in row
-    }
-    changed = [fid for fid, value in generated.items() if fid in on_disk and on_disk[fid] != value]
-    if not changed:
-        return
-    targets = source_settings_field_targets(model)
-    elements = sidecar.get("elements") if isinstance(sidecar.get("elements"), list) else []
-    pulled: list = []
-    for fid in changed:
-        target = targets.get(fid)
-        if target is None:
-            continue
-        index, path = target
-        value = on_disk[fid]
-        if str(path[-1]).endswith("font_family") and isinstance(value, str):
-            value = resolve_font_filename(value) or value
-        if index is None:
-            ok = _set_model_path(sidecar, path, value)
-        elif index < len(elements) and isinstance(elements[index], dict):
-            ok = _set_model_path(elements[index], path, value)
-            if ok and path == ("counter", "format"):
-                # The counter's format box edits both (editor.js renderCounterSection).
-                _set_model_path(elements[index], ("props", "text"), value)
-        else:
-            ok = False
-        if ok:
-            pulled.append(fid)
+    generated = source_settings_values(sidecar)
+    changed = {fid: on_disk[fid] for fid, value in generated.items() if fid in on_disk and on_disk[fid] != value}
+    pulled = pull_values(sidecar, changed)
     if pulled:
         logger.info(
             "Spore Studio: %s picked up Source Settings changes: %s",
@@ -557,6 +608,10 @@ def parse_existing(template_name: str) -> Dict[str, Any]:
             _hydrate_source_settings_edits(template_name, sidecar)
         except Exception as e:  # must not block loading
             logger.warning("Could not read Source Settings changes for %s: %s", template_name, e)
+        try:
+            _start_editor_session(sidecar, source_settings_values(sidecar))
+        except Exception as e:  # a model that doesn't compile still opens, so it can be fixed
+            logger.warning("Could not note what %s looks like now: %s", template_name, e)
         return sidecar
 
     html_path = get_template_path(f"{template_name}.html")
@@ -583,9 +638,11 @@ def parse_existing(template_name: str) -> Dict[str, Any]:
         )
         positioned = None
 
+    from .save_pipeline import legacy_edited_values
+
     if positioned:
         design_w, design_h = design_size_from_config(template_name)
-        return {
+        model = {
             "template_name": template_name,
             "alert_system": "queue",
             "design": {"width": design_w, "height": design_h},
@@ -594,8 +651,10 @@ def parse_existing(template_name: str) -> Dict[str, Any]:
             "legacy": True,
             "legacy_source": "html_parsed",
         }
+        _start_editor_session(model, legacy_edited_values(model))
+        return model
 
-    return {
+    model = {
         "template_name": template_name,
         "alert_system": "queue",
         "design": {"width": 800, "height": 200},
@@ -604,3 +663,5 @@ def parse_existing(template_name: str) -> Dict[str, Any]:
         "legacy": True,
         "legacy_source": "json_config",
     }
+    _start_editor_session(model, legacy_edited_values(model))
+    return model

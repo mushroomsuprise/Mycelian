@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import itertools
 import json
 import logging
 import queue
@@ -1004,6 +1005,39 @@ class ObsServiceImpl:
         if _is_timeout(exc):
             self._request_timed_out = True
 
+    def _keep_replies_in_step(self, client: Any) -> None:
+        """Make ``client`` ignore an answer that isn't for the request it just sent.
+
+        obsws-python returns whatever message comes next. After one late answer every
+        request would get the answer of the one before it, and nothing would fail.
+        """
+        base = getattr(client, "base_client", None)
+        if base is None or not hasattr(base, "ws"):
+            return
+        from obsws_python.error import OBSSDKTimeoutError
+        from websocket import WebSocketTimeoutException
+
+        ids = itertools.count(1)
+
+        def req(req_type: str, req_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+            request: Dict[str, Any] = {"requestType": req_type, "requestId": f"mycelian-{next(ids)}"}
+            if req_data:
+                request["requestData"] = req_data
+            try:
+                base.ws.send(json.dumps({"op": 6, "d": request}))
+                while True:
+                    answer = json.loads(base.ws.recv())["d"]
+                    if answer.get("requestId") == request["requestId"]:
+                        return answer
+                    logger.debug("OBS: skipped a late answer to %s", answer.get("requestType"))
+            except WebSocketTimeoutException as e:
+                # Noted here too: optional requests swallow their errors, and what they
+                # asked for is missing until the next connect reads everything again.
+                self._request_timed_out = True
+                raise OBSSDKTimeoutError("Timeout while trying to send the request") from e
+
+        base.req = req
+
     def _load_enabled_settings(self) -> bool:
         """Return True when integration should remain active."""
         try:
@@ -1195,6 +1229,7 @@ class ObsServiceImpl:
             self._disconnect_clients()
             return
 
+        self._keep_replies_in_step(req_client)
         self._req_client = req_client
         self._apply_ws_timeout(self._req_client, _RPC_TIMEOUT_SEC)
         self._obs_version = plug

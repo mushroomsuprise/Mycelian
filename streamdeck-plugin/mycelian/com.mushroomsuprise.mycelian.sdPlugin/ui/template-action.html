@@ -163,7 +163,6 @@
         let availableTemplates = [];
         let availableActions = [];
         let selectedTemplateActions = [];
-        let isSDReady = false;
 
         // DOM elements
         const templateSelect = document.getElementById('template-select');
@@ -180,28 +179,10 @@
 
         // Initialize when DOM is loaded
         document.addEventListener('DOMContentLoaded', function() {
-            // Check for SDPI availability immediately
-            if (window.$SD && typeof $SD.on === 'function') {
-                isSDReady = true;
-                $SD.on('connected', function() {
-                    isSDReady = true;
-                });
-            }
-
             initialize();
         });
 
-        // Fallback timeout in case SDPI never loads
-        setTimeout(() => {
-            if (!isSDReady) {
-                isSDReady = false;
-                // Still try to initialize with default settings
-                currentSettings = { serverUrl: '127.0.0.1:5000' };
-                updateUI();
-            }
-        }, 3000);
-
-        function initialize() {
+        async function initialize() {
             // Set up event listeners first
             setupEventListeners();
 
@@ -210,62 +191,41 @@
             templateSelect.disabled = false;
             refreshActionsBtn.disabled = false;
 
-            // Initialize with defaults
             currentSettings = { serverUrl: '127.0.0.1:5000', actionData: {} };
             updateUI();
 
-            // Try to load templates immediately
+            // The saved settings first: the templates come from the saved server.
+            await mycelianLoadSettings(applySettings);
             loadAvailableTemplates();
-
-            // Also try to get settings in the background
-            loadSettings();
         }
 
-        let settingsLoadAttempts = 0;
-        const MAX_SETTINGS_LOAD_ATTEMPTS = 50; // 5 seconds max
-
-        function loadSettings() {
-            // SDPI components automatically load their saved values
-            // Read the current values from the components after a short delay to ensure they're loaded
-            setTimeout(() => {
-                readSettingsFromComponents();
-                updateUI();
-                loadAvailableTemplates();
-            }, 100);
+        function applySettings(settings) {
+            currentSettings = settings;
+            currentSettings.serverUrl = settings.serverUrl || '127.0.0.1:5000';
+            currentSettings.actionData = readActionData(settings.actionData);
+            updateUI();
         }
 
-        function readSettingsFromComponents() {
-            const selectedTemplateSetting = document.getElementById('selectedTemplateSetting');
-            const selectedActionSetting = document.getElementById('selectedActionSetting');
-            const resolvedEventSetting = document.getElementById('resolvedEventSetting');
-            const actionDataSetting = document.getElementById('actionDataSetting');
-
-            if (selectedTemplateSetting && selectedTemplateSetting.value) {
-                currentSettings.selectedTemplate = selectedTemplateSetting.value;
-            }
-            if (selectedActionSetting && selectedActionSetting.value) {
-                currentSettings.selectedAction = selectedActionSetting.value;
-            }
-            if (resolvedEventSetting && resolvedEventSetting.value) {
-                currentSettings.resolvedEvent = resolvedEventSetting.value;
-            }
-            if (actionDataSetting && actionDataSetting.value) {
+        // Older versions of this page saved the parameters as JSON text.
+        function readActionData(saved) {
+            let data = saved;
+            if (typeof data === 'string') {
                 try {
-                    currentSettings.actionData = JSON.parse(actionDataSetting.value);
+                    data = JSON.parse(data);
                 } catch (e) {
-                    currentSettings.actionData = {};
+                    data = null;
                 }
             }
+            return data && typeof data === 'object' ? Object.assign({}, data) : {};
         }
 
         function setupEventListeners() {
-            // Server URL change
-            document.querySelector('[setting="serverUrl"]').addEventListener('change', function() {
-                currentSettings.serverUrl = this.value;
-                // The visible SDPI component will handle saving automatically for serverUrl
-                // But we need to save the other settings manually
-                saveSettings();
-                testServerConnection();
+            // Server URL change (the field saves itself)
+            mycelianOnServerChange(function (serverUrl) {
+                if (serverUrl !== currentSettings.serverUrl) {
+                    currentSettings.serverUrl = serverUrl;
+                    testServerConnection();
+                }
             });
 
             // Template selection change
@@ -309,12 +269,6 @@
         }
 
         function updateUI() {
-            // Update visible server URL field - ensure it has a default value
-            const serverUrlField = document.querySelector('[setting="serverUrl"]');
-            if (serverUrlField) {
-                serverUrlField.value = currentSettings.serverUrl || '127.0.0.1:5000';
-            }
-
             // Enable refresh buttons and template select immediately
             refreshTemplatesBtn.disabled = false;
             templateSelect.disabled = false;
@@ -349,8 +303,7 @@
         }
 
         async function testServerConnection() {
-            const serverUrl = currentSettings.serverUrl || '127.0.0.1:5000';
-            const { host, port } = parseServerUrl(serverUrl);
+            const { host, port } = parseServerUrl(mycelianServerUrl());
 
             showConnectionStatus('Testing connection...', 'info');
 
@@ -380,16 +333,7 @@
         }
 
         async function loadAvailableTemplates() {
-            // Get server URL from the UI field, with fallback
-            const serverUrlField = document.querySelector('[setting="serverUrl"]');
-            const serverUrl = (serverUrlField && serverUrlField.value) || currentSettings.serverUrl || '127.0.0.1:5000';
-
-            if (!serverUrl) {
-                showTemplateError('Please configure server URL first');
-                return;
-            }
-
-            const { host, port } = parseServerUrl(serverUrl);
+            const { host, port } = parseServerUrl(mycelianServerUrl());
 
             showTemplateLoading(true);
 
@@ -447,8 +391,7 @@
         }
 
         async function loadActionsForTemplate(templateName) {
-            const serverUrl = currentSettings.serverUrl;
-            const { host, port } = parseServerUrl(serverUrl);
+            const { host, port } = parseServerUrl(mycelianServerUrl());
 
             showActionLoading(true);
 
@@ -693,25 +636,20 @@
             }
         }
 
+        // The hidden fields do the saving, together with the server address. They save only
+        // what changed, so opening the page writes nothing.
         function saveSettings() {
-            const selectedTemplateSetting = document.getElementById('selectedTemplateSetting');
-            const selectedActionSetting = document.getElementById('selectedActionSetting');
-            const resolvedEventSetting = document.getElementById('resolvedEventSetting');
-            const actionDataSetting = document.getElementById('actionDataSetting');
-
-            if (selectedTemplateSetting) selectedTemplateSetting.value = currentSettings.selectedTemplate || '';
-            if (selectedActionSetting) selectedActionSetting.value = currentSettings.selectedAction || '';
-            if (resolvedEventSetting) resolvedEventSetting.value = currentSettings.resolvedEvent || '';
-            if (actionDataSetting) actionDataSetting.value = JSON.stringify(currentSettings.actionData || {});
-
-            [selectedTemplateSetting, selectedActionSetting, resolvedEventSetting, actionDataSetting].forEach(function (field) {
-                if (field) {
-                    field.dispatchEvent(new Event('input', { bubbles: true }));
+            ['selectedTemplate', 'selectedAction', 'resolvedEvent'].forEach(function (name) {
+                const field = document.getElementById(name + 'Setting');
+                const value = currentSettings[name] || '';
+                if (field && (field.value || '') !== value) {
+                    field.value = value;
                 }
             });
-
-            if (typeof SDPIComponents !== 'undefined' && SDPIComponents.streamDeckClient) {
-                SDPIComponents.streamDeckClient.setSettings(currentSettings);
+            const actionDataSetting = document.getElementById('actionDataSetting');
+            const actionData = currentSettings.actionData || {};
+            if (actionDataSetting && JSON.stringify(readActionData(actionDataSetting.value)) !== JSON.stringify(actionData)) {
+                actionDataSetting.value = Object.assign({}, actionData);
             }
         }
 
@@ -761,29 +699,6 @@
             } else {
                 actionSelect.classList.remove('loading');
             }
-        }
-
-        // Handle settings changes from Stream Deck
-        if (typeof $SD !== 'undefined' && typeof $SD.on === 'function') {
-            $SD.on('didReceiveSettings', (settings) => {
-                const newSettings = settings || {};
-                // Ensure we have default values
-                if (!newSettings.serverUrl) newSettings.serverUrl = '127.0.0.1:5000';
-                if (!newSettings.actionData) newSettings.actionData = {};
-
-                // Check if settings actually changed
-                const settingsChanged = JSON.stringify(currentSettings) !== JSON.stringify(newSettings);
-
-                if (settingsChanged) {
-                    currentSettings = newSettings;
-                    updateUI();
-
-                    // If templates haven't been loaded yet, try to load them
-                    if (availableTemplates.length === 0) {
-                        loadAvailableTemplates();
-                    }
-                }
-            });
         }
     </script>
 </body>

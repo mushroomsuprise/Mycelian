@@ -13,12 +13,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import asyncio  # noqa: E402
+import inspect  # noqa: E402
 import threading  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 from typing import Any, List  # noqa: E402
 from unittest.mock import AsyncMock, MagicMock  # noqa: E402
 
 import pytest  # noqa: E402
+from twitchAPI.twitch import Twitch  # noqa: E402
 
 from modules import (  # noqa: E402
     api_credentials_manager as acm,
@@ -331,8 +333,8 @@ def test_convert_ui_to_api_format():
     minimal = tw._convert_ui_to_api_format({})
     assert minimal == {
         "title": "", "cost": 100, "is_enabled": True, "is_user_input_required": False,
-        "should_redemptions_skip_request_queue": True, "max_per_stream_setting": {"is_enabled": False},
-        "max_per_user_per_stream_setting": {"is_enabled": False}, "global_cooldown_setting": {"is_enabled": False}}
+        "should_redemptions_skip_request_queue": True, "is_max_per_stream_enabled": False,
+        "is_max_per_user_per_stream_enabled": False, "is_global_cooldown_enabled": False}
     full = tw._convert_ui_to_api_format({
         "title": "T", "cost": 5, "is_user_input_required": True, "prompt": "say",
         "max_per_stream": {"is_enabled": True, "max_per_stream": 3},
@@ -340,9 +342,48 @@ def test_convert_ui_to_api_format():
         "global_cooldown": {"is_enabled": True, "global_cooldown_seconds": 30},
     })
     assert full["prompt"] == "say"
-    assert full["max_per_stream_setting"] == {"is_enabled": True, "max_per_stream": 3}
-    assert full["max_per_user_per_stream_setting"] == {"is_enabled": True, "max_per_user_per_stream": 1}
-    assert full["global_cooldown_setting"] == {"is_enabled": True, "global_cooldown_seconds": 30}
+    assert full["is_max_per_stream_enabled"] is True and full["max_per_stream"] == 3
+    assert full["is_max_per_user_per_stream_enabled"] is True and full["max_per_user_per_stream"] == 1
+    assert full["is_global_cooldown_enabled"] is True and full["global_cooldown_seconds"] == 30
+
+
+def test_reward_limits_use_the_names_twitch_takes():
+    """The same names as twitchAPI's own create_custom_reward / update_custom_reward."""
+    sent = tw._convert_ui_to_api_format({key: {"is_enabled": True} for key in (
+        "max_per_stream", "max_per_user_per_stream", "global_cooldown")})
+    for call in (Twitch.create_custom_reward, Twitch.update_custom_reward):
+        assert set(sent) <= set(inspect.signature(call).parameters)
+
+
+def test_channel_points_are_asked_again_after_another_sign_in(monkeypatch):
+    asked = []
+
+    async def call(url, *a, **k):
+        asked.append(url)
+        if "broadcaster_id=small" in url:
+            raise tw.TwitchPermissionError("Twitch API Error 403: The broadcaster must have partner or affiliate status.")
+        return {"data": [{"id": "r1"}]}
+
+    api = _api(user_id="small", generic_api_call=call)
+    monkeypatch.setattr(tw, "twitch_api", api)
+    monkeypatch.setattr(tw, "_manageable_reward_ids", {"old"})
+    monkeypatch.setattr(tw, "_unmanageable_reward_ids", {"r1"})
+    monkeypatch.setattr(tw, "_manageable_rewards_fetched_at", 0.0)
+    assert tw.fetch_channel_point_rewards()["status"] == "not_unlocked"
+    assert tw.fetch_channel_point_rewards()["status"] == "not_unlocked" and len(asked) == 1  # kept
+
+    app = tw.Twitch_API()
+    for name, value in (("create_twitch_client", MagicMock()), ("run_user_authentication", ("A", "R")),
+                        ("apply_user_authentication", None), ("first", SimpleNamespace(id="big", display_name="B")),
+                        ("compute_token_expiry", None)):
+        monkeypatch.setattr(tw, name, AsyncMock(return_value=value))
+    monkeypatch.setattr(tw, "attach_refresh_callback", MagicMock())
+    monkeypatch.setattr(tw, "UserAuthenticator", MagicMock())
+    monkeypatch.setattr(app, "save_auth_data", lambda: True)
+    assert run(app.authenticate_with_oauth()) is True
+    api.user_id = "big"
+    assert tw.fetch_channel_point_rewards() == {"rewards": [{"id": "r1"}], "status": "ok"}
+    assert tw._manageable_reward_ids is None and tw._unmanageable_reward_ids == set()
 
 
 # --------------------------------------------------------------------------- initialize
@@ -396,9 +437,9 @@ def test_get_twitch_api_and_ready(monkeypatch):
     api = SimpleNamespace(is_connected=False, twitch=None)
     monkeypatch.setattr(tw, "twitch_api", api)
     assert tw.get_twitch_api() is api and tw.is_twitch_api_ready() is False
-    api.is_connected, api.twitch = True, SimpleNamespace()
+    api.is_connected = True
     assert tw.is_twitch_api_ready() is False
-    api.twitch = SimpleNamespace(_Twitch__session=object())
+    api.twitch = Twitch("client-id", "secret", authenticate_app=False)  # the real client has no session attribute
     assert tw.is_twitch_api_ready() is True
 
 

@@ -1209,12 +1209,26 @@
             return usernameColorCache[normalizeUsernameKey(username)] || null;
         }
 
+        // The "Fallback Username Color" setting; '' while it is white, which means a color from the palette.
+        var chosenUsernameColor = '';
+        var assignedUsernameColors = {};  // names that got their color here, not from Twitch
+
+        function setFallbackUsernameColor(value) {
+            var color = sanitizeUsernameColor(value);
+            color = color === '#FFFFFF' ? '' : color;
+            if (color === chosenUsernameColor) { return; }
+            chosenUsernameColor = color;
+            Object.keys(assignedUsernameColors).forEach(function (key) { delete usernameColorCache[key]; });
+            assignedUsernameColors = {};
+        }
+
         function getUsernameColor(username, twitchColor) {
             var cacheKey = normalizeUsernameKey(username);
             var safeTwitch = sanitizeUsernameColor(twitchColor);
 
             if (safeTwitch) {
                 usernameColorCache[cacheKey] = safeTwitch;
+                delete assignedUsernameColors[cacheKey];
                 chatLog('Using Twitch color', safeTwitch, 'for username', username);
                 return safeTwitch;
             }
@@ -1223,8 +1237,9 @@
                 return usernameColorCache[cacheKey];
             }
 
-            var paletteColor = pickPaletteUsernameColor(username);
+            var paletteColor = chosenUsernameColor || pickPaletteUsernameColor(username);
             usernameColorCache[cacheKey] = paletteColor;
+            assignedUsernameColors[cacheKey] = true;
             chatLog('Assigned palette color', paletteColor, 'to username', username);
             return paletteColor;
         }
@@ -1256,6 +1271,8 @@
             }
             return '';
         }
+
+        setFallbackUsernameColor({{ DefaultUsernameColor | default('#ffffff') | tojson }});
 
         function loadRandomFont(fontName) {
             // Create a unique font family name for this random font
@@ -1920,10 +1937,18 @@
                 messageData.text = body;
             }
 
+            if (messageData.is_moderator === true || messageData.is_moderator === 'true') {
+                var given = typeof messageData.badges === 'string' && messageData.badges !== 'null' ? messageData.badges : '';
+                if (!/(^|,)moderator\//.test(given)) {
+                    messageData.badges = (given ? given + ',' : '') + 'moderator/1';
+                }
+            }
+
             // Add the message to chat
             addMessage(messageData);
         });
 
+        var temporaryFontTimer = null;
         socket.on('chat_temporary_random_font', function (data) {
             chatLog('Connector action: temporary random font', data);
             var durationSec = (data && data.duration != null && data.duration !== '') ? parseFloat(data.duration) : 10;
@@ -1943,22 +1968,22 @@
             ];
 
             var randomFont = fonts[Math.floor(Math.random() * fonts.length)];
-            var chatContainer = document.getElementById('chatContainer');
-
-            if (chatContainer) {
-                // Store original font
-                var originalFont = chatContainer.style.fontFamily || 'inherit';
-
-                // Apply random font
-                chatContainer.style.fontFamily = randomFont;
-                chatLog('Applied temporary font:', randomFont, 'for', duration + 'ms');
-
-                // Restore original font after duration
-                setTimeout(function () {
-                    chatContainer.style.fontFamily = originalFont;
-                    chatLog('Restored original font');
-                }, duration);
+            var styleEl = document.getElementById('chat-temporary-font');
+            if (!styleEl) {
+                styleEl = document.createElement('style');
+                styleEl.id = 'chat-temporary-font';
+                document.head.appendChild(styleEl);
             }
+            // Events and alerts in the chat have fonts of their own, so this names them too.
+            styleEl.textContent = '#chat, #chat .chat-message { font-family: ' + randomFont + ' !important; }';
+            chatLog('Applied temporary font:', randomFont, 'for', duration + 'ms');
+
+            // A second action while the first still runs starts the time again.
+            clearTimeout(temporaryFontTimer);
+            temporaryFontTimer = setTimeout(function () {
+                styleEl.textContent = '';
+                chatLog('Restored original font');
+            }, duration);
         });
 
         // Request streamer info from server
@@ -1988,6 +2013,30 @@
             fetchTwitchEmotes();
             fetchTwitchBadges();
             fetchCheermotes();
+        }
+
+        var twitchRetryTimers = {};  // what to fetch again -> pending timer
+        var twitchRetryCounts = {};  // request id -> failures in a row
+
+        /* One pending retry per kind, later each time: both badge requests fail together, and
+           each starting its own retry doubled the requests every 2 seconds. */
+        function retryTwitchRequest(requestId) {
+            var kinds = {
+                'twitch-global-badges': ['badges', fetchTwitchBadges],
+                'twitch-user-badges': ['badges', fetchTwitchBadges],
+                'twitch-global-emotes': ['emotes', fetchTwitchEmotes],
+                'twitch-cheermotes': ['cheermotes', fetchCheermotes]
+            };
+            var kind = kinds[requestId] || ['all', fetchAllEmotesAndBadges];
+            var failures = twitchRetryCounts[requestId] = (twitchRetryCounts[requestId] || 0) + 1;
+            if (twitchRetryTimers[kind[0]]) {
+                return;
+            }
+            twitchRetryTimers[kind[0]] = setTimeout(function () {
+                twitchRetryTimers[kind[0]] = null;
+                emoteFetchInProgress = false;
+                kind[1]();
+            }, Math.min(60000, 2000 * Math.pow(2, Math.min(failures - 1, 5))));
         }
 
         // Handle Twitch API responses
@@ -2022,25 +2071,14 @@
                             console.warn('API request failed:', data.error, 'for request:', data.requestId);
                         }
                         chatLog('Scheduling Twitch API retry for', data.requestId);
-                        setTimeout(function () {
-                            emoteFetchInProgress = false;
-                            if (data.requestId === 'twitch-global-badges' ||
-                                data.requestId === 'twitch-user-badges') {
-                                fetchTwitchBadges();
-                            } else if (data.requestId === 'twitch-global-emotes') {
-                                fetchTwitchEmotes();
-                            } else if (data.requestId === 'twitch-cheermotes') {
-                                fetchCheermotes();
-                            } else {
-                                fetchAllEmotesAndBadges();
-                            }
-                        }, 2000);
+                        retryTwitchRequest(data.requestId);
                     } else {
                         console.error('API request failed:', data.error, 'for request:', data.requestId);
                         emoteFetchInProgress = false;
                     }
                     return;
                 }
+                delete twitchRetryCounts[data.requestId];
 
                 switch (data.requestId) {
                     case 'twitch-global-emotes':
@@ -2505,7 +2543,9 @@
             var gifDir = String(chatMedia.gif_dir || '').trim();
             var gifName = String(chatMedia.gif_name || '').trim();
             if (gifDir && gifName) {
-                return gifDir + '/' + gifName;
+                var mediaUrl = gifDir + '/' + gifName;
+                // "#" and "?" in a file name would end the address there
+                return /^[a-z]+:\/\//i.test(mediaUrl) ? mediaUrl : mediaUrl.replace(/#/g, '%23').replace(/\?/g, '%3F');
             }
             return null;
         }
@@ -3086,7 +3126,7 @@
                 chatLog('Found badge URL for', badgeSet, '/', badgeId, ':', badgeUrl);
 
                 if (badgeUrl) {
-                    badgeHTML += '<img src="' + badgeUrl + '" class="badge-img" alt="' + badgeSet + '">';
+                    badgeHTML += '<img src="' + escapeHtml(badgeUrl) + '" class="badge-img" alt="' + escapeHtml(badgeSet) + '">';
                 } else {
                     chatLog('No URL found for badge:', badgeSet, '/', badgeId);
                 }
@@ -3285,24 +3325,37 @@
                     emoteId: String(emote.id)
                 });
             });
-            replacements.sort(function (a, b) { return b.start - a.start; });
-            var processed = text;
-            replacements.forEach(function (replacement) {
-                var fallbackText = text.substring(replacement.start, replacement.end + 1);
-                var before = processed.substring(0, replacement.start);
-                var after = processed.substring(replacement.end + 1);
-                processed = before + renderTwitchEmoteImg(replacement.emoteId, fallbackText) + after;
+            return joinTwitchEmotes(text, replacements, function (part) {
+                return processTextForEmotesWithContext(part, []);
             });
-            if (processed.indexOf('<img') !== -1 && processed.indexOf('emote-img') !== -1) {
-                var parts = processed.split(/(<img[^>]*>)/);
-                return parts.map(function (part) {
-                    if (part.startsWith('<img') && part.indexOf('emote-img') !== -1) {
-                        return part;
-                    }
-                    return part ? processTextForEmotesWithContext(part, []) : part;
-                }).join('');
+        }
+
+        /**
+         * HTML of a message: the emote pictures at their positions, and the text between them
+         * through renderText, which must escape it. Viewers write this text, so never look for
+         * our own tags in it: a tag they typed has to stay text.
+         */
+        function joinTwitchEmotes(text, ranges, renderText) {
+            var parts = [];
+            var at = 0;
+
+            function addText(part) {
+                if (part) {
+                    parts.push(part.trim() ? renderText(part, parts) : part);
+                }
             }
-            return processTextForEmotes(processed);
+
+            ranges.slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (range) {
+                // Also skips positions that aren't numbers, overlap, or lie outside the text.
+                if (!(range.start >= at && range.end >= range.start && range.start < text.length)) {
+                    return;
+                }
+                addText(text.substring(at, range.start));
+                parts.push(renderTwitchEmoteImg(range.emoteId, text.substring(range.start, range.end + 1)));
+                at = range.end + 1;
+            });
+            addText(text.substring(at));
+            return parts.join('');
         }
 
         function renderCheermoteFragment(frag) {
@@ -3378,92 +3431,22 @@
 
         // Parse emotes in message
         function parseEmotes(message, twitchEmotes, positionOffset) {
-            positionOffset = positionOffset || 0;
-            // First, handle Twitch native emotes on the original message
-            var twitchProcessedMessage = message;
-            var usedTwitchEmotePositions = [];
-
-            if (twitchEmotes && twitchEmotes !== 'null') {
-                var result = parseTwitchEmotesInOriginalMessage(message, twitchEmotes, positionOffset);
-                twitchProcessedMessage = result.message;
-                usedTwitchEmotePositions = result.usedPositions;
+            var ranges = twitchEmoteRanges(message, twitchEmotes, positionOffset);
+            if (!ranges.length) {
+                return processTextForEmotes(message);
             }
-
-            // If the message contains HTML from Twitch emotes, handle it differently
-            if (twitchProcessedMessage.includes('<img') && twitchProcessedMessage.includes('emote-img')) {
-                // Split on HTML img tags to preserve them
-                var parts = twitchProcessedMessage.split(/(<img[^>]*>)/);
-                var processedParts = [];
-
-                for (var i = 0; i < parts.length; i++) {
-                    var part = parts[i];
-
-                    // If this part is an HTML img tag, keep it as-is
-                    if (part.startsWith('<img') && part.includes('emote-img')) {
-                        processedParts.push(part);
-                        continue;
-                    }
-
-                    // Otherwise, process this text part for third-party emotes and mentions
-                    if (part.trim()) {
-                        var processedTextPart = processTextForEmotesWithContext(part, processedParts);
-                        processedParts.push(processedTextPart);
-                    } else {
-                        // Keep empty parts (spaces) as they might be important for positioning
-                        processedParts.push(part);
-                    }
-                }
-
-                return processedParts.join('');
-            } else {
-                // No Twitch emotes, process normally
-                return processTextForEmotes(twitchProcessedMessage);
-            }
+            return joinTwitchEmotes(message, ranges, processTextForEmotesWithContext);
         }
 
         // Parse emotes in ACTION message with username color
         function parseEmotesForAction(message, twitchEmotes, usernameColor, positionOffset) {
-            positionOffset = positionOffset || 0;
-            // First, handle Twitch native emotes on the original message
-            var twitchProcessedMessage = message;
-            var usedTwitchEmotePositions = [];
-
-            if (twitchEmotes && twitchEmotes !== 'null') {
-                var result = parseTwitchEmotesInOriginalMessage(message, twitchEmotes, positionOffset);
-                twitchProcessedMessage = result.message;
-                usedTwitchEmotePositions = result.usedPositions;
+            var ranges = twitchEmoteRanges(message, twitchEmotes, positionOffset);
+            if (!ranges.length) {
+                return processTextForEmotesAction(message, usernameColor);
             }
-
-            // If the message contains HTML from Twitch emotes, handle it differently
-            if (twitchProcessedMessage.includes('<img') && twitchProcessedMessage.includes('emote-img')) {
-                // Split on HTML img tags to preserve them
-                var parts = twitchProcessedMessage.split(/(<img[^>]*>)/);
-                var processedParts = [];
-
-                for (var i = 0; i < parts.length; i++) {
-                    var part = parts[i];
-
-                    // If this part is an HTML img tag, keep it as-is
-                    if (part.startsWith('<img') && part.includes('emote-img')) {
-                        processedParts.push(part);
-                        continue;
-                    }
-
-                    // Otherwise, process this text part for third-party emotes and mentions with ACTION formatting
-                    if (part.trim()) {
-                        var processedTextPart = processTextForEmotesActionWithContext(part, processedParts, usernameColor);
-                        processedParts.push(processedTextPart);
-                    } else {
-                        // Keep empty parts (spaces) as they might be important for positioning
-                        processedParts.push(part);
-                    }
-                }
-
-                return processedParts.join('');
-            } else {
-                // No Twitch emotes, process normally with ACTION formatting
-                return processTextForEmotesAction(twitchProcessedMessage, usernameColor);
-            }
+            return joinTwitchEmotes(message, ranges, function (part, previousParts) {
+                return processTextForEmotesActionWithContext(part, previousParts, usernameColor);
+            });
         }
 
         // Helper function to process text for third-party emotes, cheermotes, and @mentions
@@ -3525,28 +3508,16 @@
                         var isPreviousWordEmote = false;
                         var isPreviousWordCheermote = false;
 
-                        if (previousWord.startsWith('<img') && previousWord.includes('emote-img')) {
-                            // Previous word is already processed HTML emote
-                            isPreviousWordEmote = true;
-                        } else {
-                            // Check if previous word is a cheermote or third-party emote
-                            isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
-                            var previousEmoteResult = findEmoteWithMetadata(previousWord);
-                            isPreviousWordEmote = previousEmoteResult !== null;
-                        }
+                        // The word is what the viewer typed, never our HTML
+                        isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
+                        var previousEmoteResult = findEmoteWithMetadata(previousWord);
+                        isPreviousWordEmote = previousEmoteResult !== null;
 
                         chatLog('Previous word analysis - isEmote:', isPreviousWordEmote, 'isCheermote:', isPreviousWordCheermote);
 
                         if (isPreviousWordEmote && !isPreviousWordCheermote) {
                             // Create overlay with previous emote
-                            var baseEmoteHtml = previousWord;
-                            if (!baseEmoteHtml.startsWith('<img')) {
-                                // Convert text emote to HTML
-                                var prevEmoteResult = findEmoteWithMetadata(previousWord);
-                                if (prevEmoteResult) {
-                                    baseEmoteHtml = buildEmoteImgHtml(prevEmoteResult.url, prevEmoteResult.name);
-                                }
-                            }
+                            var baseEmoteHtml = buildEmoteImgHtml(previousEmoteResult.url, previousEmoteResult.name);
 
                             var overlayResult = createEmoteOverlay(baseEmoteHtml, emoteResult.url, emoteResult.name);
 
@@ -3644,28 +3615,16 @@
                         var isPreviousWordEmote = false;
                         var isPreviousWordCheermote = false;
 
-                        if (previousWord.startsWith('<img') && previousWord.includes('emote-img')) {
-                            // Previous word is already processed HTML emote
-                            isPreviousWordEmote = true;
-                        } else {
-                            // Check if previous word is a cheermote or third-party emote
-                            isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
-                            var previousEmoteResult = findEmoteWithMetadata(previousWord);
-                            isPreviousWordEmote = previousEmoteResult !== null;
-                        }
+                        // The word is what the viewer typed, never our HTML
+                        isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
+                        var previousEmoteResult = findEmoteWithMetadata(previousWord);
+                        isPreviousWordEmote = previousEmoteResult !== null;
 
                         chatLog('Previous word analysis in ACTION - isEmote:', isPreviousWordEmote, 'isCheermote:', isPreviousWordCheermote);
 
                         if (isPreviousWordEmote && !isPreviousWordCheermote) {
                             // Create overlay with previous emote
-                            var baseEmoteHtml = previousWord;
-                            if (!baseEmoteHtml.startsWith('<img')) {
-                                // Convert text emote to HTML
-                                var prevEmoteResult = findEmoteWithMetadata(previousWord);
-                                if (prevEmoteResult) {
-                                    baseEmoteHtml = buildEmoteImgHtml(prevEmoteResult.url, prevEmoteResult.name);
-                                }
-                            }
+                            var baseEmoteHtml = buildEmoteImgHtml(previousEmoteResult.url, previousEmoteResult.name);
 
                             var overlayResult = createEmoteOverlay(baseEmoteHtml, emoteResult.url, emoteResult.name);
 
@@ -3769,19 +3728,13 @@
                             var isPreviousWordEmote = false;
                             var isPreviousWordCheermote = false;
 
-                            if (previousWord.startsWith('<img') && previousWord.includes('emote-img')) {
-                                // Previous word is already processed HTML emote
-                                isPreviousWordEmote = true;
-                                baseEmoteHtml = previousWord;
-                            } else {
-                                // Check if previous word is a cheermote or third-party emote
-                                isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
-                                var previousEmoteResult = findEmoteWithMetadata(previousWord);
-                                isPreviousWordEmote = previousEmoteResult !== null;
+                            // The word is what the viewer typed, never our HTML
+                            isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
+                            var previousEmoteResult = findEmoteWithMetadata(previousWord);
+                            isPreviousWordEmote = previousEmoteResult !== null;
 
-                                if (isPreviousWordEmote && !isPreviousWordCheermote) {
-                                    baseEmoteHtml = buildEmoteImgHtml(previousEmoteResult.url, previousEmoteResult.name);
-                                }
+                            if (isPreviousWordEmote && !isPreviousWordCheermote) {
+                                baseEmoteHtml = buildEmoteImgHtml(previousEmoteResult.url, previousEmoteResult.name);
                             }
 
                             if (isPreviousWordEmote && !isPreviousWordCheermote) {
@@ -3949,19 +3902,13 @@
                             var isPreviousWordEmote = false;
                             var isPreviousWordCheermote = false;
 
-                            if (previousWord.startsWith('<img') && previousWord.includes('emote-img')) {
-                                // Previous word is already processed HTML emote
-                                isPreviousWordEmote = true;
-                                baseEmoteHtml = previousWord;
-                            } else {
-                                // Check if previous word is a cheermote or third-party emote
-                                isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
-                                var previousEmoteResult = findEmoteWithMetadata(previousWord);
-                                isPreviousWordEmote = previousEmoteResult !== null;
+                            // The word is what the viewer typed, never our HTML
+                            isPreviousWordCheermote = parseCheerMote(previousWord) !== null;
+                            var previousEmoteResult = findEmoteWithMetadata(previousWord);
+                            isPreviousWordEmote = previousEmoteResult !== null;
 
-                                if (isPreviousWordEmote && !isPreviousWordCheermote) {
-                                    baseEmoteHtml = buildEmoteImgHtml(previousEmoteResult.url, previousEmoteResult.name);
-                                }
+                            if (isPreviousWordEmote && !isPreviousWordCheermote) {
+                                baseEmoteHtml = buildEmoteImgHtml(previousEmoteResult.url, previousEmoteResult.name);
                             }
 
                             if (isPreviousWordEmote && !isPreviousWordCheermote) {
@@ -4064,74 +4011,34 @@
             return parsedWords.join(' ');
         }
 
-        // Parse Twitch emotes on the original message before processing other emotes
-        function parseTwitchEmotesInOriginalMessage(message, emotesString, positionOffset) {
+        // Twitch's emote positions ("25:0-4,6-10/1902:12-16") as [{start, end, emoteId}]
+        function twitchEmoteRanges(message, emotesString, positionOffset) {
             positionOffset = positionOffset || 0;
-            chatLog('Parsing Twitch emotes. Message:', message, 'Emotes:', emotesString, 'Offset:', positionOffset);
-
+            var ranges = [];
             if (!emotesString || emotesString === 'null') {
-                return { message: message, usedPositions: [] };
+                return ranges;
             }
 
-            var emotes = emotesString.split('/');
-            var replacements = [];
-            var usedPositions = [];
-
-            emotes.forEach(function (emote) {
+            emotesString.split('/').forEach(function (emote) {
                 var parts = emote.split(':');
                 if (parts.length !== 2) return;
 
-                var emoteId = parts[0];
-                var positions = parts[1].split(',');
-
-                chatLog('Processing Twitch emote ID:', emoteId, 'Positions:', positions);
-
-                positions.forEach(function (position) {
+                parts[1].split(',').forEach(function (position) {
                     var range = position.split('-');
                     if (range.length !== 2) return;
 
                     var start = parseInt(range[0], 10) - positionOffset;
                     var end = parseInt(range[1], 10) - positionOffset;
-
-                    if (start < 0 || end < 0) {
-                        chatLog('Skipping Twitch emote position outside stripped message:', start, '-', end);
+                    if (!(start >= 0 && end >= start)) {
+                        chatLog('Skipping Twitch emote position outside the message:', position);
                         return;
                     }
-
-                    chatLog('Twitch emote position:', start, '-', end, 'Text:', message.substring(start, end + 1));
-
-                    replacements.push({
-                        start: start,
-                        end: end,
-                        emoteId: emoteId
-                    });
-
-                    usedPositions.push({ start: start, end: end });
+                    ranges.push({ start: start, end: end, emoteId: parts[0] });
                 });
             });
 
-            // Sort by start position (descending) to replace from end to start
-            replacements.sort(function (a, b) { return b.start - a.start; });
-
-            chatLog('Twitch emote replacements:', replacements);
-
-            // Apply replacements to the original message
-            var processedMessage = message;
-            replacements.forEach(function (replacement) {
-                var emoteUrl = 'https://static-cdn.jtvnw.net/emoticons/v2/' + replacement.emoteId + '/default/light/1.0';
-                var fallbackText = message.substring(replacement.start, replacement.end + 1);
-                var emoteImg = buildEmoteImgHtml(emoteUrl, fallbackText);
-
-                chatLog('Replacing Twitch emote at position', replacement.start, '-', replacement.end, 'with URL:', emoteUrl);
-
-                var before = processedMessage.substring(0, replacement.start);
-                var after = processedMessage.substring(replacement.end + 1);
-                processedMessage = before + emoteImg + after;
-
-                chatLog('Message after replacement:', processedMessage);
-            });
-
-            return { message: processedMessage, usedPositions: usedPositions };
+            chatLog('Twitch emote positions:', ranges);
+            return ranges;
         }
 
         // Create emote overlay combination
@@ -4368,7 +4275,8 @@
         function escapeHtml(text) {
             var div = document.createElement('div');
             div.textContent = text;
-            return div.innerHTML;
+            // Quotes too: the result is also used inside attributes.
+            return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
 
         function scrollToBottom() {
@@ -4494,7 +4402,7 @@
             if (settings.enableUsernameFiltering !== undefined) {
                 enableUsernameFiltering = settings.enableUsernameFiltering;
             }
-            if (settings.filteredUsernames) {
+            if (typeof settings.filteredUsernames === 'string') {
                 filteredUsernames = settings.filteredUsernames.toLowerCase().split('\n').map(function (username) {
                     return username.trim();
                 }).filter(function (username) {
@@ -4721,6 +4629,7 @@
             var usernameFontSize = _chatCfg(config, 'UsernameFontSize', 14);
             var usernameFontWeight = _chatCfg(config, 'UsernameFontWeight', 'bold');
             var usernameColor = _chatCfg(config, 'UsernameColor', '#ffffff');
+            if (config.DefaultUsernameColor !== undefined) { setFallbackUsernameColor(config.DefaultUsernameColor); }
             var usernameMargin = _chatCfg(config, 'UsernameMargin', 4);
             var usernameTextShadow = _chatCfg(config, 'UsernameTextShadow', 'none');
             var emoteScale = _chatCfg(config, 'EmoteScale', 1);

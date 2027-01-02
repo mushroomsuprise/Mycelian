@@ -36,6 +36,9 @@ GOAL_TYPES: Dict[str, str] = {
 }
 GOAL_EVENTS = ("twitch_goal_sync", "twitch_goal_begin", "twitch_goal_progress", "twitch_goal_end")
 
+# EventSub's name for a goal type -> Helix's name, which the overlays filter on.
+_EVENTSUB_TYPES = {"follow": "follower"}
+
 _lock = HubSafeRLock()
 _goals: Dict[str, Dict[str, Any]] = {}
 
@@ -66,6 +69,7 @@ def normalize(goal: Any, *, ended: bool = False) -> Dict[str, Any]:
     current = _int(_value(goal, "current_amount", 0))
     target = _int(_value(goal, "target_amount", 0))
     goal_type = str(getattr(_value(goal, "type", ""), "value", _value(goal, "type", "")) or "")
+    goal_type = _EVENTSUB_TYPES.get(goal_type, goal_type)
     achieved = _value(goal, "is_achieved", None)
     started = _value(goal, "started_at", None) or _value(goal, "created_at", None)
     return {

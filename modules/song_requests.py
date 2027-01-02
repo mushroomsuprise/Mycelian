@@ -37,6 +37,7 @@ _QUEUE_PATH = "Chatbot/SongRequests/queue"
 _HISTORY_KEEP = 50
 _UPCOMING_SHOWN = 5
 _SKIP_SETTLES_S = 15.0  # Spotify can take this long to report the song after a skip
+_PASSED_OVER_S = 900.0  # a request taken for skipped still counts when it plays within this time
 
 QUEUED, PLAYING, PLAYED, SKIPPED, REMOVED = "queued", "playing", "played", "skipped", "removed"
 
@@ -91,6 +92,7 @@ class SongRequests(StoredState):
         self._last_request: Dict[str, float] = {}
         self._skip_votes: Dict[str, set] = {}  # track id -> voter keys
         self._voted_out: Tuple[str, float] = ("", 0.0)  # the song chat skipped last, and when
+        self._skipped_at = 0.0  # when the last skip was sent, 0 once Spotify has reported the next song
         self._listeners: List[Callable[[], None]] = []
         self.version = 0
         self._spotify = spotify
@@ -221,6 +223,11 @@ class SongRequests(StoredState):
 
     # -- chat ------------------------------------------------------------------------------
 
+    def may_handle(self, command_name: str) -> bool:
+        """``handles`` without waiting for a lock or the database; True while the settings aren't read yet."""
+        s = self.settings
+        return not self._loaded or (bool(s.enabled) and command_name in (s.command, s.skip_command))
+
     def handles(self, command_name: str) -> bool:
         self.load()
         s = self.settings
@@ -324,7 +331,14 @@ class SongRequests(StoredState):
         ok, message, _ = client.control("next")
         if ok:
             with self._lock:
+                now = time.monotonic()
                 cur = self.current()
+                if cur is None and self._skipped_at and now - self._skipped_at < _SKIP_SETTLES_S:
+                    # A second skip before Spotify reported the song the first one started.
+                    cur = next(iter(self._by_status(QUEUED)), None)
+                    if cur is not None:
+                        cur["passed_at"] = time.time()
+                self._skipped_at = now
                 skipped = dict(cur) if cur is not None else None
                 if cur is not None:
                     cur["status"] = SKIPPED
@@ -338,16 +352,29 @@ class SongRequests(StoredState):
 
     def on_track_changed(self, track_id: str) -> None:
         """Spotify started another song: mark the request that was playing as played and
-        the matching waiting request (if any) as playing."""
+        the matching waiting request (if any) as playing. Requests play in order, so those
+        waiting before it were skipped before Spotify's poll saw them."""
         with self._lock:
             self.load()
             changed = False
+            self._skipped_at = 0.0
             cur = self.current()
             if cur is not None and cur.get("track_id") != track_id:
                 cur["status"] = PLAYED
                 changed = True
             match = next((i for i in self._by_status(QUEUED) if i.get("track_id") == track_id), None)
+            now = time.time()
+            if match is None:
+                # Passed over by mistake: the streamer started a later request by hand, for example.
+                match = next((i for i in self._by_status(SKIPPED) if i.get("track_id") == track_id
+                              and now - float(i.get("passed_at") or 0) < _PASSED_OVER_S), None)
             if match is not None:
+                for item in self.items:
+                    if item is match:
+                        break
+                    if item.get("status") == QUEUED:
+                        item.update(status=SKIPPED, passed_at=now)
+                match.pop("passed_at", None)
                 match["status"] = PLAYING
                 changed = True
             self._skip_votes = {k: v for k, v in self._skip_votes.items() if k == track_id}

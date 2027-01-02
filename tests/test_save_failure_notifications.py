@@ -35,8 +35,7 @@ def state_manager():
     from modules import dataobjects
 
     sm = dataobjects.StateManager()
-    with patch.object(dataobjects, "_apply_database_connection_settings"):
-        sm.initialize_with_data({})
+    sm.initialize_with_data({})
     return sm
 
 

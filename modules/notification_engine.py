@@ -1225,7 +1225,7 @@ _footer_probe_running = False
 
 def _run_integration_probe_background(*, force: bool) -> None:
     """Run service probes off the UI thread (never touch NiceGUI from here)."""
-    global _footer_probe_running, _footer_probe_refresh_pending
+    global _footer_probe_scheduled, _footer_probe_running, _footer_probe_refresh_pending
     from .connection_status_tracker import probe_configured_services
 
     try:
@@ -1233,6 +1233,8 @@ def _run_integration_probe_background(*, force: bool) -> None:
     except Exception:
         logger.debug("background integration probe failed", exc_info=True)
     finally:
+        if force:
+            _footer_probe_scheduled = False  # "Check again" starts the next one
         _footer_probe_running = False
         _footer_probe_refresh_pending = True
 
@@ -1288,6 +1290,7 @@ def create_service_status_footer() -> None:
                 _footer_summary_refs["chip"] = ui.html(
                     '<span class="service-status-summary-icon"></span><span>All connected</span>', sanitize=False
                 ).classes("service-status-summary service-status-tier-success")
+                _footer_summary_refs.pop("last", None)  # that was on the previous page's chip
                 for key in _SERVICE_KEYS:
                     svg = SERVICE_BRAND_SVG.get(key, "")
                     with ui.element("div").classes(

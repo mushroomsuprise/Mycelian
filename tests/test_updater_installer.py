@@ -168,8 +168,8 @@ class UpdaterInstallerTests(unittest.TestCase):
         exits: list[bool] = []
         with mock.patch.object(
             updater, "_force_application_exit", lambda: exits.append(True)
-        ):
-            updater.finish_update_and_exit(4242)
+        ), mock.patch.object(shutdown, "shutdown_application"):
+            updater.finish_update_and_exit(4242).join(5)
 
         self.assertIn(4242, shutdown._protected_child_pids)
         self.assertEqual(exits, [True])

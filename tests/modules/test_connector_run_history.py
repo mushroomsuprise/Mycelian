@@ -22,7 +22,7 @@ class FakeDb:
         self.data = dict(data or {})
         self.ok = ok
         self.updates = []
-        self.deletes = []
+        self.sets = []
 
     def get_data_checked(self, path):
         assert path == rh.DB_PATH
@@ -33,9 +33,10 @@ class FakeDb:
         self.data.update(data)
         return True
 
-    def delete_data(self, path):
-        self.deletes.append(path)
-        self.data.pop(path.rsplit("/", 1)[-1], None)
+    def set_data(self, path, data):
+        assert path == rh.DB_PATH
+        self.sets.append(data)
+        self.data = dict(data)
         return True
 
 
@@ -44,7 +45,7 @@ def db(monkeypatch):
     from modules import database_manager
 
     fake = FakeDb()
-    for name in ("get_data_checked", "update_data", "delete_data"):
+    for name in ("get_data_checked", "update_data", "set_data"):
         monkeypatch.setattr(database_manager, name, getattr(fake, name))
     return fake
 
@@ -100,7 +101,7 @@ def test_last_error_set_then_cleared_by_a_good_run_and_saved_per_key(hist, db):
     hist.record("c1", test=False, triggered=True, actions_run=2)
     assert hist.last_error("c1") is None
     hist.save_now()
-    assert db.deletes == [f"{rh.DB_PATH}/c1"]
+    assert db.sets == [{}] and db.data == {}
 
 
 def test_stored_errors_load_once_and_local_changes_win(db, monkeypatch):
@@ -114,7 +115,42 @@ def test_stored_errors_load_once_and_local_changes_win(db, monkeypatch):
     assert h.last_error("old")["text"] == "Old problem"
     assert h.last_error("c1") is None  # the good run wins over the stale stored error
     h.save_now()
-    assert f"{rh.DB_PATH}/c1" in db.deletes
+    assert db.data == {"old": {"at": 5, "text": "Old problem", "test": False}}
+
+
+def test_cleared_error_waits_until_the_stored_ones_can_be_read(db, monkeypatch):
+    monkeypatch.setattr(rh, "SAVE_DELAY_S", 3600.0)
+    db.data = {"old": {"at": 5, "text": "Old problem"}, "c1": {"at": 1, "text": "stale"}}
+    db.ok = False
+    h = rh.RunHistory()
+    h.record("c1", test=False, triggered=True, actions_run=1)
+    h.save_now()
+    assert db.sets == [] and set(db.data) == {"old", "c1"}  # unread, so not overwritten
+    db.ok = True
+    h._next_load_at = 0
+    assert h.last_error("c1") is None
+    assert h._timer is not None  # saved without waiting for another run
+    h.save_now()
+    assert set(db.data) == {"old"}
+
+
+def test_cleared_error_stays_cleared_in_the_local_file(tmp_path, monkeypatch):
+    from modules import database_manager as dbm
+
+    manager = dbm.DatabaseManager()
+    assert manager.initialize(dbm.DatabaseConfig(database_type="sql", sql_database_path=str(tmp_path / "x.db")))
+    monkeypatch.setattr(dbm, "database_manager", manager)
+    monkeypatch.setattr(rh, "SAVE_DELAY_S", 3600.0)
+    h = rh.RunHistory()
+    for cid in ("c1", "c2"):
+        h.record(cid, test=False, triggered=True, failures=FAIL, actions_run=1)
+    h.save_now()
+    h.record("c1", test=False, triggered=True, actions_run=1)
+    h.save_now()
+    after_restart = rh.RunHistory()
+    assert after_restart.last_error("c1") is None and after_restart.last_error("c2")
+    for conn in manager._database._connection_pool:
+        conn.close()
 
 
 def test_failed_read_is_retried_later_and_nothing_is_overwritten(db, monkeypatch):
@@ -126,7 +162,7 @@ def test_failed_read_is_retried_later_and_nothing_is_overwritten(db, monkeypatch
     assert h.last_error("x") is None  # still inside the retry wait
     h._next_load_at = 0
     assert h.last_error("x")["text"] == "Saved"
-    assert db.updates == [] and db.deletes == []
+    assert db.updates == [] and db.sets == []
 
 
 def test_forget_and_changed_since(hist):

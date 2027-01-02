@@ -145,3 +145,50 @@ def test_an_unlock_that_could_not_be_read_comes_back(db):
     retro_sync.sync_library(site, db, SETTINGS)
     site.games["10"], site.fail["10"] = (4, [1, 2]), RetroAPIError("timeout")
     assert retro_sync.observe_game(site, db, SETTINGS, "10") == [] and site.again == ["10"]
+
+
+def test_a_removed_game_comes_back_silently(db):
+    site = FakeRetro({"10": (4, [1, 2, 3, 4])})
+    for come_back in (lambda: retro_sync.sync_library(site, db, SETTINGS),
+                      lambda: retro_sync.observe_game(site, db, SETTINGS, "10")):
+        retro_sync.sync_library(site, db, SETTINGS)
+        db.delete_game(RETRO, "10")
+        assert come_back() == [] and db.get_game(RETRO, "10").progress == 100
+
+
+def test_a_new_game_whose_first_read_failed_still_counts(db, monkeypatch):
+    site = FakeRetro({"10": (4, [1])})
+    retro_sync.sync_library(site, db, SETTINGS)
+    site.games["20"] = (4, [1])
+    site.fail["20"] = RetroAPIError("500", 500)
+    assert retro_sync.sync_library(site, db, SETTINGS) == []
+    site.fail.clear()
+    later = retro_sync.time.time() + retro_sync.RETRY_READ_SEC + 1
+    monkeypatch.setattr(retro_sync.time, "time", lambda: later)
+    assert [e.kind for e in retro_sync.sync_library(site, db, SETTINGS)] == ["started", "unlock"]
+    assert retro_sync.sync_library(site, db, SETTINGS) == []
+
+
+def test_an_answer_without_the_list_keeps_the_last_reading(db):
+    site = FakeRetro({"10": (4, [1, 2])})
+    retro_sync.sync_library(site, db, SETTINGS)
+    site.games["10"] = (0, [])
+    assert retro_sync.sync_library(site, db, SETTINGS) == [] and db.get_game(RETRO, "10").progress == 50
+
+
+def test_edits_during_a_sweep_stay(db):
+    site = FakeRetro({"10": (4, [1]), "20": (200, list(range(1, 199)))})
+    retro_sync.sync_library(site, db, SETTINGS)
+    site.games.update({"10": (4, [1, 2]), "20": (200, list(range(1, 200)))})
+    read = site.game_progress
+
+    def edit_meanwhile(gid):
+        game = db.get_game(RETRO, "20")
+        game.title_override, game.hidden = "My title", True
+        db.upsert_games([game])
+        return read(gid)
+
+    site.game_progress = edit_meanwhile
+    retro_sync.sync_library(site, db, SETTINGS)
+    game = db.get_game(RETRO, "20")
+    assert (game.title_override, game.hidden, game.progress) == ("My title", True, 99)

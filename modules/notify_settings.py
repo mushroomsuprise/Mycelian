@@ -47,6 +47,7 @@ SOURCES: Tuple[Tuple[str, str, str], ...] = (
     ("obs", "OBS", "videocam"),
     ("twitch", "Twitch", "live_tv"),
     ("youtube", "YouTube", "smart_display"),
+    ("kick", "Kick", "live_tv"),
     ("discord", "Discord", "forum"),
     ("spotify", "Spotify", "music_note"),
     ("psn", "PlayStation", "sports_esports"),

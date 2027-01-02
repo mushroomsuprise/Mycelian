@@ -297,6 +297,49 @@ def test_schedule_service_status_probe(ne_env, monkeypatch):
     assert len(ne_env.sched.calls) == 3
 
 
+def test_check_again_works_after_the_first_probe(ne_env, monkeypatch):
+    import modules.connection_status_tracker as cst
+    from modules import notify_center
+
+    probes = []
+    monkeypatch.setattr(cst, "probe_configured_services", lambda force: probes.append(force))
+    monkeypatch.setattr("modules.ui_timer.layout_schedule", lambda *a, **k: None)
+    threads = []
+    monkeypatch.setattr(ne.threading, "Thread", lambda target, kwargs, **k: type(
+        "T", (), {"start": lambda self: threads.append(lambda: target(**kwargs))})())
+    ne.schedule_service_status_probe(force=True)  # the footer at start-up
+    ne_env.sched.calls[0][1]()
+    notify_center._check_again()  # still running: one is enough
+    assert len(threads) == 1
+    threads[0]()
+    before = len(ne_env.sched.calls)
+    notify_center._check_again()
+    ne_env.sched.calls[before][1]()
+    threads[1]()
+    assert probes == [True, True]
+
+
+def test_summary_chip_of_a_rebuilt_page_shows_the_problem(ne_env, monkeypatch):
+    from ui_sim import run_ui
+
+    entry = ne.ServiceFooterEntry("twitch", "Twitch", "Error", "Error", "error", True)
+    monkeypatch.setattr(ne, "iter_service_footer_entries", lambda: [entry])
+    monkeypatch.setattr(ne, "_status_footer_enabled", lambda: True)
+    monkeypatch.setattr(ne, "schedule_service_status_probe", lambda **k: None)
+
+    def build():
+        ne.create_service_status_footer()
+
+    async def check(user):
+        for _ in range(2):
+            ne.refresh_service_status_footer()
+            chip = ne._footer_summary_refs["chip"]
+            assert "1 needs attention" in chip.content and "service-status-tier-error" in chip.classes
+            await user.open("/")  # the window comes back from the tray
+
+    run_ui(build, check)
+
+
 # --------------------------------------------------------------------------- click handlers / progress checks
 
 @pytest.fixture

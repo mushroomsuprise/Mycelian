@@ -24,7 +24,7 @@ New Features:
 -Your song overlays now work with any player, not just Spotify (Settings > Media & Devices > Now Playing). Windows and Linux: nearly every player and browser. macOS: the Music and Spotify apps
 -New VTube Studio connection: press hotkeys, switch expressions and throw items at your model from any connector (Settings > Media & Devices > VTube Studio)
 -New smart lights: color or flash your Philips Hue, Govee and WLED lights from any connector, then they go back to how they were. Works over your own network (Settings > Media & Devices > Smart Lights)
--New LiveSplit connection: a Splits block with your live timer, ahead or behind and gold splits, plus connector triggers for starts, splits, golds, finishes, records and resets (Settings > Games > LiveSplit)
+-New LiveSplit connection: a ready-made splits overlay and a Splits block with your live timer, ahead or behind and gold splits, plus connector triggers for starts, splits, golds, finishes, records and resets (Settings > Games > LiveSplit)
 -The Games Tracker now follows RetroAchievements too, next to PlayStation and Steam: unlocks, goals, covers and alerts (Settings > Games > RetroAchievements)
 -New backup and restore in Settings > Database: everything in one file, optional weekly backups, and a password-protected option to take your sign-ins to another computer
 -New template packs (in Spore Studio and Source Settings): browse the gallery and install overlays in one click. It starts with a speedrun layout, a full subathon scene with a wheel that adds time, and three themes (Neon Arcade, Mushroom Forest, Print Shop) that match your starting, break and ending screens with your chat and alerts. One click brings your old look back
@@ -44,9 +44,11 @@ New Features:
 -Statistics only show the services you are connected to. Numbers from others are kept and come back when you connect them again
 -Pick what goes in your highlights image (Settings > Statistics > Export highlights): any list, headline number or chart from your statistics. The new Long layout grows to fit everything
 -The stream report also shows top emotes and time per category
+-Sub Bar and Bit Bar: new "Reset the bar" button in Source Controls, and a "Reset the bar" connector action
 
 Bugfixes:
 -Security: a specially made .mycelian template file could run code on your computer when you imported it. That is no longer possible. Update before you import templates from others
+-Security: a specially made chat or resub message could run code in your chat and alerts overlays. That is no longer possible
 -Fixed Send test alert in the setup wizard doing nothing
 -Fixed StreamElements tips showing twice
 -Fixed browser sources staying blank when OBS opened before your internet was up, and missing updates after Mycelian restarted
@@ -88,7 +90,7 @@ Bugfixes:
 -Fixed changes in the Source Controls dock in OBS going back to their old value after a reload, and its buttons doing nothing for new overlays or when you have many
 -Fixed one of two controls losing its new value when both changed at the same moment
 -Fixed the pause button in Spore Studio overlays doing nothing
--Fixed buttons in overlays working twice when the overlay is open in two places, for example picking two viewers from the queue
+-Fixed buttons in overlays working twice when the overlay is open in two places, for example picking two viewers from the queue or skipping two songs
 -Previews in Spore Studio and Source Settings no longer save values, switch your OBS scene or start connectors
 -A Stream Deck button for an overlay you deleted now shows an error instead of looking fine
 -Fixed overlays stopping for a moment when you used the phone remote, uploaded a large file or loaded your channel point rewards
@@ -98,3 +100,129 @@ Bugfixes:
 -Fixed YouTube chat and memberships, and Kicks on Kick, not being counted in statistics
 -Fixed two viewers with the same name on Twitch and Kick counting as one person
 -Fixed the window freezing for a moment when you opened the leaderboards with a lot of history
+-Skipping a channel point alert without sound, or an alert tied to another overlay, no longer holds up the next alerts for up to 10 minutes
+-Alerts with Random sounds turned on play their normal sound again when no random one is picked or the folder is empty
+-Turning an alert type on or off in Source Settings now works right away, without refreshing the browser source
+-Fixed alert sounds and images with # or ? in their file name not loading, and exit delays cutting off the exit animation
+-Chat overlay: the connector action for a temporary random font works, messages sent by a connector can show the moderator badge, and the list of filtered names can be emptied without a refresh
+-Chat overlay: Fallback Username Color now works. Leave it white to keep a different color for each viewer without a name color
+-Chat overlay: badges no longer cause a flood of requests while Twitch can't be reached. Removed the Message Element Gap setting, which did nothing
+-Fixed Stream Deck keys for on/off controls of an overlay doing nothing
+-Spore Studio on macOS: text, sizes and other values you were still typing are no longer lost when you click another block or empty canvas, in templates and in scenes
+-Spore Studio: a text size typed in the floating toolbar now goes to the block you typed it for, not the one you click next
+-Spore Studio: a new counter no longer shares its value with a counter you renamed, and a copied container's progress bars and rules follow the copied counter. If counters in your overlay already share a count, Spore Studio tells you, and Give it its own count separates them
+-Spore Studio: changing the colors of one gradient no longer changes other gradients
+-Spore Studio: renaming a counter no longer breaks statistics with the same name
+-Spore Studio: undoing a rename keeps the block locked or hidden, and opening Source controls no longer marks a template as unsaved
+-Scenes: Bring forward and Send backward work on the first click, and arrow keys right after Undo can be undone
+-Scenes: new boxes use a template's new size right after you change and save it
+-Scenes: choosing Keep editing no longer makes Template settings or a side panel pop open later
+-Hype Cup: renaming a modifier no longer stops the channel point rewards that run it, and modifiers with a comma in their name work. If a reward lost its modifier earlier, Spore Studio tells you which one to pick again
+-Hype Cup: the modifier you have open stays open when you move it
+-Sub Bar, Bit Bar and Counter keep their progress when the source is refreshed, OBS restarts or you save their settings. Change the start value (Counter: the message) or press reset to start over
+-Sub Bar and Bit Bar now use the container background, padding and corner settings. The Sub Bar gets its black background: set Container Background to transparent if you don't want it. Both bars also get a bit bigger because of the padding
+-Title: the left to right and right to left wipe now move the way their name says
+-Title: two timed titles in a row no longer leave the first one on screen, and Clear Custom Title keeps Show Category on after a refresh
+-Counter: quick changes are all counted, the connector's Reset Value works, and the Text Shadow setting is used
+-Bit Boss: the death sound plays once, Excluded Users works with names in quotes, and a boss without a Twitch account gets the default picture
+-Roulette: "Land on specific option" lands on the right option when others are turned off (the wheel doesn't spin when that option itself is off), Default Result Text is shown, and the result sound volume changes at once
+-Spotify: the widget stays visible when "Hide When Nothing Playing" is off, uses its included font, and hover effects can be turned off
+-Removed settings that did nothing: Spotify Update Interval and Progress Indicator, Factorio Power network and Pinned surface, Auto Spin (Roulette connector) and Instant Kill (Bit Boss connector)
+-Fixed saving App Settings putting back older values of settings you had changed somewhere else
+-Fixed Settings asking about unsaved changes you had already saved, and keeping changes on the App Settings and Theme pages after you chose to discard them
+-Fixed connector folders and their order getting lost when you opened the Connectors tab before your connectors were loaded
+-Fixed By person in the Activity Feed leaving out Kick gifts and Kicks, and showing every tip in dollars
+-Fixed the Activity Feed dock in OBS no longer following the view you pick in the app after Mycelian restarted
+-Filtering or searching the Activity Feed on a later page now goes back to the first page instead of showing an empty one
+-Mycelian opens where you left it again when that is on a screen left of or above your main screen
+-Fixed Check again for your connections working only once, and the status at the bottom of the window sometimes not showing a problem
+-You can now choose which notifications you get from Kick (Settings > App Settings > Notifications)
+-Fixed the buttons on a notification also opening the notification, and Back in Help skipping the page you read last
+-Fixed YouTube live chat only starting after a restart when you had just signed in or turned it on
+-Fixed YouTube Disconnect not removing your saved sign-in
+-Fixed the chatbot and connectors answering Mycelian's own messages in YouTube chat when you don't use a bot account
+-Fixed missed or repeated YouTube stream start and end events after a restart or a connection problem, or when live chat is turned off during the stream
+-Fixed missing Streamlabs tips when several came in at once or the connection dropped for a moment, and tips showing a second time
+-Fixed Streamlabs sign-in sometimes failing right after you approved it
+-Spotify and YouTube work again right after you clear their credentials and sign in, without a restart
+-Fixed skipped song requests staying in the list as waiting
+-Kick chat now starts right after your first sign-in, and changing your Kick channel name no longer keeps reading the old channel
+-Signing in or out on the YouTube, Kick and Discord pages no longer throws away changes you haven't saved
+-The Spotify market country and turning off Discord messages or new members now work right away
+-Changing an alert's amount now moves the alert to the new amount instead of leaving the old one behind
+-A new alert no longer replaces an existing alert with the same amount without asking
+-Fixed alerts that couldn't be opened any more after a number field was left empty
+-Fixed Channel Points alerts being saved without their reward after the reward list was refreshed
+-Fixed the amount field staying hidden after deleting or duplicating Resub Fallback or New all-time high
+-Fixed the Resub Fallback alert playing while its switch was off
+-Fixed Auto Hide on the paused alerts overlay
+-Change volume now lists every active audio device on Windows. On Linux it finds your device again after a restart (pick it once more in connectors you already have)
+-The App font list now shows the real font names
+-Fixed closing Mycelian, installing an update or signing out of Windows sometimes losing the latest statistics and changes
+-The bitcounter, trophies and roulette overlays now come with their pictures and sounds
+-The subcounter overlay is now included in installs and updates. If you made overlays of your own named "subcounter" or "splits", rename them before you update, because the included ones replace them
+-Fixed a slow answer from OBS mixing up sources, filters or the live status
+-Fixed the Stream Deck settings for Template Action and Game Goal not showing what you saved and resetting the server address. Update the plugin to get this
+-Fixed Stream Deck Toggle Alerts keys getting stuck after an error, or not updating when you have more than one
+-The update window now shows the real download speed and time left
+-Moving your data from Firebase to a local file or MongoDB now brings everything along. Before, connectors, chatbot commands and alert history could be missing. If that happened to you: make a backup first, choose Firebase in Settings > Database, save, restart, and use Move my data again. This puts your Firebase data over what you changed since the first move
+-Choosing another database in Settings > Database no longer overwrites the data that is already in it. Mycelian checks the connection when you save and uses the new database after a restart
+-Corrected Firebase details are now really used, and Save tells you when Firebase doesn't accept them
+-MongoDB can now be used in Settings > Database. Before, the library it needs was missing
+-Settings are saved again after another program had the database file locked for a moment
+-Settings and connector variables are no longer replaced by a partial copy after an internet outage
+-Old connection details stored with your data can no longer point Mycelian at the wrong database
+-Your API keys are no longer erased when their file can't be read. Mycelian tells you and keeps a copy of a damaged file
+-A damaged config.json is no longer replaced with default settings at start
+-Connector variables that change all the time are now saved while they change, not only once they stop
+-A connector error that was solved no longer comes back after a restart
+-With Firebase, chatbot replies set to Discord only no longer also post on Twitch after a restart
+-Signing in to Twitch again while connected no longer makes alerts, statistics and chatbot replies happen twice
+-Twitch no longer stays disconnected until a restart when the connection drops while the sign-in is being renewed
+-Channel Points: Limit per stream, Limit per viewer and Global cooldown are now saved to Twitch and shown correctly
+-Follower goal overlays now move as you gain followers
+-Gift sub alerts name the right viewer when two people gift a sub at almost the same time
+-Channel Points work right after you sign in with another account; if you just became an Affiliate, click Refresh
+-The raid shoutout in chat links to the right channel for names in Japanese, Korean or Chinese
+-Emotes show in the right place in chat and alerts when there is an emoji before them
+-A Twitch prediction that is running when you restart Mycelian shows in your overlay again right away
+-Fixed losing your prediction setup when your database couldn't be reached for a moment
+-Connectors that hold keys, repeat them or play a long macro no longer hold up your other connectors
+-Fixed a connector that turns itself off stopping before its last actions
+-Imported connectors that run or switch each other now use the imported ones, and the import tells you when one is missing from the file
+-Fixed Set a variable and Change a counter saving under the wrong name when you typed global. in front of it
+-Fixed removing a condition changing how the other "or" conditions of a connector work
+-Fixed hotkeys with Option not working on macOS
+-Chat commands that look something up on Twitch no longer hold up alerts and events
+-Fixed a command's count going back when viewers used it while you had it open in the editor
+-Fixed Super Chats counting twice in the Bits race
+-Fixed the smallest tip amount of a chat event losing its cents
+-Changing how long a poll runs no longer changes the poll that is already open
+-Fixed a Twitch poll ending before the last votes were in when Mycelian was restarted during the poll
+-Drawing or announcing a giveaway winner no longer freezes the window when chat is slow
+-Fixed age variables showing the wrong number of years around a birthday
+-Fixed Final Fantasy VII timed changes (battle speed, ATB mode, game speed, menu rows, infinite items) getting stuck when two overlapped, or when the game or Mycelian closed or crashed before they ended
+-Fixed Final Fantasy VII infinite items staying on after the game was closed
+-Fixed the Games Tracker announcing old trophies and achievements as new after you removed a game, changed its NPWR ID or made your Steam profile public
+-Fixed Steam achievements that were never announced when Steam didn't answer during a sync
+-Sync now in the Games Tracker reads your Steam games right away after you make your profile public, instead of up to 6 hours later
+-Fixed a new title or "Hide from tracker" getting lost when you changed it during a sync
+-Fixed games with one achievement left showing as 100% and completing a "Reach 100%" goal
+-Emptying a PlayStation game's display title in the Games Tracker brings its original name back
+-Fixed PlayStation trophy counts jumping between the base game and the game with its DLC
+-Factorio: Install mod now uses the "Factorio data folder" from the overlay's settings
+-Factorio: a standalone Factorio that keeps its data next to the program is now found when you start it after Mycelian
+-Saving in Source Settings or using a control no longer removes an overlay's Stream Deck keys
+-Source Settings and Spore Studio no longer undo each other's changes when the same overlay is open in both
+-Renaming an overlay keeps its counters, goals and timers, and scenes, Spore Studio rules, connectors, tied alerts, polls and predictions that use it follow
+-The alerts, chat, Final Fantasy VII and Factorio overlays can't be renamed any more, because they stopped working under another name. Duplicate them if you want a copy
+-Renamed and duplicated overlays react to their own controls, settings and Stream Deck keys instead of the original's
+-Duplicating an overlay in Spore Studio keeps the values you set in Source Settings
+-The template list in Source Settings updates right away after reloading, duplicating, renaming or deleting
+-Fixed polls, predictions, questions, mini-games, the viewer queue, song requests and the ad countdown staying on stream after Mycelian restarted or lost the connection
+-Fixed Spore Studio progress bars filled by a rule ignoring their Max value and near-goal effect. Save your overlay once in Spore Studio to get this
+-"Set the timer" on a countdown now shows the time you set (60 seconds shows 01:00). If a rule of yours worked around the old result, change its number before you save that overlay again
+-Fixed Spore Studio rules for hype trains not running in queued alert overlays, and live values filtered to bits, channel points or hype trains staying empty
+-Fixed pictures from a counter: a range without an image no longer breaks the ones after it, the range limits in Source Settings work, and quick changes no longer leave the wrong picture
+-Fixed "Switch OBS scene at zero" for scene names with & or <, and a list's row spacing of 0 turning into 4
+-Fixed test buttons in the Spore Studio preview that always failed for Spotify, Steam, Games Tracker and Twitch goal rules

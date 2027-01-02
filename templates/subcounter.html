@@ -461,6 +461,7 @@
     var ALERT_ALIASES = {
         cheer: 'bit', bits: 'bit', bits_use: 'bit', points: 'point', channel_points: 'point',
         hype_train_start: 'hype_train', hype_train_progress: 'hype_train', hype_train_end: 'hype_train',
+        hype_train_level: 'hype_train',
         tip: 'donation', subscription: 'sub', gift_sub: 'giftsub', giftsubs: 'giftsub', follower: 'follow'
     };
 
@@ -1409,6 +1410,18 @@
         socket.emit(event, payload);
     }
 
+    /* Ask Mycelian for a block's current state (the answer paints it) now and after every
+       reconnect: what happened while the connection was down, or before Mycelian restarted,
+       never arrives by itself. Each request goes out once, however many blocks want it. */
+    var _sporeStateAsked = {};
+    function sporeAskState(request, payload) {
+        if (_sporeStateAsked[request] || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
+        _sporeStateAsked[request] = true;
+        var ask = function () { socket.emit(request, payload); };
+        ask();
+        if (socket.on) { socket.on('connect', ask); }
+    }
+
     function sporeRandomDelta(spec) {
         spec = spec || {};
         var kind = spec.kind || spec.type || 'fixed';
@@ -1469,12 +1482,8 @@
         return '';
     }
 
-    function sporeAlertType(payload) {
-        if (!payload || typeof payload !== 'object') { return ''; }
-        return String(
-            payload.alert_type || payload.alerttype || payload.type || ''
-        ).toLowerCase();
-    }
+    /* The editor's name for an alert's kind ("bit" for a Twitch "cheer"). */
+    function sporeAlertType(payload) { return SFC.alertType(payload); }
 
     function sporeNormalizeSubTier(tier) {
         if (tier == null || tier === '') { return null; }
@@ -1554,7 +1563,7 @@
         spec = spec || {};
         var atf = spec.alert_type_filter;
         if (atf && String(atf).toLowerCase() !== 'any') {
-            if (sporeAlertType(payload) !== String(atf).toLowerCase()) { return false; }
+            if (sporeAlertType(payload) !== sporeAlertType({ type: atf })) { return false; }
         }
         var tf = spec.tier_filter;
         if (tf && String(tf) !== 'any') {
@@ -1931,8 +1940,13 @@
     function sporeApplyCounterImageSrc(img, url, spec) {
         var tr = spec.range_transition || spec.transition;
         var key = spec.elementId;
-        var last = window.__sporeCounterImageLastSrc[key];
         if (!img) { return; }
+        var last = window.__sporeCounterImageLastSrc[key];
+        var running = img._sporeCiRun;
+        if (running) {
+            if (url && running.url === url) { return; } /* already on its way */
+            last = running.stop(); /* the picture on the block right now */
+        }
         if (!url) {
             img.src = '';
             window.__sporeCounterImageLastSrc[key] = '';
@@ -1953,12 +1967,31 @@
         var ease = tr.easing || 'ease-out';
         var half = Math.max(16, Math.round(dur / 2));
         var type = (tr.type || 'fade').toLowerCase();
+        var run = { url: url, stopped: false, shown: last };
+        var end = function () {
+            run.stopped = true;
+            img._sporeCiRun = null;
+        };
+        img._sporeCiRun = run;
+        window.__sporeCounterImageLastSrc[key] = url;
 
         if (type === 'crossfade') {
             var host = sporeEnsureCounterImageHost(img);
             var alt = sporeCounterImageAltLayer(host, img);
+            var settle = function () {
+                img.style.opacity = '1';
+                img.style.transition = '';
+                alt.style.opacity = '0';
+                alt.style.transition = '';
+            };
+            run.stop = function () {
+                end();
+                settle();
+                return run.shown;
+            };
             var preload = new Image();
             preload.onload = function () {
+                if (run.stopped) { return; }
                 alt.src = url;
                 alt.style.transition = 'opacity ' + dur + 'ms ' + ease;
                 img.style.transition = 'opacity ' + dur + 'ms ' + ease;
@@ -1966,33 +1999,40 @@
                 alt.style.opacity = '1';
                 img.style.opacity = '0';
                 setTimeout(function () {
+                    if (run.stopped) { return; }
                     img.src = url;
-                    img.style.opacity = '1';
-                    img.style.transition = '';
-                    alt.style.opacity = '0';
-                    alt.style.transition = '';
-                    window.__sporeCounterImageLastSrc[key] = url;
+                    settle();
+                    end();
                 }, dur);
             };
             preload.onerror = function () {
+                if (run.stopped) { return; }
                 img.src = url;
-                window.__sporeCounterImageLastSrc[key] = url;
+                end();
             };
             preload.src = url;
             return;
         }
 
         var classes = sporeCiClassPair(type);
+        run.stop = function () {
+            end();
+            img.classList.remove(classes.out);
+            img.classList.remove(classes.inn);
+            sporeCiClearTiming(img);
+            return run.shown;
+        };
         sporeCiSetTiming(img, half, ease);
         img.classList.add(classes.out);
         sporeCiWaitAnimation(img, half, function () {
+            if (run.stopped) { return; }
             img.classList.remove(classes.out);
             img.src = url;
+            run.shown = url;
             img.classList.add(classes.inn);
             sporeCiWaitAnimation(img, half, function () {
-                img.classList.remove(classes.inn);
-                sporeCiClearTiming(img);
-                window.__sporeCounterImageLastSrc[key] = url;
+                if (run.stopped) { return; }
+                run.stop();
             });
         });
     }
@@ -2334,7 +2374,9 @@
                 ? sporeCoerceNumber(spec.override_max, 100)
                 : sporeResolveProgressMax(spec);
             var reached = max > 0 && current >= max;
-            if (spec._goalReached === undefined) {
+            if (!spec.counter_id && spec.override_value == null) {
+                /* A bar filled by rules has no value yet: the first one is where it starts. */
+            } else if (spec._goalReached === undefined) {
                 spec._goalReached = reached;
             } else if (reached && !spec._goalReached) {
                 spec._goalReached = true;
@@ -2666,8 +2708,9 @@
 
     function sporeTimerShownSeconds(spec, elapsed) {
         var mode = (spec && spec.mode) || 'count_down';
-        var total = Math.max(0, Math.floor(sporeCoerceNumber(elapsed, 0)));
-        if (mode === 'count_up') { return total; }
+        var total = Math.floor(sporeCoerceNumber(elapsed, 0));
+        if (mode === 'count_up') { return Math.max(0, total); }
+        /* Below 0 when a rule set a countdown to more than its start time. */
         return Math.max(0, sporeTimerStartBound(spec) - total);
     }
 
@@ -4008,7 +4051,7 @@
                 if (sporeIsReplay(data)) { return; }
                 if (source === 'alerts') {
                     var want = String(sporeAttr(el, 'data-spore-list-alert-type', 'any')).toLowerCase();
-                    if (want && want !== 'any' && sporeAlertType(data) !== want) { return; }
+                    if (want && want !== 'any' && sporeAlertType(data) !== sporeAlertType({ type: want })) { return; }
                 }
                 if (evName === 'giveaway_winner' && Array.isArray(data.winners)) {
                     /* One row per winner; the payload itself has no single username. */
@@ -4547,10 +4590,7 @@
                 }
             });
             socket.on('poll_sync', onPayload);
-            if (!window.__sporePollRequested && socket.emit) {
-                window.__sporePollRequested = true;
-                socket.emit('poll_request_state', { template: sporePollTemplateName() });
-            }
+            sporeAskState('poll_request_state', { template: sporePollTemplateName() });
         }
         sporePaintPoll(el, { status: 'idle', options: [] });
     }
@@ -4870,10 +4910,7 @@
                 });
             });
             socket.on('prediction_sync', onPayload);
-            if (!window.__sporePredictionRequested && socket.emit) {
-                window.__sporePredictionRequested = true;
-                socket.emit('prediction_request_state', { template: sporePollTemplateName() });
-            }
+            sporeAskState('prediction_request_state', { template: sporePollTemplateName() });
         }
         sporePaintPrediction(el, { status: 'idle', outcomes: [] });
     }
@@ -5812,12 +5849,9 @@
         el.classList.toggle('is-closed', !d.open);
     }
 
-    var _sporeVqAsked = false;
     function sporeViewerQueueInit(el) {
         sporeViewerQueuePaint(el, {});
-        if (_sporeVqAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
-        _sporeVqAsked = true;
-        socket.emit('viewer_queue_request_state', {});
+        sporeAskState('viewer_queue_request_state', {});
     }
 
     /* Ad countdown: counts down to the next Twitch ad, then through the break (ad_schedule_update). */
@@ -5862,20 +5896,14 @@
         sporeAdTick(el);
     }
 
-    var _sporeAdAsked = false;
     function sporeAdInit(el) {
         el.classList.add('is-idle');
-        if (_sporeAdAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
-        _sporeAdAsked = true;
-        socket.emit('ad_manager_request', {});
+        sporeAskState('ad_manager_request', {});
     }
 
-    var _sporeSqAsked = false;
     function sporeSongQueueInit(el) {
         sporeSongQueuePaint(el, {});
-        if (_sporeSqAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
-        _sporeSqAsked = true;
-        socket.emit('song_requests_request_state', {});
+        sporeAskState('song_requests_request_state', {});
     }
 
     /* Q&A card: the question on screen from Mycelian's Q&A queue (qa_update). */
@@ -5907,22 +5935,16 @@
         el._sporeQaId = id;
     }
 
-    var _sporeQaAsked = false;
     function sporeQaInit(el) {
         sporeQaPaint(el, { showing: false });
-        if (_sporeQaAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
-        _sporeQaAsked = true;
-        socket.emit('qa_request_state', {});
+        sporeAskState('qa_request_state', {});
     }
 
     /* Mini-games (Trivia, Marble race, Bits race): blocks follow Mycelian's game state
        (minigame_update) and show only while their game runs. */
-    var _sporeMgAsked = false;
     function sporeMgInit(el) {
         el.classList.add('is-hidden');
-        if (_sporeMgAsked || typeof socket === 'undefined' || !socket || !socket.emit) { return; }
-        _sporeMgAsked = true;
-        socket.emit('minigame_request_state', {});
+        sporeAskState('minigame_request_state', {});
     }
 
     function sporeMgSet(el, sel, text) { var n = el.querySelector(sel); if (n) { n.textContent = text == null ? '' : String(text); } }
@@ -7074,9 +7096,10 @@
         timer_set: function (feed, el, item) {
             var spec = window.__sporeTimers && window.__sporeTimers[el.id];
             if (!spec) { return; }
-            var seconds = sporeCoerceNumber(item.value, 0);
-            spec.elapsed = seconds;
-            spec.elapsed_base = seconds;
+            /* The number is the time to show: a countdown has that long left. */
+            var seconds = Math.max(0, sporeCoerceNumber(item.value, 0));
+            spec.elapsed = spec.mode === 'count_up' ? seconds : sporeTimerStartBound(spec) - seconds;
+            spec.elapsed_base = spec.elapsed;
             spec.started_at = spec.running ? Date.now() : null;
             sporeTimerRender(el.id);
         },

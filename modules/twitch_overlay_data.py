@@ -208,7 +208,10 @@ async def _read_video(clip: str, me: str) -> str:
 
     rows = cl._rows(await cl._get("/clips/downloads", {"editor_id": me, "broadcaster_id": me, "clip_id": clip}))
     row = rows[0] if rows else {}
-    return str(row.get("landscape_download_url") or row.get("portrait_download_url") or "")
+    url = str(row.get("landscape_download_url") or row.get("portrait_download_url") or "")
+    if not url:
+        raise LookupError("Twitch has no video link for this clip yet")  # an error isn't kept: the next try asks again
+    return url
 
 
 def video_url(clip: Any) -> str:

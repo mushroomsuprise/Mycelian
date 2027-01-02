@@ -296,6 +296,7 @@
 <ul>
   <li><strong>Export</strong>: {{icon:more_horiz}} → <strong>Export…</strong> on a card, or <strong>Export folder…</strong> on a folder, saves a <code>.mycelian-connector</code> file to your Downloads folder. The notice has a <strong>Show in folder</strong> button. Run counts and webhook keys are never included.</li>
   <li><strong>Import</strong>: click {{icon:file_open}} next to <strong>New connector</strong> and pick the file. A preview lists what's inside. Imported connectors get new names if yours are already taken (<em>Hype (2)</em>), come in <strong>switched off</strong>, and get new webhook keys. A folder export comes back as a folder.</li>
+  <li>Connectors in the file that run or switch each other use the imported ones, not the ones you already have. If one runs or switches a connector that isn't in the file, the preview says so: pick another one in that action after importing.</li>
   <li>If the file has actions that run commands, write files, make web requests or press keys, Mycelian warns you and the button reads <strong>Import anyway</strong>. Only import files from people you trust, and check each connector before turning it on.</li>
   <li>Connectors with a trigger this version doesn't know are skipped, and unknown actions are left out; the preview says which.</li>
 </ul>
@@ -359,7 +360,7 @@
   <li>Use conditions to stop a connector firing on every chat line or every tiny cheer, and <strong>Cooldown</strong> to stop it firing again too soon.</li>
   <li>Several connectors can share a trigger. Each one checks its own conditions.</li>
   <li>Connectors with a <strong>Game hook</strong> action are skipped while that game hook is off or not attached.</li>
-  <li>Connectors that wait, make web requests or run commands run beside the others, so one slow connector never holds up the rest.</li>
+  <li>Connectors that wait, make web requests, run commands or hold keys for longer than a second run beside the others, so one slow connector never holds up the rest.</li>
   <li>If a saved connector can't be read (for example after going back to an older version), Mycelian keeps it untouched and tells you; it won't run until it can be read again, but it isn't deleted.</li>
 </ul>
 

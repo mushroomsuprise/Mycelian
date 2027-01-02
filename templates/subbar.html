@@ -232,6 +232,18 @@
             processTests: {{ProcessTests|tojson}}
         };
 
+        // Progress is kept in Mycelian's database, which every copy of this overlay reads, and in this
+        // browser for a computer that may not write there. The newest one counts.
+        var STATE_PATH = 'subbar/counters';
+        var OLD_STATE_KEY = 'subbar_state';
+        var isPreview = /[?&]__preview_token=/.test(window.location.search || '');
+        var defaults = { currentSubs: subbarData.currentSubs, goalSubs: subbarData.goalSubs, title: subbarData.title, message: subbarData.message };
+        var startValue = Number(defaults.currentSubs) || 0;  // the setting the shown progress started from
+        var stateTime = 0;        // when the progress last changed; 0: nothing saved yet
+        var stateLoaded = false;  // Mycelian has answered; nothing is saved before that
+        var early = 0;            // counted while waiting for that answer
+        var stateTimer = null;
+
         var animationInProgress = false;
         var subIndicatorTimeout = null;
         
@@ -248,6 +260,9 @@
                 return;
             }
             updateDisplay();
+            stateLoaded = false;
+            early = 0;
+            requestState();
         });
 
         socket.on('template_config_updated', function(data) {
@@ -256,6 +271,8 @@
         });
 
         socket.on('instant_alert', function(alertData) {
+            // Event simulator: Mycelian reloads this page when it is done, so nothing may be saved.
+            if (alertData && alertData.simulated) { window.mycelianSimulating = true; }
             if (!isEnabled) {
                 console.log('SubBar is disabled, skipping alert processing');
                 return;
@@ -410,7 +427,7 @@
             }
             
             var oldSubs = subbarData.currentSubs;
-            subbarData.currentSubs += subAmount;
+            changeSubs(subAmount);
             
             // Check if goal was reached
             var goalReached = oldSubs < subbarData.goalSubs && subbarData.currentSubs >= subbarData.goalSubs;
@@ -521,53 +538,101 @@
             }
         }
 
-        // Save subbar state to localStorage
+        // Save subbar state
         function saveSubbarState() {
-            var state = {
-                currentSubs: subbarData.currentSubs,
-                goalSubs: subbarData.goalSubs,
-                title: subbarData.title,
-                message: subbarData.message,
-                timestamp: Date.now()
-            };
-            localStorage.setItem('subbar_state', JSON.stringify(state));
+            if (window.mycelianSimulating || isPreview || !stateLoaded) { return; }
+            stateTime = Math.max(Date.now(), stateTime + 1);
+            var state = { currentSubs: subbarData.currentSubs, start: startValue, timestamp: stateTime };
+            try {
+                localStorage.setItem(STATE_PATH, JSON.stringify(state));
+                localStorage.removeItem(OLD_STATE_KEY);
+            } catch (e) {
+                console.warn('Progress not kept in this browser:', e);
+            }
+            socket.emit('set_data', { path: STATE_PATH, data: state });
+        }
+
+        // Ask Mycelian for the saved progress, again until it can be read
+        function requestState() {
+            clearTimeout(stateTimer);
+            socket.emit('get_data', { path: STATE_PATH });
+            stateTimer = setTimeout(function () {
+                if (!stateLoaded) { requestState(); }
+            }, 5000);
+        }
+
+        // Show saved progress when it is newer than what is shown
+        function takeState(state) {
+            if (!state || typeof state.currentSubs !== 'number' || !(Number(state.timestamp) > stateTime)) { return false; }
+            stateTime = Number(state.timestamp);
+            startValue = typeof state.start === 'number' ? state.start : Number(defaults.currentSubs) || 0;
+            subbarData.currentSubs = Math.max(0, state.currentSubs + early);
+            return true;
+        }
+
+        socket.on('get_data', function (reply) {
+            if (!reply || reply.path !== STATE_PATH || reply.error || stateLoaded) { return; }
+            stateLoaded = true;
+            var taken = takeState(reply);
+            var unsaved = early !== 0 || (!taken && stateTime > (Number(reply.timestamp) || 0));
+            early = 0;
+            if (unsaved) { saveSubbarState(); }
+            useStartValue();
+            updateDisplay();
+            // The page was reloaded while a full bar waited for its reset
+            if (settings.autoReset && subbarData.currentSubs >= subbarData.goalSubs) {
+                setTimeout(function () {
+                    if (subbarData.currentSubs >= subbarData.goalSubs) { resetSubbar(); }
+                }, settings.resetDelay * 1000);
+            }
+        });
+
+        // A changed start value starts the bar over; any other saved setting leaves the progress alone
+        function useStartValue() {
+            var configured = Number(defaults.currentSubs) || 0;
+            if (configured === startValue || (!stateLoaded && stateTime)) { return; }
+            startValue = configured;
+            subbarData.currentSubs = configured + early;
+            saveSubbarState();
+        }
+
+        function changeSubs(amount) {
+            if (!stateLoaded) { early += amount; }
+            subbarData.currentSubs = Math.max(0, subbarData.currentSubs + amount);
         }
 
         // Load subbar state from localStorage
         function loadSubbarState() {
+            if (isPreview) { return false; }
             try {
-                var saved = localStorage.getItem('subbar_state');
-                if (saved) {
-                    var state = JSON.parse(saved);
-                    // Load saved state (no expiration check)
-                    subbarData.currentSubs = state.currentSubs || subbarData.currentSubs;
-                    subbarData.goalSubs = state.goalSubs || subbarData.goalSubs;
-                    subbarData.title = state.title || subbarData.title;
-                    subbarData.message = state.message || subbarData.message;
-                    return true;
-                }
+                return takeState(JSON.parse(localStorage.getItem(STATE_PATH) || localStorage.getItem(OLD_STATE_KEY)));
             } catch (e) {
                 console.error('Error loading subbar state:', e);
             }
             return false;
         }
 
-        // Reset subbar to defaults
+        // Start over from the settings
         function resetSubbar() {
-            subbarData = {
-                currentSubs: {{DefaultCurrentSubs|tojson}},
-                goalSubs: {{DefaultGoal|tojson}},
-                title: {{DefaultTitle|tojson}},
-                message: {{DefaultMessage|tojson}}
-            };
-            
+            stateLoaded = true;
+            early = 0;
+            startValue = Number(defaults.currentSubs) || 0;
+            subbarData.currentSubs = startValue;
+            subbarData.goalSubs = defaults.goalSubs;
+            subbarData.title = defaults.title;
+            subbarData.message = defaults.message;
+
             updateDisplay();
             saveSubbarState();
         }
 
         // Update subbar data from server
         function updateSubbarData(data) {
-            if (typeof data.currentSubs === 'number') subbarData.currentSubs = data.currentSubs;
+            if (typeof data.currentSubs === 'number') {
+                subbarData.currentSubs = data.currentSubs;
+                stateLoaded = true;
+                early = 0;
+            }
             if (typeof data.goalSubs === 'number') subbarData.goalSubs = data.goalSubs;
             if (data.title) subbarData.title = data.title;
             if (data.message) subbarData.message = data.message;
@@ -645,7 +710,7 @@
                     titleElement.style.color = config.TitleColor;
                 }
                 if (config.DefaultTitle !== undefined) {
-                    subbarData.title = config.DefaultTitle;
+                    subbarData.title = defaults.title = config.DefaultTitle;
                 }
             }
 
@@ -661,7 +726,7 @@
                     messageElement.style.color = config.MessageColor;
                 }
                 if (config.DefaultMessage !== undefined) {
-                    subbarData.message = config.DefaultMessage;
+                    subbarData.message = defaults.message = config.DefaultMessage;
                 }
             }
 
@@ -693,25 +758,23 @@
             }
 
             // Apply background settings
-            if (config.EnableBackground) {
-                subbarContainer.style.backgroundColor = config.BackgroundColor || 'rgba(0,0,0,0.5)';
-                subbarContainer.style.padding = (config.BackgroundPadding || 10) + 'px';
-                subbarContainer.style.borderRadius = (config.BackgroundBorderRadius || 5) + 'px';
-                if (config.BackgroundOpacity !== undefined) {
-                    subbarContainer.style.opacity = config.BackgroundOpacity;
-                }
-            } else {
-                subbarContainer.style.backgroundColor = 'transparent';
-                subbarContainer.style.padding = '0';
-                subbarContainer.style.borderRadius = '0';
+            if (config.ContainerBG) {
+                subbarContainer.style.background = config.ContainerBG;
+            }
+            if (config.ContainerPadding !== undefined) {
+                subbarContainer.style.padding = config.ContainerPadding + 'px';
+            }
+            if (config.ContainerRadius !== undefined) {
+                subbarContainer.style.borderRadius = config.ContainerRadius + 'px';
             }
 
             // Apply sub bar settings
             if (config.DefaultCurrentSubs !== undefined) {
-                subbarData.currentSubs = config.DefaultCurrentSubs;
+                defaults.currentSubs = config.DefaultCurrentSubs;
+                useStartValue();
             }
             if (config.DefaultGoal !== undefined) {
-                subbarData.goalSubs = config.DefaultGoal;
+                subbarData.goalSubs = defaults.goalSubs = config.DefaultGoal;
             }
 
             // Apply multiplier settings

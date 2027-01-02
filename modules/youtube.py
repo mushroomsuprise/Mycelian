@@ -104,6 +104,9 @@ _LIVE_CHAT_ERROR_BACKOFF_SEC = 5.0
 _LIVE_CHAT_ENDED = object()
 # YouTube no longer knows this chat. That isn't proof the stream ended, so look it up again.
 _LIVE_CHAT_LOST = object()
+# Chat is turned off for the stream, which goes on.
+_LIVE_CHAT_OFF = object()
+_LIVE_CHAT_OFF_TEXT = "Live, chat is turned off"
 _LIVE_UNREACHABLE = "Can't reach YouTube"
 # After a video check in which no channel answered, try again this soon.
 _VIDEO_RETRY_SEC = 300.0
@@ -118,6 +121,8 @@ _YOUTUBE_VIDEO_PERSIST_FIELDS = (
     "last_updated",
 )
 _SEEN_MESSAGE_IDS_MAX = 5000
+# How long a message Mycelian posted may take to come back with a chat poll.
+_OWN_MESSAGE_SEC = 120.0
 
 
 class _YouTubeOAuthTCPServer(socketserver.TCPServer):
@@ -276,6 +281,55 @@ def _is_youtube_chat_overlay_enabled() -> bool:
         return False
 
 
+class _OwnMessages:
+    """Chat messages this app posted; YouTube sends them back with the next poll.
+
+    Without a bot account they come from the channel itself, so the author doesn't tell them
+    from what the streamer types.
+    """
+
+    def __init__(self) -> None:
+        self._lock = HubSafeLock()
+        self._ids: Dict[str, float] = {}
+        self._texts: list[Tuple[str, float]] = []
+
+    def sending(self, text: str) -> None:
+        """Called before the request: a poll can bring the message before the send has answered."""
+        now = time.time()
+        with self._lock:
+            self._texts = [(t, at) for t, at in self._texts if now - at < _OWN_MESSAGE_SEC]
+            self._texts.append((" ".join(text.split()), now))
+
+    def posted(self, response: Any) -> None:
+        """Keep the id YouTube gave the message."""
+        try:
+            msg_id = str((response.json() or {}).get("id") or "")
+        except Exception:
+            return  # the text still tells
+        now = time.time()
+        with self._lock:
+            self._ids = {k: at for k, at in self._ids.items() if now - at < 3600.0}
+            if msg_id:
+                self._ids[msg_id] = now
+
+    def take_id(self, msg_id: str) -> bool:
+        with self._lock:
+            return self._ids.pop(msg_id, None) is not None
+
+    def take_text(self, text: str) -> bool:
+        """Forget one sent message with this text; False when there is none (any more)."""
+        key, now = " ".join(text.split()), time.time()
+        with self._lock:
+            for entry in self._texts:
+                if entry[0] == key and now - entry[1] < _OWN_MESSAGE_SEC:
+                    self._texts.remove(entry)
+                    return True
+        return False
+
+
+_own_messages = _OwnMessages()
+
+
 class YouTubeClient:
     """
     YouTube Data API v3 client for fetching channel information and latest videos,
@@ -302,6 +356,10 @@ class YouTubeClient:
         # Why the last _oauth_get returned None: "" (it didn't), "error", "not_found", "bad_page".
         self._oauth_failure = ""
         self._video_update_failed = False
+        self._status_before_quota = ""
+        # True from "stream online" to "stream offline", whatever the status text says meanwhile.
+        self._on_air = False
+        self._live_without_chat = False
 
         # Load existing data from state manager
         self.load_youtube_data()
@@ -722,6 +780,9 @@ class YouTubeClient:
                     if error.get("reason") == "quotaExceeded":
                         # Set quota error expiration to 1 hour from now
                         self._quota_exceeded_until = time.time() + 3600
+                        status = self.youtube_data.connection_status or ""
+                        if self.is_connected and not status.startswith("Quota Exceeded"):
+                            self._status_before_quota = status
                         self.update_field(
                             "connection_status", "Quota Exceeded (retry in 1 hour)"
                         )
@@ -1070,6 +1131,7 @@ class YouTubeClient:
             # Track all latest videos to find the global latest
             all_videos = []
             updated_channels = 0
+            answered = False
 
             for channel_url in channel_urls:
                 try:
@@ -1109,6 +1171,7 @@ class YouTubeClient:
                             f"Failed to get latest video for channel: {channel_url}"
                         )
                         continue
+                    answered = True
 
                     # Build exclusion set for this channel
                     excluded_ids = self._get_excluded_video_ids(channel_id)
@@ -1227,6 +1290,11 @@ class YouTubeClient:
                     logger.debug("Global latest YouTube video unchanged")
 
             self._video_update_failed = updated_channels == 0 and not self.is_quota_blocked()
+            if (answered and not self.is_quota_blocked()
+                    and (self.youtube_data.connection_status or "").startswith("Quota Exceeded")):
+                # authenticate() is skipped while connected, so nothing else takes the text away.
+                self.update_field("connection_status", self._status_before_quota
+                                  or f"Connected ({len(channel_urls)} channels)")
             if updated_channels == 0:
                 logger.warning("Failed to update video data for any channels")
 
@@ -1525,16 +1593,19 @@ class YouTubeClient:
             return self._refresh_bot_token()
 
     def _refresh_bot_token(self) -> bool:
+        used_token = self.youtube_data.bot_refresh_token or ""
         try:
             response = requests.post(YOUTUBE_OAUTH_TOKEN_URL, data={
                 "grant_type": "refresh_token",
-                "refresh_token": self.youtube_data.bot_refresh_token,
+                "refresh_token": used_token,
                 "client_id": self.youtube_data.oauth_client_id,
                 "client_secret": self.youtube_data.oauth_client_secret,
             }, timeout=15)
             if response.status_code != 200:
                 logger.warning("YouTube bot token refresh failed: %s %s", response.status_code, response.text[:200])
                 return False
+            if (self.youtube_data.bot_refresh_token or "") != used_token:
+                return False  # disconnected while Google answered: don't bring the tokens back
             token_data = response.json()
             expires_in = int(token_data.get("expires_in", 3600))
             self.update_field("bot_access_token", token_data.get("access_token", ""))
@@ -1569,24 +1640,37 @@ class YouTubeClient:
             timeout=15,
         )
         if response.status_code in (200, 201):
+            _own_messages.posted(response)
             return True, response.status_code
         logger.error("YouTube live chat insert failed: %s %s", response.status_code, response.text[:300])
         return False, response.status_code
 
+    def _is_own_message(self, msg_id: str, user_id: str, is_owner: bool, text: str) -> bool:
+        """True for a chat message this app posted (from the bot account or as the channel)."""
+        bot_id = (getattr(self.youtube_data, "bot_channel_id", "") or "").strip()
+        if _own_messages.take_id(msg_id) or (bot_id and user_id == bot_id):
+            _own_messages.take_text(text)
+            return True
+        own_channel = (getattr(self.youtube_data, "oauth_channel_id", "") or "").strip()
+        nameless_bot = self.has_bot_tokens() and not bot_id  # its channel couldn't be looked up
+        if is_owner or nameless_bot or (own_channel and user_id == own_channel):
+            return _own_messages.take_text(text)
+        return False
+
     def disconnect_oauth(self) -> None:
         """Clear OAuth tokens (keeps client id/secret). Live loop keeps idling."""
-        self.update_field("access_token", "")
-        self.update_field("refresh_token", "")
-        self.update_field("token_expiry", "")
-        self.update_field("oauth_channel_id", "")
-        self.update_field("oauth_channel_title", "")
-        self.update_field("live_chat_status", "Not authorized")
+        # clear_fields: the usual setters keep a stored token when given a blank one.
+        fields = {"access_token": "", "refresh_token": "", "token_expiry": "", "oauth_channel_id": "",
+                  "oauth_channel_title": "", "live_broadcast_id": "", "live_chat_status": "Not authorized"}
+        for name, value in fields.items():
+            setattr(self.youtube_data, name, value)
+        state_manager.clear_fields("youtube_data", fields)
+        self._on_air = False
         self._live_chat_id = None
         self._live_page_token = None
         self._live_bootstrap_done = False
         self._seen_message_ids.clear()
         self._seen_message_id_order.clear()
-        state_manager.save_changes()
         logger.info("Disconnected YouTube OAuth")
 
     def _parse_token_expiry(self) -> Optional[datetime]:
@@ -1658,6 +1742,8 @@ class YouTubeClient:
                     )
                 return False
 
+            if (self.youtube_data.refresh_token or "").strip() != refresh_token:
+                return False  # disconnected while Google answered: don't bring the tokens back
             token_data = response.json()
             access_token = token_data.get("access_token", "")
             expires_in = int(token_data.get("expires_in", 3600))
@@ -1722,7 +1808,8 @@ class YouTubeClient:
                         return None
                     if "liveChatEnded" in reasons or "liveChatDisabled" in reasons:
                         self._oauth_failure = ""
-                        return {"__live_chat_ended__": True}
+                        ended = "liveChatEnded" in reasons
+                        return {"__live_chat_ended__" if ended else "__live_chat_off__": True}
                 except Exception:
                     pass
                 logger.error(
@@ -1782,15 +1869,22 @@ class YouTubeClient:
     def start_live_chat_monitoring(self) -> None:
         if self._live_running:
             return
+        # "Live" from before a restart. The first answer from YouTube says whether it still is.
+        self._on_air = self.youtube_data.live_chat_status == "Live" or bool(self.youtube_data.live_broadcast_id)
         if not self.should_run_live_chat():
+            # Nothing to do until the user signs in or turns live chat on; see ensure_live_chat.
             if not self.has_oauth_tokens():
                 self.update_field("live_chat_status", "Not authorized")
+            elif self.youtube_data.live_chat_status == "Live":
+                self.update_field("live_chat_status", "Offline")
+            if self._on_air:
+                self._tell_discord_offline()
+                self._set_on_air(False)
             return
         self._live_running = True
         logger.info("Started YouTube live chat monitoring loop")
         errors = Backoff(_LIVE_CHAT_ERROR_BACKOFF_SEC, _LIVE_OFFLINE_BACKOFF_SEC)
-        # YouTube lost our chat mid-stream; the next lookup says whether the stream is over.
-        lost_while_live = False
+        from_last_run = self._on_air and not self._live_chat_id
         while self._live_running:
             try:
                 if self.is_quota_blocked():
@@ -1815,29 +1909,46 @@ class YouTubeClient:
                         self._live_sleep(errors.next())
                         continue
                     errors.reset()
+                    if not chat_id and self._on_air and self._live_without_chat:
+                        # The announced stream goes on, without a chat to read.
+                        from_last_run = False
+                        self._sample_statistics()
+                        self.update_field("live_chat_status", _LIVE_CHAT_OFF_TEXT)
+                        self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
+                        continue
                     if not chat_id:
                         self._sample_statistics()
                         self.update_field("live_chat_status", "Offline")
-                        if lost_while_live:
-                            lost_while_live = False
+                    known = self.youtube_data.live_broadcast_id
+                    if self._on_air and (not chat_id or (known and self._live_video_id not in ("", known))):
+                        # That stream is over (and another may have begun).
+                        self._set_on_air(False)
+                        if from_last_run:
+                            # It ended while Mycelian was closed: too late to react to, but Discord
+                            # must not wait for its end before it announces the next one.
+                            self._tell_discord_offline()
+                        else:
                             self._announce_stream_offline()
+                    from_last_run = False
+                    if not chat_id:
                         self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
                         continue
                     self._live_chat_id = chat_id
                     self._live_page_token = None
                     self._live_bootstrap_done = False
-                    self.update_field("live_chat_status", "Live")
+                    if prev_status != _LIVE_CHAT_OFF_TEXT:  # then the next poll says if chat is back
+                        self.update_field("live_chat_status", "Live")
                     logger.info("YouTube live chat discovered: %s", chat_id)
-                    announced, lost_while_live = lost_while_live, False
-                    # "Live" may be left from before a restart: then there is no online event to
-                    # tell that the stream still runs.
+                    was_on_air = self._on_air
+                    self._set_on_air(True)
+                    # After a restart in mid-stream there is no online event to tell that it still runs.
                     try:
                         from .stream_sessions import get_stream_sessions
 
                         get_stream_sessions().platform_live("youtube")
                     except Exception:
                         logger.debug("Stream tracking hook failed", exc_info=True)
-                    if prev_status != "Live" and not announced:
+                    if not was_on_air:
                         try:
                             from . import discord_service
 
@@ -1851,10 +1962,10 @@ class YouTubeClient:
 
                 interval_ms = self._poll_live_chat_once()
                 if interval_ms is _LIVE_CHAT_ENDED:
-                    # Ended — rediscover
-                    was_live = (
-                        getattr(self.youtube_data, "live_chat_status", "") or ""
-                    ) == "Live"
+                    # Ended — rediscover. Not judged by the status text: a used-up quota or a
+                    # failed refresh changes that in mid-stream.
+                    was_live = self._on_air
+                    self._set_on_air(False)
                     self._live_chat_id = None
                     self._live_page_token = None
                     self._live_bootstrap_done = False
@@ -1862,10 +1973,15 @@ class YouTubeClient:
                     if was_live:
                         self._announce_stream_offline()
                     self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
+                elif interval_ms is _LIVE_CHAT_OFF:
+                    # No end of the stream: look again now and then, until chat is back or it ends.
+                    self._live_chat_id = None
+                    self._sample_statistics()
+                    self.update_field("live_chat_status", _LIVE_CHAT_OFF_TEXT)
+                    self._live_sleep(_LIVE_OFFLINE_BACKOFF_SEC)
                 elif interval_ms is _LIVE_CHAT_LOST:
                     logger.warning("YouTube live chat not found; looking for it again")
                     self._live_chat_id = None
-                    lost_while_live = True
                     self._live_sleep(errors.next())
                 elif interval_ms is None:
                     self._live_sleep(errors.next())
@@ -1885,13 +2001,23 @@ class YouTubeClient:
 
         logger.info("Stopped YouTube live chat monitoring loop")
 
-    def _announce_stream_offline(self) -> None:
+    def _set_on_air(self, on_air: bool) -> None:
+        """Remember (also for after a restart) which stream was announced, "" for none."""
+        self._on_air = on_air
+        broadcast = self._live_video_id if on_air else ""
+        if self.youtube_data.live_broadcast_id != broadcast:
+            self.update_field("live_broadcast_id", broadcast)
+
+    def _tell_discord_offline(self) -> None:
         try:
             from . import discord_service
 
             discord_service.notify_platform_offline("youtube")
         except Exception:
             logger.debug("Discord YouTube offline hook failed", exc_info=True)
+
+    def _announce_stream_offline(self) -> None:
+        self._tell_discord_offline()
         self._emit_stream_state("youtube_stream_offline")
 
     def stop_live_chat_monitoring(self) -> None:
@@ -1953,7 +2079,9 @@ class YouTubeClient:
             self._oauth_failure = ""
 
     def _discover_active_live_chat_id(self) -> Optional[str]:
+        """The chat of the running stream. ``_live_without_chat`` tells that there is a stream but no chat."""
         self._oauth_failure = ""
+        self._live_without_chat = False
         data = self._oauth_get(
             "liveBroadcasts",
             {
@@ -1966,13 +2094,16 @@ class YouTubeClient:
         )
         if not data or data.get("__live_chat_ended__"):
             return None
-        items = data.get("items") or []
+        # With several streams on, keep to the one already announced.
+        known = self.youtube_data.live_broadcast_id
+        items = sorted(data.get("items") or [], key=lambda i: not known or str(i.get("id") or "") != known)
         for item in items:
             snippet = item.get("snippet") or {}
             chat_id = snippet.get("liveChatId")
             if chat_id:
                 self._live_video_id = str(item.get("id") or "")
                 return chat_id
+        self._live_without_chat = any(not known or str(i.get("id") or "") == known for i in items)
         return None
 
     def _poll_live_chat_once(self) -> Optional[int]:
@@ -1980,7 +2111,8 @@ class YouTubeClient:
         Poll liveChatMessages once.
 
         Returns pollingIntervalMillis on success, _LIVE_CHAT_ENDED when the chat ended,
-        _LIVE_CHAT_LOST when YouTube doesn't know the chat, or None on any other error.
+        _LIVE_CHAT_LOST when YouTube doesn't know the chat, _LIVE_CHAT_OFF when it is turned off,
+        or None on any other error.
         """
         if not self._live_chat_id:
             return None
@@ -2006,6 +2138,8 @@ class YouTubeClient:
         # The caller sets "Offline" (it checks the previous status for the offline hook).
         if data.get("__live_chat_ended__"):
             return _LIVE_CHAT_ENDED
+        if data.get("__live_chat_off__"):
+            return _LIVE_CHAT_OFF
 
         next_token = data.get("nextPageToken")
         if next_token:
@@ -2141,6 +2275,13 @@ class YouTubeClient:
         if not self._live_chat_id:
             logger.warning("Cannot send YouTube chat: no active liveChatId")
             return False
+        _own_messages.sending(message)
+        sent = self._post_live_chat_message(message)
+        if not sent:
+            _own_messages.take_text(message)
+        return sent
+
+    def _post_live_chat_message(self, message: str) -> bool:
         if self._uses_bot():
             try:
                 if self.ensure_valid_bot_token():
@@ -2174,6 +2315,7 @@ class YouTubeClient:
                 timeout=15,
             )
             if response.status_code in (200, 201):
+                _own_messages.posted(response)
                 logger.info("Sent YouTube live chat message")
                 return True
             logger.error(
@@ -2208,14 +2350,13 @@ class YouTubeClient:
         if _is_youtube_chat_overlay_enabled():
             payloads["overlay_chat"] = {"msg": overlay_msg}
         item_id = str(item.get("id") or "")
-        bot_id = (getattr(self.youtube_data, "bot_channel_id", "") or "").strip()
-        if bot_id and user_id == bot_id:
+        author = item.get("authorDetails") or {}
+        if self._is_own_message(item_id, str(user_id or ""), bool(author.get("isChatOwner")), message):
             # The bot's own reply: shown in chat, but no commands, events or connectors.
             self._publish("chat", item_id, username, payloads, user_id=user_id, message=message)
             return
 
         payloads["stats"] = chat_stat_calls(username, message, platform="youtube", user_id=str(user_id or ""))
-        author = item.get("authorDetails") or {}
         payloads["connector"] = {"events": [
             EventData.from_youtube_chat(username=username, message=message, user_id=user_id)
         ]}
@@ -2634,6 +2775,26 @@ def _register_youtube_poll_message(poll_msg: Dict[str, Any]) -> None:
         logger.error("YouTube poll vote failed: %s", poll_error, exc_info=True)
 
 
+_live_start_lock = HubSafeLock()
+
+
+def _start_live_thread() -> None:
+    global youtube_live_thread
+    with _live_start_lock:
+        if youtube_client is None or (youtube_live_thread is not None and youtube_live_thread.is_alive()):
+            return
+        youtube_live_thread = threading.Thread(
+            target=youtube_client.start_live_chat_monitoring, daemon=True
+        )
+        youtube_live_thread.start()
+
+
+def ensure_live_chat() -> None:
+    """Start reading live chat if it is set up now. Its thread ends at start-up when it isn't."""
+    if is_running and youtube_client is not None and youtube_client.should_run_live_chat():
+        _start_live_thread()
+
+
 # Module-level functions
 def initialize_youtube():
     """Initialize the YouTube client"""
@@ -2678,7 +2839,7 @@ def should_auto_initialize() -> bool:
 
 def start_youtube_service():
     """Start the YouTube service in a background thread"""
-    global youtube_thread, youtube_live_thread, is_running, youtube_client
+    global youtube_thread, is_running, youtube_client
 
     if is_running:
         logger.warning("YouTube service already running")
@@ -2707,10 +2868,7 @@ def start_youtube_service():
         youtube_thread.start()
 
         # Separate live chat poller (OAuth); harmless if not authorized
-        youtube_live_thread = threading.Thread(
-            target=youtube_client.start_live_chat_monitoring, daemon=True
-        )
-        youtube_live_thread.start()
+        _start_live_thread()
 
         is_running = True
 
@@ -2798,7 +2956,10 @@ def trigger_youtube_oauth_flow() -> bool:
     # Ensure latest credentials from state + api_credentials.json
     youtube_client.load_youtube_data()
     youtube_client._sync_oauth_client_credentials(persist=True)
-    return youtube_client.start_oauth_flow_with_server()
+    signed_in = youtube_client.start_oauth_flow_with_server()
+    if signed_in:
+        ensure_live_chat()
+    return signed_in
 
 
 def disconnect_youtube_oauth() -> None:
@@ -2814,12 +2975,12 @@ def restart_youtube_live_chat_if_needed() -> None:
     """
     Ensure the live chat loop is running after settings/OAuth changes.
 
-    The loop is already started with the service; this reloads data so the
-    next iteration picks up new tokens / enable flags.
+    A running loop picks up new tokens / enable flags with its next iteration.
     """
     if not youtube_client:
         return
     youtube_client.load_youtube_data()
+    ensure_live_chat()
 
 
 def connect_youtube_bot() -> Tuple[bool, str]:

@@ -421,6 +421,20 @@ def test_evaluate_age_styles():
     assert _ev({"kind": "age", "params": {"date": "{d}", "style": "days"}}, future) == "0"
 
 
+@pytest.mark.parametrize("born, years", [
+    ("2007-01-04", "19"), ("2007-01-01", "20"), ("2006-12-31", "20"), ("2026-01-02", "0"), ("2027-01-05", "0"),
+])
+def test_years_follow_the_calendar(monkeypatch, born, years):
+    """Counted in days of 365, someone turned 20 a few days before their birthday."""
+    class NewYear(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 1, 12, 0)
+
+    monkeypatch.setattr(ccv, "datetime", NewYear)
+    assert _ev({"kind": "age", "params": {"date": born, "style": "years"}}) == years
+
+
 def test_evaluate_age_errors():
     assert _ev({"kind": "age", "params": {"date": "{nope}"}}) == ""
     with pytest.raises(ValueError, match="Choose a date"):

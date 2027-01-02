@@ -303,6 +303,14 @@ def is_browser(app: str) -> bool:
     return any(part in app.lower() for part in BROWSERS)
 
 
+def same_song(a: Optional[Tuple[str, str]], b: Optional[Tuple[str, str]]) -> bool:
+    """Whether two (title, artist) name one song: one source lists every artist, another only the first."""
+    if not a or not b:
+        return False
+    (title, artist), (title_b, artist_b) = (tuple(part.strip().casefold() for part in song) for song in (a, b))
+    return title == title_b and (artist in artist_b or artist_b in artist)
+
+
 def choose(tracks: List[Track], skip_browsers: bool = False, last_app: str = "") -> Optional[Track]:
     """The song to show: one that is playing, from the same player as before when there are several."""
     usable = [t for t in tracks if t.title.strip() and not (skip_browsers and is_browser(t.app))]
@@ -542,7 +550,7 @@ class SystemMedia(StoredState):
         if playing:
             song = (data["track_name"], data["artist_name"])
             before, self._song = self._song, song
-            if before is not None and before != song:
+            if before is not None and not same_song(before, song):
                 self._emit_song_changed(data)
 
     @staticmethod

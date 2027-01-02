@@ -60,7 +60,7 @@ def test_load_config_files_keeps_dirty_selection(env, monkeypatch):
 
 
 def test_load_config_files_rereads_clean_selection(env, monkeypatch):
-    parser = FakeParser({"b": {"elements": []}})
+    parser = FakeParser({"b": {"elements": [{"type": "number", "id": "X", "value": 2}]}})
     parser.invalidate_cache = lambda name=None: (_ for _ in ()).throw(RuntimeError("cache"))
     monkeypatch.setattr(cs, "_apply_config_selection", lambda n, p, c: None)
     monkeypatch.setattr(cs, "_active_config_name", "b")
@@ -68,7 +68,7 @@ def test_load_config_files_rereads_clean_selection(env, monkeypatch):
     cs._disk_baselines["b"] = {"X": 1}
     cs._preview_route_cache["b"] = "old"
     cs.load_config_files(parser, FakeSelect(), object())
-    assert "b" not in cs.form_data_store and "b" not in cs._disk_baselines
+    assert cs._build_form_data("b", parser.load_config("b")) == {"X": 2} and cs._disk_baselines["b"] == {"X": 2}
     assert cs._preview_route_cache == {}
 
 
@@ -334,7 +334,7 @@ def test_render_config_ui_keeps_baseline_and_edits(env):
         cs.render_config_ui(parser, "t", holder["c"])
 
     async def check(user):
-        assert "t" not in cs._disk_baselines  # not fresh from disk: no baseline recorded
+        assert cs._disk_baselines["t"] == {"T0": "v0"}  # what the file has, so the edit counts as unsaved
         inp = next(e for e in holder["c"].descendants() if isinstance(e, ui.input))
         assert inp.value == "edited"
 

@@ -112,13 +112,11 @@ def _cached_options(name: str, load: Callable[[], Dict[str, str]]) -> Dict[str, 
     return dict(opts)
 
 
-def _audio_device_options(_cfg: dict) -> Dict[str, str]:
-    def load() -> Dict[str, str]:
-        from ..audio_targets import get_available_audio_devices
+def _audio_device_options(cfg: dict) -> Dict[str, str]:
+    from ..audio_targets import get_available_audio_devices, with_saved_device
 
-        return get_available_audio_devices()
-
-    return _cached_options("audio_devices", load) or {"": "Default device"}
+    devices = _cached_options("audio_devices", get_available_audio_devices) or {"": "Default device"}
+    return with_saved_device(devices, str((cfg or {}).get("target_device") or ""))
 
 
 def _audio_app_options(_cfg: dict) -> Dict[str, str]:
@@ -823,6 +821,11 @@ def json_error(text: Any, context: Optional[dict] = None) -> str:
 _VARIABLE_NAME = re.compile(r"[A-Za-z0-9_]+")
 
 
+def _bare_variable(typed: Any) -> str:
+    """A global variable's name without "global." in front."""
+    return re.sub(r"^global\.", "", str(typed or "").strip(), flags=re.IGNORECASE)
+
+
 def _weights_problems(cfg: dict) -> List[str]:
     text = str(cfg.get("weights") or "").strip()
     if not text:
@@ -856,7 +859,7 @@ def config_problems(action_type: Optional[str], cfg: dict) -> List[str]:
         problems.append("Type a new greeting or choose to turn it on or off.")
     if action_type in ("set_variable", "change_counter", "delete_variable"):
         name = str(cfg.get("variable") or "").strip()
-        if name and not _VARIABLE_NAME.fullmatch(name.removeprefix("global.")):
+        if name and not _VARIABLE_NAME.fullmatch(_bare_variable(name)):
             problems.append("The variable name can only use letters, digits and _.")
     if action_type == "logic_random":
         problems.extend(_weights_problems(cfg))
@@ -1100,12 +1103,12 @@ def summarize(action_type: Optional[str], cfg: dict, render: Callable[[str], str
         weights = str(c.get("weights") or "").strip()
         return f"One of the next {n}" + (f" · chances {weights}" if weights else "")
     if action_type == "set_variable":
-        return f"global.{c.get('variable') or '?'} = {_quote(render(str(c.get('value') or '')), 40) or '“”'}"
+        return f"global.{_bare_variable(c.get('variable')) or '?'} = {_quote(render(str(c.get('value') or '')), 40) or '“”'}"
     if action_type == "change_counter":
         op = c.get("operation") or "add"
         amount = render(str(c.get("amount") or "1"))
         verb = {"add": f"+{amount}", "subtract": f"−{amount}", "reset": "reset to 0"}.get(op, op)
-        return f"global.{c.get('variable') or '?'} {verb}"
+        return f"global.{_bare_variable(c.get('variable')) or '?'} {verb}"
     if action_type in ("twitch_shoutout", "twitch_raid"):
         verb = "Shoutout to" if action_type == "twitch_shoutout" else "Raid"
         return f"{verb} {render(c.get('target') or '')}".strip()

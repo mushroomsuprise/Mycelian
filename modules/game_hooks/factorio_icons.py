@@ -11,7 +11,7 @@ import time
 from io import BytesIO
 from typing import Dict, Optional, Tuple
 
-from .factorio_hook import find_factorio_pid, parse_read_data_path, process_exe_path, resolve_data_dir
+from .factorio_hook import find_data_dir, find_factorio_pid, parse_read_data_path, process_exe_path
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def resolve_game_data_root(exe_path: Optional[str] = None) -> Optional[str]:
         )
         if exe_dir.replace("\\", "/").endswith("Contents/MacOS"):
             candidates.insert(0, os.path.join(exe_dir, "..", "data"))
-    data_dir = resolve_data_dir(exe_path=exe_path)
+    data_dir = find_data_dir(exe_path)
     if data_dir:
         log_path = os.path.join(data_dir, "factorio-current.log")
         if os.path.isfile(log_path):

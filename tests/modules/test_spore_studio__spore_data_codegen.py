@@ -366,7 +366,7 @@ def test_collectors():
         {"type": "image", "id": "i2", "src_mode": "from_counter", "counter_src": "bad"},
         {"type": "image", "id": "i3"},
         {"type": "progress_bar", "id": "p", "progress_source": {"counter_id": "c"}},
-        {"type": "progress_bar", "id": "p0", "progress_source": {}},  # bound to nothing: skipped
+        {"type": "progress_bar", "id": "p0", "progress_source": {}},  # no counter: filled by rules
         {"type": "progress_bar", "id": "pm", "progress_source": {"max_kind": "counter"}},
         {"type": "progress_bar", "id": "p2"},
         {"type": "clock", "id": "k"},
@@ -375,7 +375,7 @@ def test_collectors():
     ]
     assert [e["id"] for e, _ in sdc._collect_counters(els)] == ["c"]
     assert [e["id"] for e, _ in sdc._collect_counter_images(els)] == ["i"]
-    assert [e["id"] for e in sdc._collect_progress_bars(els)] == ["p", "pm"]
+    assert [e["id"] for e in sdc._collect_progress_bars(els)] == ["p", "p0", "pm", "p2"]
     assert [e["id"] for e in sdc._collect_clocks(els)] == ["k"]
     assert [e["id"] for e in sdc._collect_timers(els)] == ["t"]
     displays = sdc._collect_displays(els)
@@ -440,7 +440,8 @@ def test_compile_counter_images():
     rows = _line(js, "window.__sporeCounterImages.push(")
     first = json.loads(_render(rows[0])[len("window.__sporeCounterImages.push("):-2])
     assert first == {"elementId": "img", "counter_id": "c_1", "default_src": "/a.png",
-                     "ranges": [{"min": 0, "max": 5, "src": "/low.png"}, {"min": 0, "max": 0, "src": "/mid.png"}],
+                     "ranges": [{"min": 0, "max": 5, "src": "/low.png"}, {"min": 0, "max": 0, "src": "/mid.png"},
+                                {"min": 6, "max": 6, "src": ""}],
                      "range_transition": {"enabled": True, "type": "slide", "duration_ms": 400,
                                           "easing": "ease-out"}}
     assert "img_range_1_src" in rows[0]
@@ -701,3 +702,32 @@ def test_compile_includes_transforms():
 
 def test_compile_spore_data_css():
     assert sdc.compile_spore_data_css() == ""
+
+
+def test_counter_image_ranges_follow_their_source_settings_fields():
+    from modules.spore_studio import template_codegen as tc
+
+    model = {"template_name": "t", "elements": [
+        {"type": "image", "id": "pic", "src_mode": "from_counter", "counter_src": {"counter_id": "c", "ranges": [
+            {"min": 0, "max": 9, "src": ""}, {"min": 10, "max": 99, "src": "/hi.png"}]}}]}
+    _html, config = tc.compile_model(model)
+    fields = {e["id"]: e.get("value") for e in config["elements"] if "id" in e}
+    js = sdc.compile_spore_data_features(model)
+    push = _line(js, "window.__sporeCounterImages.push(")[0]
+    cut = len("window.__sporeCounterImages.push(")
+    assert json.loads(_render(push, **fields)[cut:-2])["ranges"] == [
+        {"min": 0, "max": 9, "src": ""}, {"min": 10, "max": 99, "src": "/hi.png"}]
+    fields.update(pic_range_0_src="/lo.png", pic_range_1_min=50, pic_range_1_max=60)
+    assert json.loads(_render(push, **fields)[cut:-2])["ranges"] == [
+        {"min": 0, "max": 9, "src": "/lo.png"}, {"min": 50, "max": 60, "src": "/hi.png"}]
+
+
+def test_a_bar_without_a_counter_keeps_its_max_and_near_goal_effect():
+    model = {"elements": [
+        {"type": "progress_bar", "id": "bar", "progress_source": {"counter_id": "", "max_kind": "fixed", "max": 500},
+         "props": {"near_goal_threshold": 80, "near_goal_effect": "shimmer"}}]}
+    push = _line(sdc.compile_spore_data_features(model), "window.__sporeProgressBars.push(")[0]
+    cut = len("window.__sporeProgressBars.push(")
+    bar = json.loads(_render(push)[cut:-2])
+    assert (bar["counter_id"], bar["max"], bar["near_goal_threshold"], bar["near_goal_effect"]) == ("", 500, 80, "shimmer")
+    assert json.loads(_render(push, bar_max=200)[cut:-2])["max"] == 200

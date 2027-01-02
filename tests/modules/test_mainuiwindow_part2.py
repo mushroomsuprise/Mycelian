@@ -40,9 +40,7 @@ class FakeSettingsUI:
     def __init__(self, log):
         self.log = log
         self.unsaved = False
-        self.tabs = {"Twitch": SimpleNamespace(dirty=False, discard=lambda: log.append("discard Twitch")),
-                     "OBS": SimpleNamespace(dirty=True, discard=lambda: log.append("discard OBS")),
-                     "None": None}
+        self.tabs = {"Twitch": SimpleNamespace(), "OBS": SimpleNamespace(), "None": None}
         self._tabs_by_name = self.tabs
         self.save_raises = False
         self.save_clears = True
@@ -53,6 +51,9 @@ class FakeSettingsUI:
 
     def _tab_is_dirty(self, name):
         return self.unsaved and name == "OBS"
+
+    def discard_unsaved_tabs(self):
+        self.log.append("discard OBS")
 
     def save_tab(self, name):
         self.log.append(f"save {name}")

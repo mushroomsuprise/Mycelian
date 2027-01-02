@@ -264,3 +264,188 @@ def test_live_appid_needs_a_connected_poller_with_public_achievements():
     assert steam_sync._live_appid(SimpleNamespace()) is None
     data.achievements_private = True
     assert steam_sync._live_appid(SimpleNamespace(connected=True, steam_data=data)) is None
+
+
+# --------------------------------------------------------------------------- what counts as already known
+
+PRIVATE = {"has_achievements": True, "private": True, "total": 0, "unlocked": {}}
+
+
+def kinds(events):
+    return [e.kind for e in events]
+
+
+def many(n):
+    return [f"a{i:02d}" for i in range(n)]
+
+
+def live(total, names):
+    return [{"api_name": n, "name": n.upper(), "achieved": i < len(names), "unlock_time": i + 1}
+            for i, n in enumerate([*names, *(f"locked{i}" for i in range(total - len(names)))])]
+
+
+def as_saved_by_an_older_version(db):
+    db.delete_meta("seen:steam")
+
+
+def test_a_removed_game_comes_back_silently_and_then_counts_new_unlocks(db):
+    from modules.game_tracker.platforms import SteamAdapter
+
+    client = FakeSteam([owned(10)], {10: ach(40, *many(40))})
+    steam_sync.sync_library(client, db, SETTINGS)
+    assert SteamAdapter(lambda: client).remove_game(db, "10")
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+    client.owned, client.achievements[10] = [owned(10, last=2000)], ach(41, *many(41))
+    assert [e.unlock_name for e in steam_sync.sync_library(client, db, SETTINGS) if e.kind == "unlock"] == ["A40"]
+
+
+def test_a_removed_game_comes_back_silently_through_the_live_poller(db):
+    client = FakeSteam([owned(10)], {10: ach(5, *many(5))})
+    steam_sync.sync_library(client, db, SETTINGS)
+    db.delete_game(STEAM, "10")
+    assert steam_sync.observe_game(db, SETTINGS, client.steam_id, 10, "Game 10", live(5, many(4))) == []
+    assert kinds(steam_sync.observe_game(db, SETTINGS, client.steam_id, 10, "Game 10", live(5, many(5)))) == ["unlock", "completed"]
+
+
+def test_a_private_profile_turned_public_is_silent_and_sync_now_reads_it_at_once(db):
+    client = FakeSteam([owned(a, last=100 - a) for a in (10, 20, 30, 40, 50)], dict.fromkeys((10, 20, 30, 40, 50), PRIVATE))
+    for _ in range(3):
+        steam_sync.sync_library(client, db, SETTINGS)
+    client.achievements = {a: ach(40, *many(35)) for a in (10, 20, 30, 40, 50)}
+    client.calls.clear()
+    assert steam_sync.sync_library(client, db, SETTINGS, full=True) == []
+    assert client.calls == [10, 20, 30, 40, 50]
+    games = db.games_by_id(STEAM).values()
+    assert [g.progress for g in games] == [88] * 5 and not any(g.extra.get("private") for g in games)
+
+
+def test_sync_now_reaches_the_steam_sweep(db, monkeypatch):
+    from modules.game_tracker.platforms import SteamAdapter
+
+    seen = []
+    monkeypatch.setattr(steam_sync, "sync_library", lambda *a, full=False, **kw: seen.append(full))
+    for full in (True, False):
+        SteamAdapter(lambda: None).sync(None, db, SETTINGS, stop_event=threading.Event(), progress=None, full=full)
+    assert seen == [True, False]
+
+
+def test_a_private_game_turned_public_is_silent_in_the_live_poller(db):
+    client = FakeSteam([owned(10)], {10: PRIVATE})
+    steam_sync.sync_library(client, db, SETTINGS)
+    assert steam_sync.observe_game(db, SETTINGS, client.steam_id, 10, "Game 10", live(40, many(35))) == []
+    assert db.get_game(STEAM, "10").progress == 88
+
+
+def test_rows_an_older_version_saved_while_private_are_silent(db):
+    client = FakeSteam([owned(10), owned(20)], {10: ach(40, *many(35)), 20: ach(4, "a")})
+    steam_sync.sync_library(client, db, SETTINGS)
+    game = db.get_game(STEAM, "10")  # what 1.14 stored after a private reply
+    game.unlocked_ids, game.total_achievements, game.progress, game.baselined = [], 0, 0, True
+    game.extra.update({"private": True, steam_sync.PRIVATE_AT: 1.0})
+    db.upsert_games([game])
+    db.delete_game(STEAM, "20")  # removed in the old version, which kept no note of it
+    as_saved_by_an_older_version(db)
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+    client.owned.append(owned(30, last=5000))  # from here on a new game is new play again
+    client.achievements[30] = ach(4, "x")
+    assert kinds(steam_sync.sync_library(client, db, SETTINGS)) == ["started", "unlock"]
+
+
+def test_going_private_keeps_the_progress_and_only_real_unlocks_count_later(db):
+    client = FakeSteam([owned(10), owned(20, last=900)], {10: ach(40, *many(35)), 20: ach(4, "a")})
+    steam_sync.sync_library(client, db, SETTINGS)
+    client.owned = [owned(10, last=3000), owned(20, last=2000)]
+    client.achievements = {10: PRIVATE, 20: PRIVATE}
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+    assert db.get_game(STEAM, "10").progress == 88 and db.get_game(STEAM, "10").extra["private"]
+    client.achievements = {10: ach(40, *many(36)), 20: ach(4, "a", "b")}
+    events = steam_sync.sync_library(client, db, SETTINGS, full=True)
+    assert [e.unlock_name for e in events if e.kind == "unlock"] == ["A35", "B"]
+    assert steam_sync.sync_library(client, db, SETTINGS, full=True) == []
+
+
+def test_a_private_library_comes_back_empty_and_is_not_an_import(db):
+    client = FakeSteam([], {})
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+    client.owned, client.achievements = [owned(10)], {10: ach(40, *many(35))}
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+    assert db.baseline(STEAM) is not None
+
+
+@pytest.mark.parametrize("failure", [
+    SteamRateLimited("429", 429), SteamAPIError("502", 502),
+    {"has_achievements": False, "private": False, "total": 0, "unlocked": {}},  # what a 500 turns into
+])
+def test_an_unlock_behind_a_failed_read_is_announced_at_the_next_sync_once(db, failure):
+    client = FakeSteam([owned(10)], {10: ach(4, "a")})
+    steam_sync.sync_library(client, db, SETTINGS)
+    client.owned, client.achievements[10] = [owned(10, playtime=90, last=2000)], failure
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+    game = db.get_game(STEAM, "10")
+    assert game.unlocked_ids == ["a"] and game.playtime_min == 90
+    client.achievements[10] = ach(4, "a", "b")
+    assert [e.unlock_name for e in steam_sync.sync_library(client, db, SETTINGS) if e.kind == "unlock"] == ["B"]
+    client.calls.clear()
+    assert steam_sync.sync_library(client, db, SETTINGS) == [] and client.calls == []
+
+
+def test_a_new_game_whose_first_read_failed_still_counts(db):
+    client = FakeSteam([owned(10)], {10: ach(4, "a")})
+    steam_sync.sync_library(client, db, SETTINGS)
+    client.owned.append(owned(20, last=5000))
+    client.achievements[20] = SteamRateLimited("429", 429)
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+    client.achievements[20] = ach(4, "x")
+    assert kinds(steam_sync.sync_library(client, db, SETTINGS)) == ["started", "unlock"]
+    assert steam_sync.sync_library(client, db, SETTINGS) == []
+
+
+def test_changes_found_before_steam_went_away_are_reported(db):
+    client = FakeSteam([owned(10, last=900), owned(20, last=800)], {10: ach(4, "a"), 20: ach(4, "a")})
+    steam_sync.sync_library(client, db, SETTINGS)
+    client.owned = [owned(10, last=3000), owned(20, last=2000)]
+    client.achievements = {10: ach(4, "a", "b"), 20: SteamConnectionError("down")}
+    assert "unlock" in kinds(steam_sync.sync_library(client, db, SETTINGS))
+    client.achievements[20] = ach(4, "a", "c")
+    assert [e.unlock_name for e in steam_sync.sync_library(client, db, SETTINGS) if e.kind == "unlock"] == ["C"]
+
+
+def test_a_live_list_without_the_players_half_changes_nothing(db):
+    client = FakeSteam([owned(10)], {10: ach(5, *many(3))})
+    steam_sync.sync_library(client, db, SETTINGS)
+    for names, expected in (([], []), (many(3), [])):
+        assert steam_sync.observe_game(db, SETTINGS, client.steam_id, 10, "Game 10", live(5, names)) == expected
+    assert db.get_game(STEAM, "10").progress == 60
+
+
+def test_edits_during_a_sweep_stay(db):
+    from modules.game_tracker.platforms import SteamAdapter
+
+    client = FakeSteam([owned(a, last=1000 - a) for a in (10, 20, 30)], {a: ach(4, "a") for a in (10, 20, 30)})
+    steam_sync.sync_library(client, db, SETTINGS)
+    client.owned = [owned(a, playtime=90, last=3000 - a) for a in (10, 20, 30)]
+    read = client.get_game_achievements
+
+    def edit_meanwhile(appid):
+        if appid == 10:
+            SteamAdapter(lambda: client).update_game(db, "20", title="My title", hidden=True)
+            db.delete_game(STEAM, "30")
+        return read(appid)
+
+    client.get_game_achievements = edit_meanwhile
+    steam_sync.sync_library(client, db, SETTINGS)
+    game = db.get_game(STEAM, "20")
+    assert (game.title_override, game.hidden, game.playtime_min) == ("My title", True, 90)
+    assert db.get_game(STEAM, "30") is None
+
+
+def test_one_missing_achievement_is_not_100_percent(db):
+    from modules.game_tracker import goals
+
+    client = FakeSteam([owned(10)], {10: ach(200, *(f"a{i}" for i in range(199)))})
+    steam_sync.sync_library(client, db, SETTINGS)
+    goal = goals.GameGoal(id="x", platform=STEAM, game_id="10", kind=goals.PERCENT, target=100)
+    game = db.get_game(STEAM, "10")
+    assert game.progress == 99 and not goals.goal_state(goal, game).done
+    db.upsert_games([type(game)(**{**game.to_dict(), "progress": 100})])  # saved by an older version
+    assert db.get_game(STEAM, "10").progress == 99

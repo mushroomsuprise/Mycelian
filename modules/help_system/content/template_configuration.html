@@ -117,7 +117,7 @@
 <ol class="hx-annotations">
   <li data-n="1">The template you are editing. Click it and type to filter the list; it is sorted by name and leaves out hidden templates. Next to it: how many settings and sections the template has.</li>
   <li data-n="2"><strong>N unsaved changes</strong> while you have edits, <strong>Saved</strong> when the form matches the file.</li>
-  <li data-n="3">{{icon:refresh}} <strong>Reload the template list</strong> rescans the folder after you add files. It keeps the open template and, if you have no unsaved edits, reads its file again. {{icon:content_copy}} <strong>Duplicate</strong> copies the HTML, configuration, Spore Studio file and asset folder under a new name. {{icon:drive_file_rename_outline}} <strong>Rename</strong> renames the HTML, configuration and Spore Studio file. {{icon:delete_outline}} <strong>Delete</strong> removes all of them after you confirm. Duplicate and Rename refuse while you have unsaved changes (<em>Save this template before duplicating</em>).</li>
+  <li data-n="3">{{icon:refresh}} <strong>Reload the template list</strong> rescans the folder after you add files. It keeps the open template and reads its file again; settings you changed and didn't save yet stay as you typed them. {{icon:content_copy}} <strong>Duplicate</strong> copies the HTML, configuration, Spore Studio file and asset folder under a new name. The copy starts with its own counters. {{icon:drive_file_rename_outline}} <strong>Rename</strong> renames the HTML, configuration, Spore Studio file and asset folder. Saved counters come along, and scenes, Spore Studio rules, connectors, tied alerts, polls and predictions that use the template follow. In OBS, change the address of its browser source to the new name. Mycelian's own overlays for alerts, chat, Final Fantasy VII and Factorio only work under their own name: duplicate them if you want a copy with another name. {{icon:delete_outline}} <strong>Delete</strong> removes all of them after you confirm. Duplicate and Rename refuse while you have unsaved changes (<em>Save this template before duplicating</em>).</li>
   <li data-n="4">{{icon:help_outline}} opens this page. <strong>Discard</strong> is greyed out until you change something; it asks <em>Discard unsaved changes?</em> and goes back to the last saved version. <strong>Save</strong> writes the JSON and shows <em>Saved title</em>.</li>
   <li data-n="5">The outline. <strong>Search settings</strong> looks at setting names and descriptions; matches stay under their section headings, sections with no match disappear, and the counts show how many matched. Click a section to jump to it; the one you are looking at is highlighted. A dot means the section has unsaved changes. <strong>Changed only</strong> shows just the settings you changed. In a narrow window the outline is replaced by a <strong>Jump to section…</strong> list above the settings.</li>
   <li data-n="6">Each section comes from a <code>separator</code> in the JSON, with its number of settings. Settings before the first separator go in <strong>General</strong>. The first three sections start open.</li>
@@ -182,7 +182,7 @@
   </div>
   <div class="hx-step">
     <h3>Save</h3>
-    <p>Click <strong>Save</strong>. The header pill changes to <strong>Saved</strong>. Mycelian tells open overlays the file changed and most reload their settings straight away. If an overlay in OBS still looks old, refresh that browser source.</p>
+    <p>Click <strong>Save</strong>. The header pill changes to <strong>Saved</strong>. Mycelian tells open overlays the file changed and most reload their settings straight away. If an overlay in OBS still looks old, refresh that browser source. Only settings you changed here are written, so changes made meanwhile in Spore Studio or Source Controls are kept.</p>
   </div>
 </section>
 
@@ -336,7 +336,7 @@ Montserrat-Regular.ttf</span>
 
 <h3>Editing the file by hand</h3>
 
-<p>You can edit the JSON in a text editor, for example to add a setting to a template you wrote yourself. Keep the JSON valid, then click {{icon:refresh}} <strong>Reload the template list</strong> in Source Settings. If you have no unsaved edits for that template, it reads the file again. Refresh the browser source in OBS to load the new values.</p>
+<p>You can edit the JSON in a text editor, for example to add a setting to a template you wrote yourself. Keep the JSON valid, then click {{icon:refresh}} <strong>Reload the template list</strong> in Source Settings. It reads the file again and keeps edits you didn't save yet. Refresh the browser source in OBS to load the new values.</p>
 
 <div class="hx-callout hx-warning"><p>Copy the file before large hand edits. Source Settings has no undo after <strong>Save</strong>, and there is no "restore defaults" button. If the file has a JSON syntax error, Mycelian cannot read it: the template shows no settings in Source Settings and the overlay loses its saved values until you fix the file.</p></div>
 

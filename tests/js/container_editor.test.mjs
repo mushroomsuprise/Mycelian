@@ -971,11 +971,7 @@ test("slot inspector stacking buttons and removal", async () => {
     assert.equal(s.C.selectedSlot().z, 2);
     host = s.$("mc-inspector-host");
     host.querySelectorAll("button").find((b) => b.textContent === "Send backward").click();
-    host = s.$("mc-inspector-host");
-    host.querySelectorAll("button").find((b) => b.textContent === "Send backward").click();
-    host = s.$("mc-inspector-host");
-    host.querySelectorAll("button").find((b) => b.textContent === "Send backward").click();
-    assert.equal(s.C.selectedSlot().z, 0);
+    assert.ok(s.C.selectedSlot().z < s.C.slotById("b").z, "under the other box again");
     host = s.$("mc-inspector-host");
     host.querySelector(".ss-btn--danger").click();
     assert.equal(s.C.state.model.slots.length, 1);
@@ -2407,4 +2403,96 @@ test("VN1: a tag crowded inside its box by a closed-up box's tag moves a line do
     place(30);
     s.C.declutterTags(layer());
     assert.deepEqual(["is-stacked", "is-tucked", "is-compact"].filter((c) => tag("b").classList.contains(c)), []);
+});
+
+/* ------------------------------------------------------------------ stacking, nudging, sizes, half-typed fields */
+
+const paintOrder = (s) => s.doc.querySelectorAll("#mc-canvas .mc-slot").map((n, i) => ({ id: n.dataset.slot, z: Number(n.style.zIndex), i }))
+    .sort((a, b) => a.z - b.z || a.i - b.i).map((n) => n.id).join("");
+const stackScene = (...zs) => setup({ containers: { main: model({ slots: zs.map((z, i) => slot("abcd"[i], { z })) }) } });
+async function stackStep(s, id, label) {
+    await selectSlot(s, id);
+    s.$("mc-inspector-host").querySelectorAll("button").find((b) => b.textContent === label).click();
+    return paintOrder(s);
+}
+
+test("Bring forward and Send backward pass the next box on the first click", async () => {
+    const s = stackScene(1, 2, 3);
+    await containersMode(s);
+    assert.equal(await stackStep(s, "a", "Bring forward"), "bac");
+    assert.equal(await stackStep(s, "a", "Bring forward"), "bca");
+    const steps = s.C.state.history.length;
+    assert.equal(await stackStep(s, "a", "Bring forward"), "bca", "already on top");
+    assert.equal(s.C.state.history.length, steps, "nothing to undo then");
+    assert.equal(await stackStep(s, "c", "Send backward"), "cba");
+    s.C.undo();
+    assert.equal(paintOrder(s), "bca");
+});
+
+test("stacking works with equal numbers, 0 and the highest number", async () => {
+    let s = stackScene(1, 1, 1);
+    await containersMode(s);
+    assert.equal(await stackStep(s, "a", "Bring forward"), "bac");
+    assert.equal(await stackStep(s, "c", "Send backward"), "bca");
+    s = stackScene(0, 1);
+    await containersMode(s);
+    assert.equal(await stackStep(s, "b", "Send backward"), "ba");
+    s = stackScene(999, 999);
+    await containersMode(s);
+    assert.equal(await stackStep(s, "a", "Bring forward"), "ba");
+    assert.ok(s.C.state.model.slots.every((x) => x.z >= 0 && x.z <= 999));
+});
+
+test("an arrow key right after Undo is an undo step of its own", async () => {
+    const s = setup();
+    await containersMode(s);
+    await selectSlot(s, "b");
+    const key = (k, init = {}) => fire(s.win, s.$("mc-canvas"), "keydown", Object.assign({ key: k }, init));
+    key("ArrowRight");
+    s.clock.tick(200);
+    key("z", { ctrlKey: true });
+    key("ArrowRight");
+    assert.equal(s.C.slotById("b").x, 510);
+    assert.deepEqual([s.C.state.history.length, s.C.state.future.length], [1, 0]);
+    key("z", { ctrlKey: true });
+    assert.equal(s.C.slotById("b").x, 500);
+});
+
+test("a template saved with a new size gives new boxes that size; unsaved sizes don't count", async () => {
+    const models = { poll: { template_name: "poll", design: { width: 300, height: 100 } }, giveaway: { template_name: "giveaway", design: { width: 500, height: 200 } } };
+    const s = setup({ models });
+    let open = models.giveaway;
+    let dirty = false;
+    s.win.SporeStudioEditor = { model: () => open, dirty: () => dirty };
+    await containersMode(s);
+    await settle(30);
+    s.$("ss-mode-templates").click();
+    s.win.MycelianContainerEditor.templateSaved({ template_name: "poll", design: { width: 900, height: 500 } });
+    open = { template_name: "giveaway", design: { width: 50, height: 60 } };
+    dirty = true;
+    await containersMode(s);
+    await settle(30);
+    assert.deepEqual(plain(s.C.newBoxSize("poll")), { w: 900, h: 500 });
+    assert.deepEqual(plain(s.C.newBoxSize("giveaway")), { w: 500, h: 200 });
+});
+
+test("a press on empty canvas, and a redraw, save a value still being typed in the inspector", async () => {
+    const s = setup();
+    await containersMode(s);
+    // Like WebKit (the Mac app): change fires when the field loses focus, not when it is removed.
+    const typeW = async (value) => {
+        const host = await selectSlot(s, "a");
+        const w = host.querySelectorAll(".ss-form-row").find((r) => r.querySelector("label") && r.querySelector("label").textContent.trim() === "W").querySelector("input");
+        let typed = true;
+        w.addEventListener("blur", () => { if (typed) { typed = false; w.dispatchEvent(new s.win.Event("change", { bubbles: true })); } });
+        w.focus();
+        w.value = value;
+    };
+    await typeW("555");
+    fire(s.win, s.$("mc-canvas"), "mousedown", { button: 0, clientX: 900, clientY: 500 });
+    assert.equal(s.C.state.selectedId, null);
+    assert.equal(s.C.slotById("a").w, 555);
+    await typeW("444");
+    s.C.renderAll();
+    assert.equal(s.C.slotById("a").w, 444);
 });

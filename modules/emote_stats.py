@@ -178,7 +178,12 @@ def favorite(manager: Any, viewers: Sequence[int], rng: Any = None) -> Optional[
 def unused(manager: Any, rng: Any, catalog: Optional[EmoteCatalog] = None) -> List[Tuple[Emote, Optional[float]]]:
     """The channel's own emotes nobody used in the range, with when each was last used. Never used ones first."""
     own = (catalog or get_catalog()).channel_emotes()
-    last = {(s, i): ts for s, i, ts in store.read(
-        manager, "SELECT e.service, e.emote_id, MAX(u.timestamp) FROM emotes e JOIN emote_uses u ON u.emote = e.id GROUP BY e.id")}
-    found = [(emote, last.get(emote[:2])) for emote in own if (last.get(emote[:2]) or 0) < rng.start_ts]
+    last, used = {}, set()
+    for service, emote_id, when, in_range in store.read(
+            manager, "SELECT e.service, e.emote_id, MAX(u.timestamp), SUM(u.timestamp BETWEEN ? AND ?) "
+                     "FROM emotes e JOIN emote_uses u ON u.emote = e.id GROUP BY e.id", (rng.start_ts, rng.end_ts)):
+        last[(service, emote_id)] = when
+        if in_range:
+            used.add((service, emote_id))
+    found = [(emote, last.get(emote[:2])) for emote in own if emote[:2] not in used]
     return sorted(found, key=lambda e: (e[1] or 0, e[0].name.lower()))

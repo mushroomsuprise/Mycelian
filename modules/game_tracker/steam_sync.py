@@ -4,9 +4,9 @@
 
 Only games with playtime are tracked. The first sweep reads every played game's
 achievements, one request at a time (``REQUEST_GAP_SEC`` apart); later sweeps re-read only
-games whose playtime or last-played time moved, skipping the game the live poller is
-watching (``observe_game`` already has its list) and retrying private or failed reads only
-every ``RETRY_READ_SEC``. ``observe_game`` takes the achievement list ``steam_service``
+games whose playtime or last-played time moved or whose last read failed, skipping the game
+the live poller is watching (``observe_game`` already has its list). Private games and games
+that could never be read wait ``RETRY_READ_SEC``, except on **Sync now**. ``observe_game`` takes the achievement list ``steam_service``
 already loaded for the game being played, so unlocks show up within a poll.
 All of it runs on the tracker's Steam worker thread.
 """
@@ -18,8 +18,8 @@ import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
-from .deltas import diff
-from .models import STEAM, UNLOCK, GameEvent, TrackedGame, TrackerSettings, game_changed
+from .deltas import NEW_PLAY, diff, mark_read, read_before
+from .models import STEAM, UNLOCK, GameEvent, TrackedGame, TrackerSettings, game_changed, percent_done
 from . import covers
 from .store import GameTrackerStore
 
@@ -30,6 +30,7 @@ BATCH_SAVE = 20
 RETRY_READ_SEC = 6 * 3600.0  # a private game or a failed read is tried again after this
 PRIVATE_AT = "private_checked_at"  # TrackedGame.extra
 FAILED_AT = "read_failed_at"  # TrackedGame.extra
+NEEDS_READ = "needs_read"  # TrackedGame.extra: played since its last reading, but that read didn't work
 
 
 STORE_DETAILS_URL = "https://store.steampowered.com/api/appdetails"
@@ -74,28 +75,26 @@ def _with_achievements(game: TrackedGame, ach: Dict[str, Any]) -> TrackedGame:
     unlocked = ach.get("unlocked") or {}
     # Oldest unlock first, so events come out in the order they happened.
     game.unlocked_ids = sorted(unlocked, key=lambda k: (unlocked[k].get("unlock_time") or 0, k))
-    game.progress = round(len(game.unlocked_ids) * 100 / game.total_achievements) if game.total_achievements else 0
+    game.progress = percent_done(len(game.unlocked_ids), game.total_achievements)
     game.extra["achievement_names"] = {k: v.get("name") or k for k, v in unlocked.items()}
     game.extra["achievement_details"] = {k: v.get("description") or "" for k, v in unlocked.items()}
-    if ach.get("private"):
-        game.extra["private"] = True
-    else:
-        game.extra.pop("private", None)
+    for key in ("private", PRIVATE_AT, FAILED_AT, NEEDS_READ):
+        game.extra.pop(key, None)
     return game
 
 
 def _needs_achievements(old: Optional[TrackedGame], owned: Dict[str, Any], *, live_appid: Optional[int] = None,
-                        now: Optional[float] = None) -> bool:
+                        now: Optional[float] = None, full: bool = False) -> bool:
     now = time.time() if now is None else now
     if old is None:
         return True
-    if not old.baselined:
-        return now - float(old.extra.get(FAILED_AT) or 0) >= RETRY_READ_SEC
     if old.extra.get("private"):
-        return now - float(old.extra.get(PRIVATE_AT) or 0) >= RETRY_READ_SEC
+        return full or now - float(old.extra.get(PRIVATE_AT) or 0) >= RETRY_READ_SEC
+    if not old.baselined:
+        return full or now - float(old.extra.get(FAILED_AT) or 0) >= RETRY_READ_SEC
     if live_appid is not None and int(owned["appid"]) == live_appid:
         return False  # the live poller reads it every few seconds (observe_game)
-    return int(owned["last_played"] or 0) > int(old.last_played or 0) or int(owned["playtime_min"]) > old.playtime_min
+    return bool(old.extra.get(NEEDS_READ)) or int(owned["last_played"] or 0) > int(old.last_played or 0) or int(owned["playtime_min"]) > old.playtime_min
 
 
 def _live_appid(client) -> Optional[int]:
@@ -116,8 +115,11 @@ def sync_library(
     *,
     stop_event: Optional[threading.Event] = None,
     progress: Optional[Callable[[int, int], None]] = None,
+    full: bool = False,
 ) -> Optional[List[GameEvent]]:
-    """Read the played games. Returns the changes (empty during the first import), or None when Steam was unavailable."""
+    """Read the played games. Returns the changes (empty during the first import), or None when Steam was unavailable.
+
+    ``full`` (Sync now) also reads private and failed games that would otherwise wait."""
     from ..steamapi import SteamAPIError, SteamConnectionError, SteamKeyError, SteamRateLimited
 
     if client is None:
@@ -158,29 +160,43 @@ def sync_library(
             last_played=float(owned_game["last_played"] or 0),
         )
         new = _merge(old, new)
-        if not private and _needs_achievements(old, owned_game, live_appid=live_appid):
+        needed = _needs_achievements(old, owned_game, live_appid=live_appid, full=full)
+        seen_before = old is None and store.seen_before(STEAM, appid)
+        if needed and not private:
             try:
                 ach = client.get_game_achievements(int(appid))
-                private = bool(ach.get("private"))
-                _with_achievements(new, ach)
-                new.extra.pop(FAILED_AT, None)
-                if private:
-                    new.extra[PRIVATE_AT] = time.time()
-                # A game first seen after the import is new play (every unlock counts); a game whose
-                # earlier read failed (``old.baselined`` False) is read silently.
-                events.extend(diff(old, new, baseline_done=baseline_done, milestones=settings.milestones))
-                new.baselined = True
-            except (SteamKeyError, SteamConnectionError):
-                raise
-            except SteamRateLimited as e:
-                # Stop this sweep; games not read yet keep their last values until the next one.
-                logger.info("Games Tracker: Steam rate limit, stopping this sync: %s", e)
-                _keep_achievements(old, new)
+                if ach.get("private"):
+                    private = True
+                    _keep_achievements(old, new)
+                    new.extra.pop(NEW_PLAY, None)
+                    new.extra.update({"private": True, PRIVATE_AT: time.time()})
+                elif old is not None and read_before(old) and not ach.get("total"):
+                    raise SteamAPIError("Steam left out the achievements of a game that has them")
+                else:
+                    _with_achievements(new, ach)
+                    events.extend(diff(old, new, baseline_done=baseline_done, seen_before=seen_before,
+                                       milestones=settings.milestones))
+                    mark_read(new)
+            except (SteamKeyError, SteamConnectionError) as e:
+                if not events:
+                    raise
+                # Changes found so far may be saved already: report them. This game is read next time.
+                logger.info("Games Tracker: Steam stopped answering, stopping this sync: %s", e)
                 limited = True
+                break
             except SteamAPIError as e:
-                logger.debug("Games Tracker: achievements unavailable for %s: %s", appid, e)
                 _keep_achievements(old, new)
-                if not new.baselined:
+                if old is None and baseline_done and not seen_before:
+                    new.extra[NEW_PLAY] = True
+                if isinstance(e, SteamRateLimited):
+                    # Stop this sweep; games not read yet keep their last values until the next one.
+                    logger.info("Games Tracker: Steam rate limit, stopping this sync: %s", e)
+                    limited = True
+                else:
+                    logger.debug("Games Tracker: achievements unavailable for %s: %s", appid, e)
+                if new.baselined:
+                    new.extra[NEEDS_READ] = True
+                elif not limited:
                     new.extra[FAILED_AT] = time.time()
             if limited:
                 pending.append(new)
@@ -191,22 +207,28 @@ def sync_library(
                 time.sleep(REQUEST_GAP_SEC)
         else:
             _keep_achievements(old, new)
+            if needed and new.baselined:
+                new.extra[NEEDS_READ] = True  # not asked: Steam just said the profile is private
         if game_changed(old, new):
             pending.append(new)
         if len(pending) >= BATCH_SAVE:
-            store.upsert_games(pending)
+            store.save_readings(pending, had=stored)
             pending = []
         if progress:
             progress(i, total)
-    store.upsert_games(pending)
-    if not baseline_done and not limited and not (stop_event is not None and stop_event.is_set()):
-        store.set_baseline(STEAM, steam_id)
+    store.save_readings(pending, had=stored)
+    # A private library comes back empty: that isn't an import, so its games stay silent once it's public.
+    if owned and not limited and not (stop_event is not None and stop_event.is_set()):
+        if baseline_done:
+            store.set_library_swept(STEAM)
+        else:
+            store.set_baseline(STEAM, steam_id)
     name_unlocks(client, events, store)
     return events
 
 
 def _keep_achievements(old: Optional[TrackedGame], new: TrackedGame) -> None:
-    """Carry the last read over; a game never read stays un-baselined so its first read is silent."""
+    """Carry the last reading over; a game never read stays un-baselined so its first reading is silent."""
     if old is None:
         new.baselined = False
         return
@@ -233,13 +255,16 @@ def observe_game(store: GameTrackerStore, settings: TrackerSettings, account: st
                       cover_url=cover_url(appid), last_played=time.time(), playtime_min=old.playtime_min if old else 0)
     new = _merge(old, new)
     _with_achievements(new, {"has_achievements": bool(achievements), "total": len(achievements or []), "unlocked": unlocked})
+    if old is not None and read_before(old) and old.unlocked_ids and not new.unlocked_ids:
+        return []  # Steam left out the player's half of the list
     rarity = {str(a.get("api_name")): a.get("global_percent") for a in achievements or []}
     icons = {str(a.get("api_name")): a.get("icon_url") or "" for a in achievements or []}
-    events = diff(old, new, baseline_done=True, milestones=settings.milestones)
-    new.baselined = True
+    events = diff(old, new, baseline_done=True, seen_before=old is None and store.seen_before(STEAM, appid),
+                  milestones=settings.milestones)
+    mark_read(new)
     # Nothing unlocked: leave the row alone (last_played catches up every few minutes).
     if game_changed(old, new, ignore_last_played=True):
-        store.upsert_games([new])
+        store.save_readings([new], had=(appid,) if old is not None else ())
     _fill_names(events, new, rarity, icons)
     return events
 

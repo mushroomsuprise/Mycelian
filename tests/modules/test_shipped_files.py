@@ -16,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from modules.backup import allowed  # noqa: E402
 from modules.shipped_files import shipped_files  # noqa: E402
 
 
@@ -25,7 +26,8 @@ def in_repository():
     except (OSError, subprocess.CalledProcessError):
         return None
     names = [n for n in out.decode("utf-8").split("\0") if n]
-    return {n for n in names if not n.startswith("assets/default_assets/") and not n.rsplit("/", 1)[1].startswith(".")}
+    return {n for n in names if not n.rsplit("/", 1)[1].startswith(".")
+            and (not n.startswith("assets/default_assets/") or allowed(n))}
 
 
 def test_the_list_matches_the_repository():
@@ -43,8 +45,7 @@ def write_list():
     folders = {}
     for name in sorted(in_repository() or ()):
         folder, _, file_name = name.rpartition("/")
-        assert " " not in file_name, name
-        folders.setdefault(folder, []).append(file_name)
+        folders.setdefault(folder, []).append(file_name.replace(" ", "%20"))
     lines = []
     for folder, names in folders.items():
         lines.append(f'    "{folder}": """')

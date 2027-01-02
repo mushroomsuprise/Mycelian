@@ -3,19 +3,22 @@
 """
 Central application shutdown coordinator.
 
-All exit paths (NiceGUI on_shutdown, signals, post-ui.run) should call
-``shutdown_application()`` so background services are torn down consistently.
+All exit paths (NiceGUI on_shutdown, signals, post-ui.run, update restart) should
+call ``shutdown_application()`` so background services are torn down consistently.
+Several of them run at once when the window closes: the first one does the work, and
+``wait_for_running_shutdown()`` keeps the others from ending the process before it is done.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import signal
 import subprocess
 import sys
 import threading
 import time
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Optional
 
 from .hub_safe_lock import HubSafeLock
 
@@ -27,6 +30,15 @@ _SHUTDOWN_INTEGRATION_PARALLEL_TIMEOUT = 2.5
 
 _shutdown_in_progress = False
 _shutdown_lock = HubSafeLock()
+# Set when the running teardown is complete; the process may only end after that.
+_shutdown_done = threading.Event()
+# Ends the wait when the watchdog is off (MYCELIAN_SHUTDOWN_WATCHDOG_SEC=0).
+_SHUTDOWN_WAIT_LIMIT_SEC = 60.0
+# The final saves run once: after the services stopped, or from the watchdog when
+# those took too long.
+_final_saves_started = False
+_final_saves_done = threading.Event()
+_FINAL_SAVES_LIMIT_SEC = 15.0
 _native_close_registered = False
 _native_close_exit_started = False
 _protect_lock = HubSafeLock()
@@ -69,6 +81,42 @@ def mark_shutdown_in_progress() -> bool:
         return True
 
 
+def wait_for_running_shutdown() -> None:
+    """Block until a teardown that is already running (on any thread) has finished.
+
+    Returns at once when none was started. The watchdog ends the process if it hangs.
+    """
+    if not _shutdown_in_progress or _shutdown_done.is_set():
+        return
+    logger.warning("Waiting for the running shutdown to finish before exiting")
+    if not _shutdown_done.wait(_SHUTDOWN_WAIT_LIMIT_SEC):
+        logger.error("Shutdown still running after %.0fs; exiting", _SHUTDOWN_WAIT_LIMIT_SEC)
+
+
+def _run_final_saves() -> None:
+    """Write everything that is still only in memory. Runs once; a second caller waits."""
+    global _final_saves_started
+    with _shutdown_lock:
+        first = not _final_saves_started
+        _final_saves_started = True
+    if not first:
+        _final_saves_done.wait(_FINAL_SAVES_LIMIT_SEC)
+        return
+    try:
+        _run_registered_flushes()
+        _run_step("statistics", _save_statistics, timeout=8.0)
+        _run_step("sqlite_checkpoint", _checkpoint_sqlite, timeout=3.0)
+    finally:
+        _final_saves_done.set()
+
+
+def save_before_sign_out() -> None:
+    """Windows is about to end the process (sign-out, restart, power off) and waits a few seconds
+    at most: save first, without stopping the services one by one."""
+    logger.warning("Windows is signing out or shutting down; saving now")
+    _run_final_saves()
+
+
 _shutdown_watchdog_armed = False
 
 
@@ -99,6 +147,16 @@ def _start_shutdown_watchdog() -> None:
             )
         except Exception:
             logger.error("Shutdown watchdog fired after %.1fs", seconds)
+        if _shutdown_in_progress and not _shutdown_done.is_set():
+            # Services that were slow to stop used up the time; don't lose the saves too.
+            try:
+                saver = threading.Thread(
+                    target=_run_final_saves, name="shutdown-final-saves", daemon=True
+                )
+                saver.start()
+                saver.join(_FINAL_SAVES_LIMIT_SEC)
+            except Exception:
+                logger.error("Final saves failed", exc_info=True)
         try:
             reap_child_process_trees()
         except Exception:
@@ -387,10 +445,26 @@ def _checkpoint_sqlite() -> None:
     database_manager.database_manager.checkpoint_wal()
 
 
+def _server_got_sigterm() -> bool:
+    """True when the operating system ended Mycelian (sign-out, power off, kill).
+
+    While the UI runs, uvicorn handles the signal instead of main.py, so the shutdown
+    starts as an ordinary NiceGUI one and its reason doesn't say so.
+    """
+    try:
+        from nicegui.server import Server
+
+        return signal.SIGTERM in getattr(Server.instance, "_captured_signals", ())
+    except Exception:
+        return False
+
+
 def _install_update_on_close(reason: str) -> None:
     """Start installing an update the user asked to get when they close Mycelian."""
     from .updater import update_manager
 
+    if _server_got_sigterm():
+        reason = f"signal_{int(signal.SIGTERM)}"
     update_manager.install_staged_on_close(reason)
 
 
@@ -624,8 +698,21 @@ def _kill_process_tree(pid: int) -> None:
     _taskkill_process_tree(pid)
 
 
-def reap_child_process_trees() -> None:
+def _resource_tracker_pid() -> Optional[int]:
+    """Python's helper process that remembers this app's semaphores (macOS and Linux)."""
+    try:
+        from multiprocessing import resource_tracker
+
+        return resource_tracker._resource_tracker._pid
+    except Exception:
+        return None
+
+
+def reap_child_process_trees(*, exiting: bool = True) -> None:
     """Terminate spawn children and, on Windows, their WebView2 process trees.
+
+    ``exiting=False`` while the process still has work to do: Python's resource tracker then
+    stays. Without it every semaphore freed later starts a new one, which prints a KeyError.
 
     ``os._exit`` skips multiprocessing's atexit reaper, so callers must run this
     before a hard exit. On Windows the whole tree is killed in one pass while the
@@ -689,6 +776,9 @@ def reap_child_process_trees() -> None:
             logger.debug("Could not terminate child %s: %s", name, e)
 
     remaining = _iter_child_pids()
+    if not exiting:
+        tracker = _resource_tracker_pid()
+        remaining = [pid for pid in remaining if pid != tracker]
     if not remaining:
         return
     try:
@@ -740,7 +830,7 @@ def _close_native_window() -> None:
             break
         time.sleep(0.05)
 
-    reap_child_process_trees()
+    reap_child_process_trees(exiting=False)
 
 
 def _cleanup_pywebview_windows() -> None:
@@ -1019,6 +1109,9 @@ def register_native_window_close_handler() -> None:
     _install_closed_event_tap(event_manager)
     _native_close_registered = True
     start_native_window_process_watchdog()
+    from . import windows_sign_out
+
+    windows_sign_out.watch(save_before_sign_out)
     logger.debug("Registered native window closed shutdown handler")
 
 
@@ -1094,14 +1187,13 @@ def shutdown_application(*, reason: str, force: bool = False) -> None:
             timeout=_SHUTDOWN_INTEGRATION_PARALLEL_TIMEOUT,
         )
         _run_step("deferred_services", _stop_deferred_services, timeout=2.0)
-        _run_registered_flushes()
-        _run_step("statistics", _save_statistics, timeout=8.0)
-        _run_step("sqlite_checkpoint", _checkpoint_sqlite, timeout=3.0)
+        _run_final_saves()
         # After everything that saves settings, so the update merges the final values.
         _run_step("pending_update", lambda: _install_update_on_close(reason), timeout=8.0)
     finally:
         # Leave the watchdog armed until os._exit. Cancelling it here used to
         # let sys.exit hang forever on leftover non-daemon threads.
+        _shutdown_done.set()
         logger.info("Application shutdown finished (reason=%s)", reason)
 
     if force:

@@ -310,6 +310,26 @@
         }).filter(function (cells) { return cells[0] !== ''; });
     }
 
+    /* The modifiers a reward names ("Glow, Meteor"), as places in names. A name may have commas
+       of its own ("Big, heavy"): the longest name that fits wins. */
+    function findMods(text, names) {
+        function key(s) {
+            return String(s || '').replace(/\|/g, '/').split(',').map(function (p) { return p.trim().toLowerCase(); }).join(',');
+        }
+        var parts = key(text).split(','), keys = names.map(key), at = [], i = 0;
+        while (i < parts.length) {
+            var found = -1, n = parts.length;
+            for (; n > i; n--) {
+                var want = parts.slice(i, n).join(',');
+                found = want ? keys.indexOf(want) : -1;
+                if (found >= 0) { break; }
+            }
+            if (found >= 0 && at.indexOf(found) < 0) { at.push(found); }
+            i = found >= 0 ? n : i + 1;
+        }
+        return at;
+    }
+
     /* ----- Alerts to events ----- */
 
     var KINDS = {
@@ -319,7 +339,7 @@
         donation: 'tip', tip: 'tip', superchat: 'tip', super_chat: 'tip',
         raid: 'raid', point: 'points', points: 'points', channel_points: 'points',
         streak: 'streak', watch_streak: 'streak',
-        hype_train: 'train', hype_train_start: 'train', hype_train_end: 'train'
+        hype_train: 'train', hype_train_start: 'train', hype_train_level: 'train', hype_train_end: 'train'
     };
 
     function firstNum(values) {
@@ -2540,12 +2560,7 @@
     /* Modifiers by name; several, split by commas, go on the same marble. */
     Cup.prototype.runMod = function (name, ev) {
         if (!this.mods) { return 0; }
-        var list = this.mods.list, at = [];
-        String(name || '').split(',').forEach(function (part) {
-            var want = part.trim().toLowerCase(), found = -1;
-            list.forEach(function (m, i) { if (found < 0 && want && m.name.trim().toLowerCase() === want) { found = i; } });
-            if (found >= 0 && at.indexOf(found) < 0) { at.push(found); }
-        });
+        var at = findMods(name, this.mods.list.map(function (m) { return m.name; }));
         return at.length ? this.dropWithMod(ev, at) : 0;
     };
 
@@ -3455,7 +3470,7 @@
     root.SporeHypeCup = {
         DEFAULTS: DEFAULTS, EVENTS: EVENTS, EVENT_LABELS: EVENT_LABELS, CUPS: CUPS, SHAPES: SHAPES, ICONS: ICONS, SAMPLES: SAMPLES,
         attrName: attrName, config: config, rewardRows: rewardRows, matchReward: matchReward, fillIn: fillIn,
-        SMASH_STYLES: SMASH_STYLES, REWARD_ACTIONS: REWARD_ACTIONS, parseRows: parseRows, readEvent: readEvent, eventAllowed: eventAllowed,
+        SMASH_STYLES: SMASH_STYLES, REWARD_ACTIONS: REWARD_ACTIONS, parseRows: parseRows, findMods: findMods, readEvent: readEvent, eventAllowed: eventAllowed,
         marblesFor: marblesFor, breaksCup: breaksCup, popupText: popupText, amountText: amountText, mediaUrl: mediaUrl, artUrl: artUrl,
         cupFor: cupFor, cupOutline: cupOutline, makeRng: makeRng, Sim: Sim, Cup: Cup,
         ensureStyles: ensureStyles, paintPreview: paintPreview, cupThumb: cupThumb, INNER: INNER

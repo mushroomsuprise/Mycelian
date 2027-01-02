@@ -25,6 +25,7 @@ SOFTWARE.
 
 import html as html_lib
 import logging
+import math
 import re
 import threading
 import time
@@ -361,6 +362,7 @@ def _discard_alert_form(alert_type: str) -> None:
     value = select.value if select is not None and hasattr(select, "value") else None
     placeholders = POINTS_REWARD_SELECT_PLACEHOLDERS
     if alert_type == "points":
+        value = _open_reward(select)
         if value and value != "new" and value not in placeholders:
             load_point_reward_settings(alert_type, value)
         else:
@@ -613,6 +615,35 @@ _TEST_ALERT_REQUIRED_ELEMENTS = (
     "extra_dir_input",
     "extra_chance_input",
 )
+
+
+# Number fields -> what an empty one means.
+_NUMBER_DEFAULTS = {
+    "duration_input": 3.0,
+    "fade_in_input": 0,
+    "fade_out_input": 0,
+    "volume_input": 100,
+    "random_chance_input": 0,
+    "extra_chance_input": 0,
+}
+
+
+def _number(value, default):
+    """*value* as the same kind of number as *default*, which is used when it isn't one."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return type(default)(number) if math.isfinite(number) else default
+
+
+def _form_number(elements: dict, name: str):
+    """A number field's value. An empty field gets its default, on screen too."""
+    element = elements[name]
+    value = _number(element.value, _NUMBER_DEFAULTS[name])
+    if element.value is None or element.value == "":
+        element.value = value
+    return value
 
 
 def _element_value(elements: dict, name: str, default=None):
@@ -2132,6 +2163,8 @@ def duplicate_current_alert(alert_type: str) -> None:
                 exact_row,
                 range_row,
             )
+        # Resub Fallback and New all-time high have no amount, their copy does.
+        _update_amount_inputs_visibility(alert_type, False)
         update_delete_button_visibility(alert_type)
         _refresh_alert_dirty_label(alert_type)
 
@@ -2462,13 +2495,13 @@ def load_alert_settings(alert_type: str, alert_id: str, quiet: bool = False):
             return
 
         # Update UI with alert data - use get with defaults to handle missing fields
-        elements["duration_input"].value = float(alert_data.get("duration", 3.0))
+        elements["duration_input"].value = _number(alert_data.get("duration"), 3.0)
         elements["stackable_switch"].value = bool(alert_data.get("stackable", False))
 
         # Update audio settings
-        elements["fade_in_input"].value = int(alert_data.get("fade_in", 0))
-        elements["fade_out_input"].value = int(alert_data.get("fade_out", 0))
-        update_volume_value(alert_type, int(alert_data.get("volume", 100)))
+        elements["fade_in_input"].value = _number(alert_data.get("fade_in"), 0)
+        elements["fade_out_input"].value = _number(alert_data.get("fade_out"), 0)
+        update_volume_value(alert_type, _number(alert_data.get("volume"), 100))
         elements["tts_enabled_switch"].value = bool(
             alert_data.get("tts_enabled", False)
         )
@@ -2508,15 +2541,15 @@ def load_alert_settings(alert_type: str, alert_id: str, quiet: bool = False):
         elements["random_dir_input"].value = (
             "" if random_dir is None else str(random_dir)
         )
-        elements["random_chance_input"].value = int(
-            alert_data.get("randomized_chance", 0)
+        elements["random_chance_input"].value = _number(
+            alert_data.get("randomized_chance"), 0
         )
         elements["randomized_extra_switch"].value = bool(
             alert_data.get("randomized_extra", False)
         )
         elements["extra_dir_input"].value = "" if extra_dir is None else str(extra_dir)
-        elements["extra_chance_input"].value = int(
-            alert_data.get("randomized_extra_chance", 0)
+        elements["extra_chance_input"].value = _number(
+            alert_data.get("randomized_extra_chance"), 0
         )
 
         # Log the values we're setting for sound paths
@@ -3014,13 +3047,14 @@ def save_alert(alert_type: str):
     """
     try:
         # Get the current input values with proper handling for empty strings
-        duration = alert_settings_state.get_elements(alert_type)["duration_input"].value
+        elements = alert_settings_state.get_elements(alert_type)
+        duration = _form_number(elements, "duration_input")
         stackable = alert_settings_state.get_elements(alert_type)[
             "stackable_switch"
         ].value
-        fade_in = alert_settings_state.get_elements(alert_type)["fade_in_input"].value
-        fade_out = alert_settings_state.get_elements(alert_type)["fade_out_input"].value
-        volume = alert_settings_state.get_elements(alert_type)["volume_input"].value
+        fade_in = _form_number(elements, "fade_in_input")
+        fade_out = _form_number(elements, "fade_out_input")
+        volume = _form_number(elements, "volume_input")
         tts_enabled = alert_settings_state.get_elements(alert_type)[
             "tts_enabled_switch"
         ].value
@@ -3057,18 +3091,14 @@ def save_alert(alert_type: str):
             alert_settings_state.get_elements(alert_type)["random_dir_input"].value
             or ""
         )
-        random_chance = alert_settings_state.get_elements(alert_type)[
-            "random_chance_input"
-        ].value
+        random_chance = _form_number(elements, "random_chance_input")
         randomized_extra = bool(randomized and alert_settings_state.get_elements(alert_type)[
             "randomized_extra_switch"
         ].value)
         extra_dir = (
             alert_settings_state.get_elements(alert_type)["extra_dir_input"].value or ""
         )
-        extra_chance = alert_settings_state.get_elements(alert_type)[
-            "extra_chance_input"
-        ].value
+        extra_chance = _form_number(elements, "extra_chance_input")
         gif_dir = (
             alert_settings_state.get_elements(alert_type)["gif_dir_input"].value or ""
         )
@@ -3104,12 +3134,6 @@ def save_alert(alert_type: str):
             "gif_dir": gif_dir,
             "gif_name": gif_file,
             **_collect_extra_alert_fields(alert_settings_state.get_elements(alert_type)),
-            "alert_name": alert_settings_state.get_elements(alert_type)[
-                "alert_select"
-            ].value
-            if alert_settings_state.get_elements(alert_type)["alert_select"].value
-            != "new"
-            else f"New {alert_type.title()} Alert",
             "timestamp": time.time(),
         }
 
@@ -3124,7 +3148,6 @@ def save_alert(alert_type: str):
             and selected_value == alertutils.AlertSettings.FALLBACK_ALERT_ID
         ):
             alert_id = alertutils.AlertSettings.FALLBACK_ALERT_ID
-            alert_data["alert_name"] = "Resub Fallback"
             alert_data["resub_month"] = 0
 
         # Hype Train: the "New all-time high" alert has no level
@@ -3133,7 +3156,6 @@ def save_alert(alert_type: str):
             and selected_value == alertutils.AlertSettings.HYPE_RECORD_ALERT_ID
         ):
             alert_id = alertutils.AlertSettings.HYPE_RECORD_ALERT_ID
-            alert_data["alert_name"] = "New all-time high"
             alert_data["hype_train_level"] = 0
             alert_data["hype_train_record"] = True
 
@@ -3164,17 +3186,6 @@ def save_alert(alert_type: str):
                     alert_data["hype_train_level"] = min_val
 
                 alert_id = f"{alert_type}{min_val}-{max_val}"
-
-                # Generate proper display name using the centralized method
-                if (
-                    alert_settings_state.get_elements(alert_type)["alert_select"].value
-                    == "new"
-                ):
-                    alert_data["alert_name"] = (
-                        alertutils.alert_state_manager.get_display_name(
-                            alert_type, alert_id
-                        )
-                    )
             else:
                 # Format as <alert_type><quantity>
                 quantity = int(
@@ -3198,31 +3209,9 @@ def save_alert(alert_type: str):
                     alert_data["hype_train_level"] = quantity
 
                 alert_id = f"{alert_type}{quantity}"
-
-                # Generate proper display name using the centralized method
-                if (
-                    alert_settings_state.get_elements(alert_type)["alert_select"].value
-                    == "new"
-                ):
-                    alert_data["alert_name"] = (
-                        alertutils.alert_state_manager.get_display_name(
-                            alert_type, alert_id
-                        )
-                    )
         else:
             # For non-quantity alerts, use alert_type1 format
             alert_id = f"{alert_type}1"
-
-            # Generate proper display name using the centralized method
-            if (
-                alert_settings_state.get_elements(alert_type)["alert_select"].value
-                == "new"
-            ):
-                alert_data["alert_name"] = (
-                    alertutils.alert_state_manager.get_display_name(
-                        alert_type, alert_id
-                    )
-                )
 
             # Add specific data for follows and points
             if alert_type == "follows":
@@ -3236,6 +3225,24 @@ def save_alert(alert_type: str):
                 alert_data["point_cost"] = 0  # Set when point reward is configured
 
         # Note: randomized and randomized_extra are already set from the switches above
+
+        # The amount is part of the id: a changed amount moves the alert that is open. Another alert
+        # that has the amount already is never replaced, not by a new alert either.
+        alert_data["alert_name"] = _alert_name(alert_type, alert_id, alert_data)
+        moved_from = None
+        if alert_type in _QUANTITY_ALERT_TYPES and selected_value != alert_id:
+            saved_alerts = get_alerts_for_type(alert_type)
+            if alert_id in saved_alerts:
+                notify(
+                    "Nothing was saved.",
+                    type="warning",
+                    source="alerts",
+                    title=f"You already have an alert for {alert_data['alert_name']}",
+                    hint="Enter another amount and click Save, or open the other alert in the list to change it.",
+                )
+                return
+            if selected_value in saved_alerts:
+                moved_from = selected_value
 
         # Log the alert ID and data being saved
         logger.debug(f"Saving alert with ID: {alert_id} for type: {alert_type}")
@@ -3253,55 +3260,57 @@ def save_alert(alert_type: str):
                 source="alerts",
                 title=f"Saved “{_alert_name(alert_type, alert_id, alert_data)}”",
             )
+            if moved_from and not alertutils.alert_state_manager.delete_alert(
+                alert_type, moved_from, quiet_db_notices=True
+            ):
+                _notify_write_failed(
+                    "Couldn't remove the alert with the old amount",
+                    f"Your changes are saved, but “{_alert_name(alert_type, moved_from)}” is still saved too.",
+                    alert_type,
+                )
 
-            # Ensure we update the dropdown to show all alerts including the new one
+            # Show the saved alert in the list and select it
             try:
                 with suppress_alert_selection_handler():
-                    # If we just created a new alert, update the dropdown and select it
-                    if (
-                        alert_settings_state.get_elements(alert_type)["alert_select"].value
-                        == "new"
-                        or selected_value == _special_alert_id(alert_type)
-                    ):
-                        alerts = get_alerts_for_type(alert_type)
-                        if alerts or _special_alert_id(alert_type):
-                            # Create updated options
-                            alert_options = {
-                                "new": "+ Create New Alert",
-                            }
-                            # Sort alerts and add to options
-                            sorted_alerts = sort_alert_ids(
-                                alert_type, list((alerts or {}).items())
-                            )
-                            for a_id, a_data in sorted_alerts:
-                                # Use the centralized display name method from AlertStateManager
-                                display_name = (
-                                    alertutils.alert_state_manager.get_display_name(
-                                        alert_type, a_id, a_data
-                                    )
+                    alerts = get_alerts_for_type(alert_type)
+                    if alerts or _special_alert_id(alert_type):
+                        # Create updated options
+                        alert_options = {
+                            "new": "+ Create New Alert",
+                        }
+                        # Sort alerts and add to options
+                        sorted_alerts = sort_alert_ids(
+                            alert_type, list((alerts or {}).items())
+                        )
+                        for a_id, a_data in sorted_alerts:
+                            # Use the centralized display name method from AlertStateManager
+                            display_name = (
+                                alertutils.alert_state_manager.get_display_name(
+                                    alert_type, a_id, a_data
                                 )
-                                alert_options[a_id] = display_name
-
-                            # The resub fallback / all-time-high entry is always listed
-                            special = _SPECIAL_ALERTS.get(alert_type)
-                            if special and special[0] not in alert_options:
-                                alert_options[special[0]] = special[1]
-
-                            # Update the select options
-                            alert_settings_state.get_elements(alert_type)[
-                                "alert_select"
-                            ].options = alert_options
-                            # Select the newly created alert
-                            alert_settings_state.get_elements(alert_type)[
-                                "alert_select"
-                            ].value = alert_id
-
-                            # Log that we updated the dropdown
-                            logger.debug(
-                                f"Updated alert selector with options: {alert_options}"
                             )
-                            logger.debug(f"Selected alert: {alert_id}")
-                            _render_alert_list(alert_type)
+                            alert_options[a_id] = display_name
+
+                        # The resub fallback / all-time-high entry is always listed
+                        special = _SPECIAL_ALERTS.get(alert_type)
+                        if special and special[0] not in alert_options:
+                            alert_options[special[0]] = special[1]
+
+                        # Update the select options
+                        alert_settings_state.get_elements(alert_type)[
+                            "alert_select"
+                        ].options = alert_options
+                        # Select the saved alert
+                        alert_settings_state.get_elements(alert_type)[
+                            "alert_select"
+                        ].value = alert_id
+
+                        # Log that we updated the dropdown
+                        logger.debug(
+                            f"Updated alert selector with options: {alert_options}"
+                        )
+                        logger.debug(f"Selected alert: {alert_id}")
+                        _render_alert_list(alert_type)
             except Exception as dropdown_err:
                 logger.error(
                     f"Error updating alert dropdown: {str(dropdown_err)}", exc_info=True
@@ -3533,6 +3542,7 @@ def create_points_alert_panel():
 
     # Set the current tab in the state manager
     alert_settings_state.set_current_tab(alert_type)
+    _points_load_state["open"] = None  # a new form holds no reward yet
 
     with ui.element("div").classes("alr"):
         select = form_select(
@@ -3658,8 +3668,38 @@ def _schedule_point_reward_select_refresh(select_element):
 
 
 # One reward fetch at a time: panel build and tab switches ask for it several times.
-_points_load_state = {"inflight": False, "last_auto_error": None}
+# "open" is the reward in the form while the list is being read and can't show it as selected.
+_points_load_state = {"inflight": False, "last_auto_error": None, "open": None}
 _POINTS_AUTO_ERROR_COOLDOWN_SEC = 600.0
+
+
+def _is_reward_choice(value) -> bool:
+    return bool(value) and (value == "new" or value not in POINTS_REWARD_SELECT_PLACEHOLDERS)
+
+
+def _open_reward(select):
+    """What the Channel Points form holds: a reward id, "new", or None."""
+    value = getattr(select, "value", None)
+    return value if _is_reward_choice(value) else _points_load_state.get("open") or value
+
+
+def _set_reward_options(select, options: dict) -> None:
+    """Replace the reward list and keep the open reward selected.
+
+    A select drops a value that isn't in its options, and "Loading..." has none of the rewards.
+    """
+    still_open = _open_reward(select)
+    _points_load_state["open"] = still_open if _is_reward_choice(still_open) else None
+    select.options = options
+    if hasattr(select, "update"):
+        select.update()
+    if not _is_reward_choice(next(iter(options), None)):
+        return  # no rewards in this one: wait for the next
+    _points_load_state["open"] = None
+    if _is_reward_choice(still_open) and still_open in options and select.value != still_open:
+        select.value = still_open
+        _remember_loaded_alert("points")
+        update_delete_button_visibility("points")
 
 
 def _notify_rewards_unavailable(status: str, user_initiated: bool) -> None:
@@ -3735,9 +3775,7 @@ def load_twitch_point_rewards(user_initiated: bool = False, force: bool = False)
             save_btn = elements.get("save_btn")
             banner = elements.get("channel_points_locked_banner")
 
-            select_element.options = {"loading": "Loading Twitch rewards..."}
-            if hasattr(select_element, "update"):
-                select_element.update()
+            _set_reward_options(select_element, {"loading": "Loading Twitch rewards..."})
             _render_alert_list(alert_type)
 
             def _apply_result(result) -> None:
@@ -3756,13 +3794,11 @@ def load_twitch_point_rewards(user_initiated: bool = False, force: bool = False)
                     if status == "not_unlocked":
                         set_banner(True)
                         set_save(False)
-                        select_element.options = {
+                        _set_reward_options(select_element, {
                             "no_channel_points": (
                                 "Channel points not available — Affiliate or Partner required"
                             )
-                        }
-                        if hasattr(select_element, "update"):
-                            select_element.update()
+                        })
                         _notify_rewards_unavailable(status, user_initiated)
                         _schedule_point_reward_select_refresh(select_element)
                         return
@@ -3771,22 +3807,18 @@ def load_twitch_point_rewards(user_initiated: bool = False, force: bool = False)
 
                     if status == "not_connected":
                         set_save(False)
-                        select_element.options = {
+                        _set_reward_options(select_element, {
                             "not_connected": "Twitch not connected - Please connect in Settings"
-                        }
-                        if hasattr(select_element, "update"):
-                            select_element.update()
+                        })
                         _notify_rewards_unavailable(status, user_initiated)
                         _schedule_point_reward_select_refresh(select_element)
                         return
 
                     if status == "error":
                         set_save(False)
-                        select_element.options = {
+                        _set_reward_options(select_element, {
                             "error": "Error loading rewards - Check connection or authentication"
-                        }
-                        if hasattr(select_element, "update"):
-                            select_element.update()
+                        })
                         _notify_rewards_unavailable("error", user_initiated)
                         _schedule_point_reward_select_refresh(select_element)
                         return
@@ -3808,13 +3840,13 @@ def load_twitch_point_rewards(user_initiated: bool = False, force: bool = False)
                             "No rewards yet. Click New reward, fill in the Twitch reward section, then click Save."
                         )
 
-                    select_element.options = reward_options
-                    if hasattr(select_element, "update"):
-                        select_element.update()
+                    _set_reward_options(select_element, reward_options)
                     _schedule_point_reward_select_refresh(select_element)
 
             def _worker() -> None:
                 try:
+                    if user_initiated:
+                        twitch.forget_channel_points_access()
                     result = twitch.fetch_channel_point_rewards()
                 except Exception as fetch_err:
                     logger.error(
@@ -3855,9 +3887,7 @@ def load_twitch_point_rewards(user_initiated: bool = False, force: bool = False)
             if save_btn is not None:
                 save_btn.enabled = False
             if select_element:
-                select_element.options = reward_options
-                if hasattr(select_element, "update"):
-                    select_element.update()
+                _set_reward_options(select_element, reward_options)
                 _schedule_point_reward_select_refresh(select_element)
             _notify_rewards_unavailable("error", user_initiated)
 
@@ -4002,7 +4032,7 @@ def load_point_reward_settings(alert_type: str, reward_id: str):
         ].value = reward_data.get("prompt", "")
 
         # Handle limits
-        max_per_stream = reward_data.get("max_per_stream")
+        max_per_stream = reward_data.get("max_per_stream_setting")
         if max_per_stream and max_per_stream.get("is_enabled"):
             alert_settings_state.get_elements(alert_type)[
                 "twitch_max_per_stream_switch"
@@ -4018,7 +4048,7 @@ def load_point_reward_settings(alert_type: str, reward_id: str):
                 "twitch_max_per_stream_input"
             ].value = 1
 
-        max_per_user = reward_data.get("max_per_user_per_stream")
+        max_per_user = reward_data.get("max_per_user_per_stream_setting")
         if max_per_user and max_per_user.get("is_enabled"):
             alert_settings_state.get_elements(alert_type)[
                 "twitch_max_per_user_switch"
@@ -4035,7 +4065,7 @@ def load_point_reward_settings(alert_type: str, reward_id: str):
             ].value = 1
 
         # Handle cooldown
-        cooldown = reward_data.get("global_cooldown")
+        cooldown = reward_data.get("global_cooldown_setting")
         if cooldown and cooldown.get("is_enabled"):
             alert_settings_state.get_elements(alert_type)[
                 "twitch_cooldown_switch"
@@ -4073,19 +4103,19 @@ def load_point_reward_settings(alert_type: str, reward_id: str):
                     alert_data.get("complete_redemption", True)
                 )
             if "duration_input" in elements and elements["duration_input"]:
-                elements["duration_input"].value = float(
-                    alert_data.get("duration", 3.0)
+                elements["duration_input"].value = _number(
+                    alert_data.get("duration"), 3.0
                 )
             if "stackable_switch" in elements and elements["stackable_switch"]:
                 elements["stackable_switch"].value = bool(
                     alert_data.get("stackable", False)
                 )
             if "fade_in_input" in elements and elements["fade_in_input"]:
-                elements["fade_in_input"].value = int(alert_data.get("fade_in", 0))
+                elements["fade_in_input"].value = _number(alert_data.get("fade_in"), 0)
             if "fade_out_input" in elements and elements["fade_out_input"]:
-                elements["fade_out_input"].value = int(alert_data.get("fade_out", 0))
+                elements["fade_out_input"].value = _number(alert_data.get("fade_out"), 0)
             if "volume_input" in elements and elements["volume_input"]:
-                update_volume_value(alert_type, int(alert_data.get("volume", 100)))
+                update_volume_value(alert_type, _number(alert_data.get("volume"), 100))
             if "tts_enabled_switch" in elements and elements["tts_enabled_switch"]:
                 elements["tts_enabled_switch"].value = bool(
                     alert_data.get("tts_enabled", False)
@@ -4127,8 +4157,8 @@ def load_point_reward_settings(alert_type: str, reward_id: str):
                     alert_data.get("randomized_dir", "") or ""
                 )
             if "random_chance_input" in elements and elements["random_chance_input"]:
-                elements["random_chance_input"].value = int(
-                    alert_data.get("randomized_chance", 0)
+                elements["random_chance_input"].value = _number(
+                    alert_data.get("randomized_chance"), 0
                 )
             if (
                 "randomized_extra_switch" in elements
@@ -4142,8 +4172,8 @@ def load_point_reward_settings(alert_type: str, reward_id: str):
                     alert_data.get("randomized_extra_dir", "") or ""
                 )
             if "extra_chance_input" in elements and elements["extra_chance_input"]:
-                elements["extra_chance_input"].value = int(
-                    alert_data.get("randomized_extra_chance", 0)
+                elements["extra_chance_input"].value = _number(
+                    alert_data.get("randomized_extra_chance"), 0
                 )
 
             # Load visual settings with element validation and logging
@@ -4323,7 +4353,7 @@ def save_point_alert(on_complete=None):
 
         alert_type = "points"
         elements = alert_settings_state.get_elements(alert_type)
-        selected = elements["alert_select"].value
+        selected = _open_reward(elements["alert_select"])
 
         if not twitch.twitch_api or not twitch.twitch_api.is_connected:
             notify(
@@ -4337,7 +4367,7 @@ def save_point_alert(on_complete=None):
             finish(False)
             return
 
-        if selected in POINTS_REWARD_SELECT_PLACEHOLDERS and selected != "new":
+        if not _is_reward_choice(selected):
             notify(
                 "",
                 type="warning",
@@ -4383,11 +4413,11 @@ def save_point_alert(on_complete=None):
             update_twitch = True
             reward_payload = build_twitch_reward_payload_from_ui(alert_type)
 
-        duration = elements["duration_input"].value
+        duration = _form_number(elements, "duration_input")
         stackable = elements["stackable_switch"].value
-        fade_in = elements["fade_in_input"].value
-        fade_out = elements["fade_out_input"].value
-        volume = elements["volume_input"].value
+        fade_in = _form_number(elements, "fade_in_input")
+        fade_out = _form_number(elements, "fade_out_input")
+        volume = _form_number(elements, "volume_input")
         tts_enabled = elements["tts_enabled_switch"].value
         tts_source = elements["tts_source_select"].value or "alert_message"
         tts_custom_message = elements["tts_custom_message_input"].value or ""
@@ -4401,10 +4431,10 @@ def save_point_alert(on_complete=None):
         primary_file = elements["primary_file_input"].value or ""
         randomized = elements["randomized_switch"].value
         random_dir = elements["random_dir_input"].value or ""
-        random_chance = elements["random_chance_input"].value
+        random_chance = _form_number(elements, "random_chance_input")
         randomized_extra = bool(randomized and elements["randomized_extra_switch"].value)
         extra_dir = elements["extra_dir_input"].value or ""
-        extra_chance = elements["extra_chance_input"].value
+        extra_chance = _form_number(elements, "extra_chance_input")
         gif_dir = elements["gif_dir_input"].value or ""
         gif_file = elements["gif_file_input"].value or ""
 
@@ -4473,10 +4503,15 @@ def save_point_alert(on_complete=None):
                             sel = alert_settings_state.get_elements(alert_type).get(
                                 "alert_select"
                             )
-                            if sel:
+                            options = dict(getattr(sel, "options", None) or {})
+                            if sel and "new" in options:
+                                # A reward made just now may be missing in Twitch's list.
+                                options.setdefault(rid, f"{reward_title} ({point_cost} points)")
+                                _set_reward_options(sel, options)
                                 sel.value = rid
-                                if hasattr(sel, "update"):
-                                    sel.update()
+                            elif sel:
+                                # Twitch hasn't sent the list yet: selected when it has.
+                                _points_load_state["open"] = rid
                         load_point_reward_settings(alert_type, rid)
                     except Exception as refresh_err:
                         logger.error(
@@ -4794,6 +4829,7 @@ def confirm_delete_alert(dialog, alert_type: str, alert_id: str):
                         ].value = "new"
 
                         set_default_values_for_new_alert(alert_type)
+                        _update_amount_inputs_visibility(alert_type, False)
 
                         store_original_values(alert_type)
 

@@ -204,20 +204,6 @@ def test_dataclass_defaults():
     assert do.DiscordData(go_live_channels=None).go_live_channels == []
 
 
-def test_apply_database_connection_settings_with_fake_update(db):
-    do._apply_database_connection_settings(do.DatabaseSettings(sql_database_path="x.db", connection_timeout=9))
-    kw = db.config_updates[-1]
-    assert kw["sql_database_path"] == "x.db" and kw["connection_timeout"] == 9
-    assert kw["streamer_name"] == "mycelian" and "database_type" not in kw
-
-
-def test_apply_database_connection_settings_reaches_the_real_manager(monkeypatch):
-    mgr = dbm.DatabaseManager()
-    monkeypatch.setattr(dbm, "database_manager", mgr)
-    do._apply_database_connection_settings(do.DatabaseSettings(sql_database_path="other.db"))
-    assert mgr.get_config().sql_database_path == "other.db"
-
-
 # ======================================================================= StateManager basics
 
 def test_state_manager_defaults(db):
@@ -264,7 +250,7 @@ def test_initialize_loads_and_decrypts(db, notes):
     y = m.get_youtube_data()
     assert (y.api_key, y.access_token, y.oauth_client_id, y.refresh_token) == ("ak", "yat", "oid", "")
     assert "twitch" not in m._state["twitch_data"]
-    assert db.config_updates and db.config_updates[0]["connection_timeout"] == 7
+    assert m._database_settings.connection_timeout == 7 and db.config_updates == []
     assert notes == []
     # second initialize is a no-op
     db.data["AppSettings"] = {"current_theme": "x"}
@@ -345,16 +331,9 @@ class TestInitializeAsync:
         m = do.StateManager()
         asyncio.run(m.initialize_async())
         assert m._initialized and m.get_app_settings().current_theme == "light"
-        assert db.config_updates[-1]["sql_database_path"] == "z.db"
+        # Kept as data, but config.json picks the database: a copy from another computer can't repoint this one.
+        assert m._database_settings.sql_database_path == "z.db" and db.config_updates == []
         asyncio.run(m.initialize_async())  # no-op
-
-    def test_apply_error_ignored(self, db, notes, monkeypatch):
-        monkeypatch.setattr(do, "_apply_database_connection_settings",
-                            lambda s: (_ for _ in ()).throw(RuntimeError("cfg")))
-        db.data["DatabaseSettings"] = {"sql_database_path": "z.db"}
-        m = do.StateManager()
-        asyncio.run(m.initialize_async())
-        assert m._database_settings.sql_database_path == "z.db"
 
     def test_error_notifies_when_db_up(self, db, notes):
         db.async_error = RuntimeError("offline")
@@ -378,7 +357,7 @@ class TestInitializeWithData:
                                 "OBSData": {"host": "obs"}})
         assert m._initialized
         assert m.get_obs_data().host == "obs"
-        assert db.config_updates[-1]["sql_database_path"] == "pre.db"
+        assert m._database_settings.sql_database_path == "pre.db" and db.config_updates == []
         assert notes == []
         m.initialize_with_data({"AppSettings": {"current_theme": "dark"}})
         assert m.get_app_settings().current_theme == "light"
